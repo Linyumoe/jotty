@@ -2,8 +2,8 @@
 node_modules/
 .tmp*/
 dist/
-jotty
-jotty.exe
+/jotty
+/jotty.exe
 *.test
 *.out
 

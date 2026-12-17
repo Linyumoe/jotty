@@ -2503,18 +2503,84 @@ function positionAdminTabPill(options = {}) {
   }
 }
 
-document.addEventListener('click', (e) => {
+/* SPEC v3.9 #32: the one-click "改为 https://当前域名" button must really persist
+   the site URL — loading → write → input value + warning bar + toast. */
+document.addEventListener('click', async (e) => {
   const btn = e.target instanceof Element ? e.target.closest('[data-app-url-fix]') : null;
   if (!btn) return;
-  const form = btn.closest('form');
-  const input = form ? $('input[name="app_url"]', form) : null;
-  if (!input) return;
   e.preventDefault();
-  input.value = btn.dataset.appUrlFix || '';
-  input.classList.remove('is-invalid');
-  input.dispatchEvent(new Event('input', { bubbles: true }));
-  toast('已填入建议地址，点击「保存站点设置」后生效', 'info', 2800);
-  input.focus();
+  if (btn.disabled || btn.dataset.busy === '1') return;
+  const target = btn.dataset.appUrlFix || '';
+  const form = btn.closest('form') || document.querySelector('form[action="/admin/site"]');
+  const input = (form && $('input[name="app_url"]', form)) || $('[data-app-url-input]');
+  const csrf = (form && $('input[name="_csrf"]', form)?.value) || boot.csrf || '';
+  if (!target) { toast('未检测到可用的建议地址，请手动填写', 'error'); return; }
+  if (!csrf) { toast('页面令牌缺失，请刷新页面后重试', 'error'); return; }
+
+  const label = $('span', btn);
+  const prevText = label ? label.textContent : '';
+  btn.dataset.busy = '1';
+  btn.disabled = true;
+  btn.classList.add('is-busy');
+  btn.setAttribute('aria-busy', 'true');
+  if (label) label.textContent = '正在保存…';
+
+  const restore = () => {
+    btn.disabled = false;
+    btn.classList.remove('is-busy');
+    btn.removeAttribute('aria-busy');
+    delete btn.dataset.busy;
+    if (label) label.textContent = prevText;
+  };
+
+  try {
+    const res = await fetch('/admin/site/app-url', {
+      method: 'POST',
+      credentials: 'same-origin',
+      headers: {
+        'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+        'X-CSRF-Token': csrf,
+        Accept: 'application/json',
+      },
+      body: new URLSearchParams({ _csrf: csrf, app_url: target }).toString(),
+    });
+    const data = await res.json().catch(() => null);
+    if (!res.ok || !data || data.ok !== true) {
+      throw new Error((data && data.error) || '保存失败，请稍后重试');
+    }
+    const saved = data.appUrl || target;
+    if (input) {
+      input.value = saved;
+      input.classList.remove('is-invalid');
+      input.dispatchEvent(new Event('input', { bubbles: true }));
+    }
+    const card = btn.closest('.access-card') || document.querySelector('.access-card');
+    const warn = (card && $('.access-card__warn', card)) || document.querySelector('.access-card__warn');
+    const warnings = Array.isArray(data.warnings) ? data.warnings.filter(Boolean) : [];
+    if (warnings.length === 0) {
+      if (warn) warn.remove();
+      if (card && !$('[data-app-url-ok]', card)) {
+        const ok = el('div', { class: 'form-alert form-alert--success', role: 'status' },
+          el('span', { class: 'toast__icon', html: svgIcon('check_circle', 'icon icon--sm') }),
+          el('span', { text: '站点地址已与当前访问地址一致' })
+        );
+        ok.setAttribute('data-app-url-ok', '1');
+        card.appendChild(ok);
+      }
+    } else if (warn) {
+      // Still not ideal (e.g. the current host is an IP): keep the hint, refreshed.
+      const text = $('.access-card__warn-text', warn);
+      if (text) {
+        text.textContent = '';
+        warnings.forEach((w) => text.appendChild(el('span', { text: w })));
+      }
+    }
+    restore();
+    toast(data.message || '站点地址已更新', 'success');
+  } catch (err) {
+    restore();
+    toast(err.message || '保存失败，请稍后重试', 'error');
+  }
 });
 
 let pillResizeTimer = 0;

@@ -49,7 +49,7 @@
   })();
   </script>
 </head>
-<body class="page-{{.Page}}{{if .Viewer}} is-authed{{end}}{{if .AdminTab}} is-admin{{end}}">
+<body class="page-{{.Page}}{{if .Viewer}} is-authed{{end}}{{if .AdminTab}} is-admin{{end}}" data-shell="{{if .AdminTab}}admin{{else}}app{{end}}">
 {{template "icons_sprite"}}
 <a class="skip-link" href="#main">跳到主要内容</a>
 <div class="app-shell">

@@ -373,6 +373,44 @@ func boolBit(b bool) string {
 	return "0"
 }
 
+// handleAdminSiteAppURL is the one-click "改为 https://当前域名" action
+// (SPEC v3.9 #32): it really persists app_url and answers with JSON so the page
+// can update the input, drop the warning bar and show a toast.
+func (a *App) handleAdminSiteAppURL(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	target := strings.TrimSpace(r.PostFormValue("app_url"))
+	if target == "" {
+		target = "https://" + normalizeHostNoScheme(a.detectRequestURL(r))
+	}
+	appURL, err := config.ValidateAppURL(target)
+	if err != nil {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "error": err.Error()})
+		return
+	}
+	if old := a.Config(); old != nil && old.AppURL != appURL {
+		nc := *old
+		nc.AppURL = appURL
+		if err := config.Save(a.dataDir, &nc); err != nil {
+			writeJSON(w, http.StatusInternalServerError, map[string]any{
+				"ok": false, "error": "写入 config.json 失败，请检查数据目录权限",
+			})
+			return
+		}
+		a.stateMu.Lock()
+		a.cfg = &nc
+		a.stateMu.Unlock()
+	}
+	a.adminLog(r, "site.app_url", "一键更新站点地址为 "+appURL)
+	page := a.buildAdminSite(r, "", nil)
+	writeJSON(w, http.StatusOK, map[string]any{
+		"ok":         true,
+		"appUrl":     appURL,
+		"message":    "站点地址已更新",
+		"currentUrl": page.CurrentURL,
+		"warnings":   page.AppURLWarn,
+	})
+}
+
 // --- Appearance ---
 
 // AdminAppearancePage is the appearance settings model.

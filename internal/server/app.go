@@ -944,6 +944,7 @@ func (a *App) buildRouter() http.Handler {
 		ar.Get("/", a.handleAdminDashboard)
 		ar.Get("/site", a.handleAdminSite)
 		ar.Post("/site", a.handleAdminSitePost)
+		ar.Post("/site/app-url", a.handleAdminSiteAppURL)
 		ar.Get("/appearance", a.handleAdminAppearance)
 		ar.Post("/appearance", a.handleAdminAppearancePost)
 		ar.Get("/storage", a.handleAdminStorage)

@@ -247,8 +247,10 @@ code, pre, kbd { font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, 
 .menu__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; flex: 1; }
 .menu__title { font-weight: 600; font-size: 13.5px; }
 .menu__desc { font-size: 11.5px; color: var(--md-on-surface-variant); line-height: 1.4; }
-.menu__check { display: inline-flex; opacity: 0; color: var(--md-primary); flex-shrink: 0; transition: opacity var(--dur-micro) var(--ease-standard), transform var(--dur-micro) var(--ease-emphasized); transform: scale(0.6); }
-.menu__item.is-selected .menu__check { opacity: 1; transform: scale(1); }
+/* v3.9 #31: a hidden check icon must never keep a flex slot (it would push the
+   visible label off-centre). Not selected → removed from layout entirely. */
+.menu__check { display: none; color: var(--md-primary); flex-shrink: 0; }
+.menu__item.is-selected .menu__check { display: inline-flex; animation: check-pop 220ms var(--ease-emphasized) both; }
 .menu__item.is-selected .menu__icon { color: var(--md-primary); }
 .menu__divider { height: 1px; background: color-mix(in srgb, var(--md-outline-variant) 60%, transparent); margin: 5px 6px; }
 .menu__form { margin: 0; }
@@ -620,7 +622,7 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 .more-menu { position: absolute; right: 0; top: calc(100% + 6px); z-index: 30; transform-origin: top right; animation: menu-in var(--dur-micro) var(--ease-decel) both; }
 .vis-picker { position: relative; }
 .vis-btn {
-  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 10px 0 11px; border-radius: var(--r-full);
+  display: inline-flex; align-items: center; gap: 6px; height: 36px; padding: 0 11px; border-radius: var(--r-full);
   border: 1px solid color-mix(in srgb, var(--md-outline-variant) 60%, transparent); background: var(--md-surface-container-low);
   color: var(--md-on-surface); font-size: 13px; font-weight: 600;
   transition: background-color var(--dur-micro) var(--ease-standard), border-color var(--dur-micro) var(--ease-standard);
@@ -632,7 +634,7 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
   position: absolute; left: 0; bottom: calc(100% + 8px); top: auto; width: min(300px, calc(100vw - 32px)); z-index: 30;
   transform-origin: bottom left; animation: menu-up-in var(--dur-micro) var(--ease-decel) both;
 }
-.vis-menu__item.is-selected .menu__check { opacity: 1; }
+.vis-menu__item.is-selected .menu__check { display: inline-flex; }
 .vis-menu__item .menu__icon { color: var(--md-on-surface-variant); }
 
 .editor--inline { margin: 0; border: 0; box-shadow: none; padding: 0; background: transparent; border-radius: 0; }
@@ -702,7 +704,7 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 .note-card__body.is-foldable .note-card__content { transition: max-height var(--dur-container) var(--ease-standard); max-height: 4000px; }
 .note-card__body.is-foldable.is-collapsed-init .note-card__content { max-height: 20.5em; }
 .note-card__fold-btn {
-  display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 5px 10px 5px 6px; border: 0; border-radius: var(--r-full);
+  display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; padding: 5px 10px; border: 0; border-radius: var(--r-full);
   background: transparent; color: var(--md-primary); font-size: 13px; font-weight: 600;
   transition: background-color var(--dur-micro) var(--ease-standard);
 }
@@ -1003,8 +1005,8 @@ a.heat-cell.is-selected { background: var(--md-primary); }
 .title-option:hover { border-color: var(--md-primary); transform: translateY(-1px); }
 .title-option.is-active { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary) 10%, var(--md-surface-container-lowest)); }
 .title-option__none { color: var(--md-on-surface-variant); font-weight: 500; }
-.title-option__check { opacity: 0; transform: scale(0.4); transition: opacity var(--dur-micro) var(--ease-standard), transform 280ms var(--ease-emphasized); color: var(--md-primary); }
-.title-option.is-active .title-option__check { opacity: 1; transform: scale(1); }
+.title-option__check { display: none; color: var(--md-primary); flex-shrink: 0; }
+.title-option.is-active .title-option__check { display: inline-flex; animation: check-pop 240ms var(--ease-emphasized) both; }
 .title-option.is-popping .title-chip { animation: chip-pop 420ms var(--ease-emphasized) both; }
 .title-wear__hint { margin-top: 2px; }
 
@@ -1664,25 +1666,28 @@ html.is-pjax-animating [data-pjax] { will-change: transform, opacity; }
   html[data-nav-transition]::view-transition-new(pjax-main) {
     mix-blend-mode: normal; animation-fill-mode: both;
   }
-  /* Admin tabs — Shared Axis X, 300ms total: new 240ms decel (+60ms stagger), old 120ms accel */
+  /* Admin tabs — Shared Axis X, 300ms total. v3.9 #33: the old snapshot fades
+     for 150ms while the new one starts at 60ms, so both are visible for 90ms
+     and the content area is never empty. */
   html[data-nav-transition="axis"][data-nav-dir="right"]::view-transition-old(pjax-main) {
-    animation: pjax-axis-out-left 120ms cubic-bezier(0.3, 0, 0.8, 0.15) both;
+    animation: pjax-axis-out-left 150ms cubic-bezier(0.3, 0, 0.8, 0.15) both;
   }
   html[data-nav-transition="axis"][data-nav-dir="right"]::view-transition-new(pjax-main) {
     animation: pjax-axis-in-right 240ms cubic-bezier(0.05, 0.7, 0.1, 1) 60ms both;
   }
   html[data-nav-transition="axis"][data-nav-dir="left"]::view-transition-old(pjax-main) {
-    animation: pjax-axis-out-right 120ms cubic-bezier(0.3, 0, 0.8, 0.15) both;
+    animation: pjax-axis-out-right 150ms cubic-bezier(0.3, 0, 0.8, 0.15) both;
   }
   html[data-nav-transition="axis"][data-nav-dir="left"]::view-transition-new(pjax-main) {
     animation: pjax-axis-in-left 240ms cubic-bezier(0.05, 0.7, 0.1, 1) 60ms both;
   }
-  /* Front pages — Fade Through, 300ms total: out 90ms linear, then in 210ms decel + 8px rise */
+  /* Front pages — Fade Through, 300ms total: out 140ms linear, in 220ms decel
+     with an 80ms stagger → 60ms of overlap, no blank frame in between. */
   html[data-nav-transition="fade"]::view-transition-old(pjax-main) {
-    animation: pjax-fade-out 90ms linear both;
+    animation: pjax-fade-out 140ms linear both;
   }
   html[data-nav-transition="fade"]::view-transition-new(pjax-main) {
-    animation: pjax-fade-in-up 210ms cubic-bezier(0.05, 0.7, 0.1, 1) 90ms both;
+    animation: pjax-fade-in-up 220ms cubic-bezier(0.05, 0.7, 0.1, 1) 80ms both;
   }
 }
 @media (prefers-reduced-motion: reduce) {
@@ -1976,3 +1981,31 @@ html.is-pjax-animating [data-pjax] { will-change: transform, opacity; }
     margin-top: 18px;
   }
 }
+
+/* ==========================================================================
+   v3.9 — hidden placeholders, one-click site URL button, stacked cross-fade
+   ========================================================================== */
+
+/* #31: an empty node inside a button control must not keep a flex slot (it
+   would break the "icon + text as one centred group" rule). Ripples are
+   absolutely positioned overlays and stay. */
+.btn > :empty:not(.ripple), .icon-btn > :empty:not(.ripple), .link-btn > :empty:not(.ripple),
+.title-option > :empty:not(.ripple), .tag-filter > :empty:not(.ripple), .admin-tab > :empty:not(.ripple),
+.reaction-pill > :empty:not(.ripple), .menu__item > :empty:not(.ripple), .tool-btn > :empty:not(.ripple),
+.search__submit > :empty:not(.ripple), .search__clear > :empty:not(.ripple),
+.note-card__fold-btn > :empty:not(.ripple), .dialog__foot .btn > :empty:not(.ripple) { display: none; }
+
+/* #32: the one-click site URL button shows a spinner while the POST is in
+   flight and cannot be clicked twice. */
+.btn.is-busy { pointer-events: none; opacity: 0.72; cursor: progress; }
+.btn.is-busy > .icon { display: none; }
+.btn.is-busy::before {
+  content: ""; width: 14px; height: 14px; border-radius: 50%; flex-shrink: 0;
+  border: 2px solid color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor;
+  animation: spin 0.7s linear infinite;
+}
+
+/* #33: stacked cross-fade fallback — the leaving container is positioned by
+   pjax.js and must never intercept pointer events. */
+[data-pjax-leaving] { pointer-events: none; }
+html.is-pjax-animating [data-pjax-leaving] { will-change: opacity, transform; }

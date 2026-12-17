@@ -44,6 +44,7 @@
   }
   function prefetchable(url) {
     if (url.origin !== location.origin || skippedPath(url.pathname)) return false;
+    if (shellMismatch(url)) return false; // v3.9 #34: never prefetch the other shell
     var p = url.pathname;
     if (p === '/admin' || p.indexOf('/admin/') === 0) return false;
     if (p === '/settings' || p.indexOf('/settings/') === 0) return false;
@@ -56,7 +57,35 @@
     '/admin/titles', '/admin/notes', '/admin/export', '/admin/logs', '/admin/system'];
   function tabIndex(path) { return TAB_ORDER.indexOf(path); }
 
-  /* ---------- transition selection (SPEC 3.17 v3.5) ---------- */
+
+  function currentShell() {
+    var b = document.body;
+    var s = b && b.getAttribute('data-shell');
+    if (s === 'admin' || s === 'app') return s;
+    return document.querySelector('#admin-main') ? 'admin' : 'app';
+  }
+  function shellForPath(path) {
+    return (path === '/admin' || path.indexOf('/admin/') === 0) ? 'admin' : 'app';
+  }
+  function shellMismatch(url) { return shellForPath(url.pathname) !== currentShell(); }
+  function containerFor(shell) { return shell === 'admin' ? '#admin-content' : '#app-main'; }
+  function containerSafe(el) {
+    if (!el) return false;
+    if (el.querySelector('.rail, .topbar, .admin-tabs, .site-footer, .app-shell, .main-col')) return false;
+    return true;
+  }
+  function shellIntact(shell) {
+    var one = function (sel) { return document.querySelectorAll(sel).length; };
+    if (one('.rail') > 1 || one('.topbar') > 1 || one('.site-footer') > 1) return false;
+    var tabs = one('.admin-tabs');
+    if (shell === 'admin' ? tabs !== 1 : tabs !== 0) return false;
+    if (one('[data-pjax]') !== 1) return false;
+    var b = document.body;
+    if (b && b.getAttribute('data-shell') && b.getAttribute('data-shell') !== shell) return false;
+    return true;
+  }
+
+
   function axisRight(fromPath, toPath) {
     var fc = tabIndex(fromPath), tc = tabIndex(toPath);
     if (fc >= 0 && tc >= 0 && fc !== tc) return tc > fc ? { type: 'axis', dir: 'right' } : { type: 'axis', dir: 'left' };
@@ -85,12 +114,12 @@
     var vt = activeVT, cancel = activeCancel;
     activeVT = null;
     activeCancel = null;
-    if (vt) { try { vt.skipTransition(); } catch (e) { /* ignore */ } }
-    if (cancel) { try { cancel(); } catch (e) { /* ignore */ } }
+    if (vt) { try { vt.skipTransition(); } catch (e) {  } }
+    if (cancel) { try { cancel(); } catch (e) {  } }
     cleanupNavAttrs();
   }
 
-  /* ---------- progress bar (delayed 150ms) ---------- */
+
   function beginProgress(seq) {
     clearTimeout(progressTimer);
     clearTimeout(progressHideTimer);
@@ -111,7 +140,7 @@
     progressHideTimer = setTimeout(function () { if (!p.classList.contains('is-active')) p.hidden = true; }, 220);
   }
 
-  /* ---------- history & scroll ---------- */
+
   function saveScroll() {
     if (!history.replaceState) return;
     try {
@@ -120,7 +149,7 @@
       if (typeof st.__pjaxIdx !== 'number') st.__pjaxIdx = currentIdx;
       st.__pjaxScroll = window.scrollY || window.pageYOffset || 0;
       history.replaceState(st, '', location.href);
-    } catch (e) { /* ignore */ }
+    } catch (e) {  }
   }
   (function initState() {
     try {
@@ -133,7 +162,7 @@
     } catch (e) { currentIdx = 0; }
   })();
 
-  /* ---------- head/shell sync ---------- */
+
   function syncAdminTabs(newDoc) {
     var oldNav = $('[data-admin-tabs]');
     if (!oldNav) return;
@@ -189,7 +218,7 @@
   }
 
   function closeOverlays() {
-    $$('dialog[open]').forEach(function (d) { try { d.close(); } catch (e) { /* ignore */ } });
+    $$('dialog[open]').forEach(function (d) { try { d.close(); } catch (e) {  } });
     var panel = $('[data-avatar-panel]');
     if (panel) panel.hidden = true;
     var tog = $('[data-avatar-toggle]');
@@ -212,23 +241,23 @@
     requestAnimationFrame(function () {
       if (h) {
         if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1');
-        try { h.focus({ preventScroll: true }); } catch (e) { try { h.focus(); } catch (e2) { /* ignore */ } }
+        try { h.focus({ preventScroll: true }); } catch (e) { try { h.focus(); } catch (e2) {  } }
       } else {
         var main = document.getElementById('main');
-        if (main) try { main.focus({ preventScroll: true }); } catch (e) { /* ignore */ }
+        if (main) try { main.focus({ preventScroll: true }); } catch (e) {  }
       }
     });
   }
 
   function fallback(opts, url) {
     if (opts && opts.formEl) {
-      try { opts.formEl.submit(); return; } catch (e) { /* ignore */ }
+      try { opts.formEl.submit(); return; } catch (e) {  }
     }
     if (opts && opts.mode === 'pop') { location.reload(); return; }
     location.assign(url.href);
   }
 
-  /* ---------- prefetch (desktop hover/focus 100ms, <=30s memory cache) ---------- */
+
   function getCache(key) {
     var hit = cache.get(key);
     if (!hit) return null;
@@ -255,8 +284,8 @@
         return r.text();
       }).then(function (html) {
         if (html && html.length < 600000) putCache(key, html);
-      }).catch(function () { /* ignore */ });
-    } catch (e) { /* ignore */ }
+      }).catch(function () {  });
+    } catch (e) {  }
   }
   function hoverPrefetch(e) {
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
@@ -270,27 +299,28 @@
     prefetchTimer = setTimeout(function () { prefetch(url); }, PREFETCH_DELAY);
   }
 
-  /* ---------- core navigation ---------- */
-  function applyDoc(newDoc, finalUrl, opts) {
-    var oldC = $('[data-pjax]');
+
+  function buildReplacement(newDoc) {
     var newC = newDoc.querySelector('[data-pjax]');
-    if (!oldC || !newC) return false;
-    closeOverlays();
+    if (!newC || !containerSafe(newC)) return null;
     var tmp = document.createElement('div');
     tmp.innerHTML = newC.outerHTML;
-    var replacement = tmp.firstElementChild;
-    if (!replacement) return false;
-    oldC.replaceWith(replacement);
+    var rep = tmp.firstElementChild;
+    if (!rep || !containerSafe(rep)) return null;
+    return rep;
+  }
+
+  function finishSwap(newDoc, finalUrl, opts) {
     syncShell(newDoc);
     if (opts.history === 'push') {
       var nextIdx = (typeof currentIdx === 'number' ? currentIdx : 0) + 1;
-      try { history.pushState({ __pjaxKey: newKey(), __pjaxScroll: 0, __pjaxIdx: nextIdx }, '', finalUrl.href); } catch (e) { /* ignore */ }
+      try { history.pushState({ __pjaxKey: newKey(), __pjaxScroll: 0, __pjaxIdx: nextIdx }, '', finalUrl.href); } catch (e) {  }
       currentIdx = nextIdx;
       window.scrollTo(0, 0);
     } else if (opts.history === 'replace') {
       try {
         history.replaceState({ __pjaxKey: newKey(), __pjaxScroll: 0, __pjaxIdx: typeof currentIdx === 'number' ? currentIdx : 0 }, '', finalUrl.href);
-      } catch (e) { /* ignore */ }
+      } catch (e) {  }
     } else if (opts.mode === 'pop') {
       window.scrollTo(0, typeof opts.scroll === 'number' ? opts.scroll : 0);
       var st = history.state;
@@ -299,11 +329,87 @@
       window.scrollTo(0, 0);
     }
     lastPath = location.pathname + location.search;
+  }
+
+
+  function applyDoc(newDoc, finalUrl, opts) {
+    var oldC = $('[data-pjax]');
+    var rep = buildReplacement(newDoc);
+    if (!oldC || !rep) return false;
+    closeOverlays();
+    oldC.replaceWith(rep);
+    finishSwap(newDoc, finalUrl, opts);
     return true;
+  }
+
+
+  function applyStacked(newDoc, finalUrl, opts, trans) {
+    var oldEl = $('[data-pjax]');
+    var rep = buildReplacement(newDoc);
+    if (!oldEl || !rep || !oldEl.animate || !rep.animate || !oldEl.parentNode) {
+      return applyDoc(newDoc, finalUrl, opts);
+    }
+    closeOverlays();
+    var parent = oldEl.parentNode;
+    var prevPos = parent.style.position;
+    if (getComputedStyle(parent).position === 'static') parent.style.position = 'relative';
+    var pr = parent.getBoundingClientRect();
+    var or = oldEl.getBoundingClientRect();
+    oldEl.removeAttribute('data-pjax');
+    oldEl.setAttribute('data-pjax-leaving', '');
+    oldEl.classList.add('pjax-leave');
+    oldEl.style.position = 'absolute';
+    oldEl.style.left = (or.left - pr.left) + 'px';
+    oldEl.style.top = (or.top - pr.top) + 'px';
+    oldEl.style.width = or.width + 'px';
+    oldEl.style.maxWidth = 'none';
+    oldEl.style.margin = '0';
+    oldEl.style.pointerEvents = 'none';
+    oldEl.style.zIndex = '1';
+    parent.insertBefore(rep, oldEl.nextSibling);
+    finishSwap(newDoc, finalUrl, opts);
+
+    var isAxis = trans.type === 'axis';
+    var dirLeft = trans.dir === 'left';
+    var outMs = isAxis ? 150 : 140;
+    var inDelay = isAxis ? 60 : 80;
+    var inMs = isAxis ? 240 : 220;
+    var outKf = isAxis
+      ? [{ opacity: 1, transform: 'translateX(0px)' }, { opacity: 0, transform: 'translateX(' + (dirLeft ? '16px' : '-16px') + ')' }]
+      : [{ opacity: 1, transform: 'translateY(0px)' }, { opacity: 0, transform: 'translateY(0px)' }];
+    var inKf = isAxis
+      ? [{ opacity: 0, transform: 'translateX(' + (dirLeft ? '-32px' : '32px') + ')' }, { opacity: 1, transform: 'translateX(0px)' }]
+      : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0px)' }];
+    var anims = [];
+    try {
+      anims.push(oldEl.animate(outKf, {
+        duration: outMs, easing: isAxis ? 'cubic-bezier(0.3, 0, 0.8, 0.15)' : 'linear', fill: 'both'
+      }));
+      rep.classList.add('pjax-animating');
+      anims.push(rep.animate(inKf, {
+        duration: inMs, delay: inDelay, easing: 'cubic-bezier(0.05, 0.7, 0.1, 1)', fill: 'both'
+      }));
+    } catch (e) {  }
+    var finished = false;
+    var finish = function () {
+      if (finished) return;
+      finished = true;
+      anims.forEach(function (a) { try { a.cancel(); } catch (e) {  } });
+      anims = [];
+      if (oldEl.parentNode) oldEl.parentNode.removeChild(oldEl);
+      rep.classList.remove('pjax-animating');
+      parent.style.position = prevPos;
+    };
+    return { done: finish, total: inDelay + inMs + 10, cancel: finish };
   }
 
   function postSwap(newDoc, finalUrl, opts) {
     endProgress();
+    if (!shellIntact(currentShell())) {
+      if (opts && opts.formEl) { try { opts.formEl.submit(); return; } catch (e) {  } }
+      location.assign(finalUrl.href);
+      return;
+    }
     var detail = { url: finalUrl.href, mode: opts.mode, doc: newDoc, hash: location.hash };
     document.dispatchEvent(new CustomEvent('jotty:pjax-after', { bubbles: true, detail: detail }));
     if (opts.mode === 'form') {
@@ -329,7 +435,7 @@
     cancelActiveTransition();
 
     if (method === 'POST') cache.clear();
-    if (activeCtrl) { try { activeCtrl.abort(); } catch (e) { /* ignore */ } activeCtrl = null; }
+    if (activeCtrl) { try { activeCtrl.abort(); } catch (e) {  } activeCtrl = null; }
     var cached = method === 'GET' ? getCache(requestKey) : null;
     if (cached) {
       handleHTML(cached, url, 200, mode, opts, seq);
@@ -338,7 +444,7 @@
     var ctrl = new AbortController();
     activeCtrl = ctrl;
     var timedOut = false;
-    var timer = setTimeout(function () { timedOut = true; try { ctrl.abort(); } catch (e) { /* ignore */ } }, TIMEOUT);
+    var timer = setTimeout(function () { timedOut = true; try { ctrl.abort(); } catch (e) {  } }, TIMEOUT);
 
     var init = {
       method: method, credentials: 'same-origin', redirect: 'follow', signal: ctrl.signal,
@@ -354,7 +460,7 @@
       var ct = resp.headers.get('content-type') || '';
       var isHTML = ct.indexOf('text/html') !== -1;
       if (method === 'GET' && url.hash) {
-        try { finalUrl.hash = url.hash; } catch (e) { /* ignore */ }
+        try { finalUrl.hash = url.hash; } catch (e) {  }
       }
       if (method === 'POST') {
         if ((resp.status === 400 || resp.status === 422) && isHTML) {
@@ -375,7 +481,7 @@
     }).catch(function () {
       clearTimeout(timer);
       if (seq !== activeSeq) return;
-      if (timedOut) { /* fall through to full navigation */ }
+      if (timedOut) {  }
       endProgress();
       fallback(opts, url);
     });
@@ -385,13 +491,19 @@
     if (seq !== activeSeq) return;
     var newDoc;
     try { newDoc = new DOMParser().parseFromString(html, 'text/html'); } catch (e) { newDoc = null; }
-    var newC = newDoc && newDoc.querySelector('[data-pjax]');
-    if (!newDoc || !newC || !newDoc.querySelector('.app-shell')) {
+    var shell = currentShell();
+    var newShell = newDoc && newDoc.body ? newDoc.body.getAttribute('data-shell') : '';
+    var newC = newDoc ? newDoc.querySelector(containerFor(shell)) : null;
+    var shellOK = !!newDoc && !!newC && !!newDoc.querySelector('.app-shell') &&
+      newDoc.querySelectorAll('[data-pjax]').length === 1 &&
+      shellForPath(finalUrl.pathname) === shell &&
+      (!newShell || newShell === shell) &&
+      containerSafe(newC);
+    if (!shellOK) {
       endProgress();
       fallback(opts, finalUrl);
       return;
     }
-    // Redirected to login (expired session etc.) must reload the whole app shell.
     if (finalUrl.pathname === '/login' && location.pathname !== '/login') {
       endProgress();
       fallback(opts, finalUrl);
@@ -419,7 +531,7 @@
   }
 
   function applyWithTransition(newDoc, finalUrl, opts, trans, seq, done) {
-    var finish = function () { if (seq === activeSeq) { try { done(); } catch (e) { /* ignore */ } } };
+    var finish = function () { if (seq === activeSeq) { try { done(); } catch (e) {  } } };
     var focusIfCurrent = function () { if (seq === activeSeq && location.hash !== '#editor') focusMain(); };
     if (reduced()) {
       applyDoc(newDoc, finalUrl, opts);
@@ -451,13 +563,10 @@
       try {
         vt = document.startViewTransition(doApply);
         activeVT = vt;
-        // The live shell (topbar, rail, admin tab bar incl. sliding pill) stays
-        // visible: root snapshots are transparent (CSS) and the live content is
-        // hidden only after the new snapshot has been captured.
         if (vt.ready && vt.ready.then) {
           vt.ready.then(function () {
             if (activeVT === vt) html.classList.add('is-pjax-live-hidden');
-          }, function () { /* ignore */ });
+          }, function () {  });
         }
         if (vt.updateCallbackDone && vt.updateCallbackDone.then) vt.updateCallbackDone.then(finish, finish);
         else finish();
@@ -479,73 +588,38 @@
       return;
     }
 
-    /* Fallback: old content animates out (120ms axis / 90ms fade), then the
-       new content is inserted and animates in (240ms axis / 210ms fade). */
-    var oldEl = $('[data-pjax]');
-    var isAxis = trans.type === 'axis';
-    var dirLeft = trans.dir === 'left';
-    var outMs = isAxis ? 120 : 90;
-    var inMs = isAxis ? 240 : 210;
-    var outKf = isAxis
-      ? [{ opacity: 1, transform: 'translateX(0px)' }, { opacity: 0, transform: 'translateX(' + (dirLeft ? '16px' : '-16px') + ')' }]
-      : [{ opacity: 1, transform: 'translateY(0px)' }, { opacity: 0, transform: 'translateY(0px)' }];
-    var inKf = isAxis
-      ? [{ opacity: 0, transform: 'translateX(' + (dirLeft ? '-32px' : '32px') + ')' }, { opacity: 1, transform: 'translateX(0px)' }]
-      : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0px)' }];
-    var anims = [];
-    var timers = [];
-    var later = function (fn, ms) { var id = setTimeout(fn, ms); timers.push(id); return id; };
-    var swapped = false;
+
+    html.setAttribute('data-nav-transition', trans.type);
+    if (trans.type === 'axis') html.setAttribute('data-nav-dir', trans.dir || 'right');
+    else html.removeAttribute('data-nav-dir');
+    html.classList.add('is-pjax-animating');
+    var stacked = applyStacked(newDoc, finalUrl, opts, trans);
+    var settled = false;
+    var settleTimer = 0;
     var cancel = function () {
-      timers.forEach(clearTimeout);
-      timers = [];
-      anims.forEach(function (a) { try { a.cancel(); } catch (e) { /* ignore */ } });
-      anims = [];
+      clearTimeout(settleTimer);
+      if (stacked && typeof stacked === 'object') { try { stacked.cancel(); } catch (e) {  } }
       cleanupNavAttrs();
       if (activeCancel === cancel) activeCancel = null;
     };
-    html.setAttribute('data-nav-transition', trans.type);
-    if (isAxis) html.setAttribute('data-nav-dir', trans.dir || 'right');
-    html.classList.add('is-pjax-animating');
     activeCancel = cancel;
-
-    var doSwap = function () {
-      if (swapped) return;
-      swapped = true;
-      if (seq !== activeSeq) { cancel(); return; }
-      applyDoc(newDoc, finalUrl, opts);
-      var newEl = $('[data-pjax]');
-      if (newEl && newEl.animate) {
-        newEl.classList.add('pjax-animating');
-        try {
-          anims.push(newEl.animate(inKf, {
-            duration: inMs, easing: 'cubic-bezier(0.05, 0.7, 0.1, 1)', fill: 'both'
-          }));
-        } catch (e) { /* ignore */ }
-      }
-      later(function () {
-        cancel();
-        finish();
-        focusIfCurrent();
-      }, inMs + 10);
+    var settle = function () {
+      if (settled) return;
+      settled = true;
+      if (stacked && typeof stacked === 'object') { try { stacked.done(); } catch (e) {  } }
+      cleanupNavAttrs();
+      if (activeCancel === cancel) activeCancel = null;
+      finish();
+      focusIfCurrent();
     };
-
-    if (oldEl && oldEl.animate) {
-      try {
-        oldEl.classList.add('pjax-leave');
-        var outAnim = oldEl.animate(outKf, {
-          duration: outMs, easing: isAxis ? 'cubic-bezier(0.3, 0, 0.8, 0.15)' : 'linear', fill: 'both'
-        });
-        anims.push(outAnim);
-        outAnim.finished.then(doSwap, function () { /* cancelled */ });
-        later(doSwap, outMs + 50);
-        return;
-      } catch (e) { /* fall through to direct swap */ }
+    if (!stacked || typeof stacked !== 'object') {
+      settle();
+      return;
     }
-    doSwap();
+    settleTimer = setTimeout(settle, stacked.total);
   }
 
-  /* ---------- click interception ---------- */
+
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
     var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
@@ -562,13 +636,14 @@
     if (url.origin !== location.origin) return;
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
     if (skippedPath(url.pathname)) return;
+    if (shellMismatch(url)) return;
     if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
     if (url.href === location.href && !url.hash) { e.preventDefault(); return; }
     e.preventDefault();
     navigate(url, { mode: 'push', transition: transitionForPaths(location.pathname, url.pathname) });
   });
 
-  /* ---------- forms: GET search/filter forms + admin POST forms (data-pjax-form) ---------- */
+
   document.addEventListener('submit', function (e) {
     var form = e.target;
     if (!form || form.tagName !== 'FORM' || e.defaultPrevented) return;
@@ -582,6 +657,7 @@
     try { url = new URL(action, location.href); } catch (err) { return; }
     if (url.origin !== location.origin || skippedPath(url.pathname)) return;
     if (url.protocol !== 'http:' && url.protocol !== 'https:') return;
+    if (shellMismatch(url)) return; // v3.9 #34 — cross-shell submit stays a full page load
 
     if (method === 'get') {
       e.preventDefault();
@@ -607,19 +683,20 @@
     });
   });
 
-  /* ---------- back / forward ---------- */
+
   window.addEventListener('popstate', function () {
     var nowPath = location.pathname + location.search;
     if (nowPath === lastPath) return; // hash-only change
     var url = new URL(location.href);
     if (skippedPath(url.pathname)) return;
+    if (shellMismatch(url)) { location.reload(); return; }
     var st = history.state;
     var scroll = st && typeof st.__pjaxScroll === 'number' ? st.__pjaxScroll : 0;
     popFromIdx = typeof currentIdx === 'number' ? currentIdx : 0;
     navigate(url, { mode: 'pop', scroll: scroll, direction: 'back' });
   });
 
-  /* ---------- prefetch listeners (desktop hover / keyboard focus) ---------- */
+
   document.addEventListener('mouseover', function (e) {
     if (!window.matchMedia || !window.matchMedia('(hover: hover) and (min-width: 600px)').matches) return;
     hoverPrefetch(e);
@@ -634,7 +711,9 @@
     enabled: true,
     navigate: function (href, options) {
       var url; try { url = new URL(href, location.href); } catch (e) { return; }
-      if (url.origin === location.origin) navigate(url, options || { mode: 'push', transition: transitionForPaths(location.pathname, url.pathname) });
+      if (url.origin !== location.origin) return;
+      if (shellMismatch(url)) { location.assign(url.href); return; }
+      navigate(url, options || { mode: 'push', transition: transitionForPaths(location.pathname, url.pathname) });
     },
     refresh: function () { navigate(pageURL(), { mode: 'replace', transition: { type: 'fade' } }); }
   };

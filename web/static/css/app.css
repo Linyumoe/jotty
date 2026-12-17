@@ -202,9 +202,10 @@ code, pre, kbd { font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, 
 .avatar-chip[aria-expanded="true"] .avatar-chip__caret { transform: rotate(180deg); }
 .avatar-menu__panel {
   position: fixed; top: 0; left: 0; width: 286px; max-width: calc(100vw - 24px); z-index: 60;
-  transform-origin: top right; animation: menu-in var(--dur-micro) var(--ease-decel) both;
+  /* v3.22: anchored at the sidebar identity area (bottom) — open upward. */
+  transform-origin: bottom left; animation: menu-up-in var(--dur-micro) var(--ease-decel) both;
 }
-.avatar-menu__panel[data-dir="up"] { transform-origin: bottom right; animation-name: menu-up-in; }
+.avatar-menu__panel[data-dir="down"] { transform-origin: top left; animation-name: menu-in; }
 .avatar-menu__head { display: flex; align-items: center; gap: 11px; padding: 8px 8px 10px; }
 .avatar-menu__who { min-width: 0; }
 .avatar-menu__name { display: flex; align-items: center; flex-wrap: wrap; gap: 6px; font-weight: 700; font-size: 14.5px; }
@@ -2240,3 +2241,103 @@ body.sidebar-open .sidebar-scrim { opacity: 1; }
 .editor__images { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 0 4px; }
 .editor__image { margin: 0; width: 72px; height: 72px; border-radius: var(--r-sm); overflow: hidden; background: var(--md-surface-container); }
 .editor__image img { width: 100%; height: 100%; object-fit: cover; display: block; }
+
+/* ==========================================================================
+   v3.22 — no topbar on any breakpoint; site logo + identity area move into the
+   sidebar; editor bottom row re-laid-out (image left, 可见性→发布 right).
+   288–320px sidebar with a thin, subtle scrollbar. Motion follows jotty-motion:
+   only transform/opacity, interruptible, reduced-motion degrades to an
+   instant swap — never a blank frame, never a per-device hard-coded menu dir.
+   ========================================================================== */
+
+/* v3.22 #19 — the topbar is gone everywhere. The markup no longer renders it,
+   but keep a defensive hide so stale caches can never bring one back. */
+.topbar { display: none !important; }
+
+/* Main-column mobile drawer opener: inline at the top-left of the main column,
+   NOT a topbar. Hidden on tablet/desktop (rail filter / persistent sidebar). */
+.main-menu-btn { display: none; }
+@media (max-width: 599px) {
+  .main-menu-btn {
+    display: inline-flex; align-items: center; justify-content: center;
+    width: 44px; height: 44px; margin: 8px 0 0 12px;
+    color: var(--md-on-surface); flex-shrink: 0;
+  }
+}
+
+/* v3.22 — pjax progress sits at the top of the main content column (no header). */
+.pjax-progress { position: sticky; top: 0; bottom: auto; }
+
+/* v3.22 #54 — thin, subtle scrollbars on the sidebar / drawer scroll area. */
+.sidebar__inner { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--md-on-surface) 22%, transparent) transparent; }
+.sidebar__inner::-webkit-scrollbar { width: 5px; }
+.sidebar__inner::-webkit-scrollbar-track { background: transparent; }
+.sidebar__inner::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--md-on-surface) 16%, transparent); border-radius: 99px; }
+.sidebar__inner:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--md-on-surface) 32%, transparent); }
+.identity-menu__panel { scrollbar-width: thin; scrollbar-color: color-mix(in srgb, var(--md-on-surface) 22%, transparent) transparent; }
+
+/* v3.22 — sidebar site logo at the very top (replaces the topbar brand). */
+.sidebar-brand {
+  display: inline-flex; align-items: center; gap: 10px; min-width: 0;
+  padding: 4px 6px 14px; color: var(--md-on-surface); text-decoration: none;
+}
+.sidebar-brand:hover { text-decoration: none; }
+.sidebar-brand__name {
+  font-size: 18px; font-weight: 800; letter-spacing: -0.01em;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sidebar-search { margin-top: 2px; }
+
+/* v3.22 #50 — bottom identity / auth area replaces the version-only foot. */
+.sidebar__foot {
+  padding: 0; border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 35%, transparent);
+  font-size: inherit; color: var(--md-on-surface);
+  padding-bottom: env(safe-area-inset-bottom);
+}
+.identity-menu { position: relative; }
+.identity-row {
+  display: flex; align-items: center; gap: 10px; width: 100%;
+  min-height: 60px; padding: 10px 16px; border: 0; background: transparent;
+  color: var(--md-on-surface); text-align: left; cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-standard);
+}
+.identity-row:hover, .identity-row[aria-expanded="true"] { background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
+.identity-row .avatar { width: 38px; height: 38px; font-size: 15px; flex-shrink: 0; }
+.identity-row__name {
+  flex: 1; min-width: 0; font-size: 14.5px; font-weight: 700;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.identity-row__caret { color: var(--md-on-surface-variant); flex-shrink: 0; transition: transform var(--dur-standard) var(--ease-emphasized); }
+.identity-row[aria-expanded="true"] .identity-row__caret { transform: rotate(180deg); }
+.identity-menu__panel { left: 12px; }
+.identity-menu__version { padding: 4px 12px 2px; font-size: 11px; color: var(--md-outline); }
+
+/* Not-logged-in: login + (optional) register at the sidebar bottom. */
+.identity-auth { display: flex; align-items: center; gap: 8px; padding: 12px 16px; }
+.identity-auth .btn { flex: 1; justify-content: center; }
+
+/* v3.22 #48/#53 — editor bottom action row: image button left (occupies the
+   old visibility slot), 可见性 → 发布 pinned right in fixed order. No char
+   count, no ⋮ menu, no discard-draft. Publish stays content-width. */
+.editor__bar { justify-content: space-between; }
+.editor__bar-mid { display: none; }
+.editor__bar-left { flex: 0 0 auto; }
+.editor__image-btn { gap: 6px; }
+.editor__bar-right { display: flex; align-items: center; gap: 8px; flex: 0 0 auto; margin-left: auto; }
+.editor__publish { flex: 0 0 auto; width: auto; min-width: 88px; max-width: 120px; }
+.editor__cancel { flex-shrink: 0; }
+
+/* Tablet / desktop ≥600: sidebar is wider (288–320px). Narrow rail keeps its
+   width; the persistent sidebar takes over from 1024px. */
+@media (min-width: 600px) {
+  .sidebar { width: min(86vw, 320px); max-width: 320px; }
+}
+@media (min-width: 1024px) {
+  .sidebar { width: 304px; max-width: none; }
+}
+
+/* v3.22 — identity menu opens UP by default on all breakpoints (JS power).
+   Reduced motion: instant, still no blank frame. */
+@media (prefers-reduced-motion: reduce) {
+  .avatar-menu__panel, .identity-menu__panel { animation: none !important; transition: none !important; }
+}

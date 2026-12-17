@@ -454,9 +454,10 @@ function initAvatarMenu() {
   let openTimer = null;
   let closeTimer = null;
 
-  // SPEC v3.13 #42 — one placement rule for every breakpoint: open downwards,
-  // and only flip upwards when the space below the anchor cannot fit the
-  // panel. Never a per-device hard-coded direction.
+  // SPEC v3.13 #42 / v3.22 #42 — the menu is anchored at the sidebar identity
+  // area (bottom of the sidebar), so one placement rule for every breakpoint:
+  // open UPWARDS by default, and only flip downwards when the space above the
+  // anchor cannot fit the panel. Never a per-device hard-coded direction.
   // SPEC v3.16 #45 — the panel is clamped inside the viewport on both axes and
   // keeps ≥12px to every edge, so it is never clipped and never creates a
   // document-level horizontal scrollbar.
@@ -470,19 +471,23 @@ function initAvatarMenu() {
     const ph = panel.offsetHeight;
     const spaceBelow = vh - a.bottom - gap;
     const spaceAbove = a.top - gap;
-    let dir = 'down';
-    let top = a.bottom + gap;
-    if (ph > spaceBelow && spaceAbove > spaceBelow) {
-      dir = 'up';
-      top = a.top - gap - ph;
+    // v3.22: default up (anchored at sidebar bottom); flip down only when the
+    // space above cannot fit and the space below is larger.
+    let dir = 'up';
+    let top = a.top - gap - ph;
+    if (ph > spaceAbove && spaceBelow > spaceAbove) {
+      dir = 'down';
+      top = a.bottom + gap;
     }
     top = Math.min(Math.max(M, top), Math.max(M, vh - ph - M));
-    const left = Math.min(Math.max(M, a.right - pw), Math.max(M, vw - pw - M));
+    // The identity row sits at the sidebar's left edge; align the panel to the
+    // anchor's left (not its right) and clamp inside the viewport.
+    const left = Math.min(Math.max(M, a.left), Math.max(M, vw - pw - M));
     panel.dataset.dir = dir;
     panel.style.top = `${Math.round(top)}px`;
     panel.style.left = `${Math.round(left)}px`;
     panel.style.right = 'auto';
-    panel.style.transformOrigin = dir === 'up' ? 'bottom right' : 'top right';
+    panel.style.transformOrigin = dir === 'up' ? 'bottom left' : 'top left';
   };
   const onReflow = () => { if (!panel.hidden) place(); };
 

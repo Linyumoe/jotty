@@ -214,6 +214,91 @@ type PageBase struct {
 	Flash       string
 	AdminTab    string
 	SearchQuery string
+
+	// Sidebar (v3.18–v3.21): shared across every front-shell page so the
+	// navigation sidebar is shell-level and survives pjax morphing.
+	SidebarTags      []TagCount // chips: 全部 + #name + count, sorted by count
+	SidebarAllURL    string     // reset tag filter
+	SidebarCalendar  []CalendarDay // days with notes, for the mini month grid
+	SidebarWeeks     []CalendarWeek // Monday-first month grid
+	SidebarMonthLabel string      // e.g. 2026年12月
+	SidebarMonthKey  string     // YYYY-MM of the calendar month being shown
+	SidebarPrevMonth string     // ?date= link to previous month (first day)
+	SidebarNextMonth string     // ?date= link to next month (first day)
+	SidebarQuery     string     // current ?q= (keeps the sidebar input in sync)
+	SidebarTag       string     // current ?tag=
+	SidebarDate      string     // current ?date=YYYY-MM-DD
+	SidebarClearURL  string     // clear all sidebar filters
+}
+
+// CalendarDay marks a date that has at least one visible note.
+type CalendarDay struct {
+	Key   string // YYYY-MM-DD
+	Count int
+}
+
+// CalendarCell is one day square in the sidebar mini calendar.
+type CalendarCell struct {
+	Day        int
+	Key        string
+	HasNotes   bool
+	Count      int
+	IsToday    bool
+	IsSelected bool
+	IsBlank    bool
+}
+
+// CalendarWeek is one Monday-first row of the mini calendar.
+type CalendarWeek struct {
+	Cells []CalendarCell
+}
+
+// buildSidebarCalendar renders a month as Monday-first weeks. monthKey is
+// YYYY-MM; days carries dates with notes; today/selected are YYYY-MM-DD.
+func buildSidebarCalendar(monthKey, today, selected string, days []CalendarDay, loc *time.Location) ([]CalendarWeek, string) {
+	first, err := time.ParseInLocation("2006-01", monthKey, loc)
+	if err != nil {
+		first = time.Now().In(loc)
+		monthKey = first.Format("2006-01")
+	}
+	year, month, _ := first.Date()
+	label := first.Format("2006年1月")
+	counts := map[string]int{}
+	for _, d := range days {
+		counts[d.Key] = d.Count
+	}
+	// Monday-first leading blanks.
+	lead := (int(first.Weekday()) + 6) % 7
+	daysInMonth := time.Date(year, month+1, 0, 0, 0, 0, 0, loc).Day()
+
+	cells := []CalendarCell{}
+	for i := 0; i < lead; i++ {
+		cells = append(cells, CalendarCell{IsBlank: true})
+	}
+	for day := 1; day <= daysInMonth; day++ {
+		key := fmt.Sprintf("%s-%02d", monthKey, day)
+		c := counts[key]
+		cells = append(cells, CalendarCell{
+			Day:        day,
+			Key:        key,
+			HasNotes:   c > 0,
+			Count:      c,
+			IsToday:    key == today,
+			IsSelected: key == selected,
+		})
+	}
+	for len(cells)%7 != 0 {
+		cells = append(cells, CalendarCell{IsBlank: true})
+	}
+	weeks := []CalendarWeek{}
+	for i := 0; i < len(cells); i += 7 {
+		end := i + 7
+		if end > len(cells) {
+			end = len(cells)
+		}
+		weeks = append(weeks, CalendarWeek{Cells: cells[i:end]})
+	}
+	return weeks, label
 }
 
 // GetBase lets render() locate the shared base via an interface.

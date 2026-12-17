@@ -150,11 +150,37 @@
     });
   }
 
+  // v3.18–v3.21: mirror shell-level sidebar state from the new document.
+  // Search value / hidden inputs / chip state update in place; the calendar
+  // section (a small changed block) is swapped as a whole.
+  function syncSidebar(newDoc) {
+    var form = $('.sidebar-search'), nf = $('.sidebar-search', newDoc);
+    if (!form || !nf) return;
+    var inp = $('.sidebar-search__input', form), nin = $('.sidebar-search__input', nf);
+    if (inp && nin && document.activeElement !== inp) {
+      inp.value = nin.value;
+      var clr = $('.sidebar-search__clear', form);
+      if (clr) clr.hidden = !nin.value;
+    }
+    ['tag', 'date'].forEach(function (n) {
+      var h = $('input[name="' + n + '"]', form), nh = $('input[name="' + n + '"]', nf);
+      if (h && nh) h.value = nh.value;
+      else if (h && !nh) h.parentNode.removeChild(h);
+      else if (!h && nh) form.appendChild(nh.cloneNode(true));
+    });
+    var nact = null;
+    $$('.side-chip.is-active', newDoc).forEach(function (a) { nact = a.getAttribute('data-sidebar-chip'); });
+    $$('.side-chip').forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('data-sidebar-chip') === nact); });
+    var cal = $('.sidebar-calendar'), ncal = $('.sidebar-calendar', newDoc);
+    if (cal && ncal && cal.innerHTML !== ncal.innerHTML) cal.innerHTML = ncal.innerHTML;
+  }
+
   function syncShell(newDoc) {
     if (newDoc.body && newDoc.body.className !== document.body.className) {
       document.body.className = newDoc.body.className;
     }
     syncAdminTabs(newDoc);
+    syncSidebar(newDoc);
     var newRail = {};
     $$('.rail__nav .rail__item', newDoc).forEach(function (a) { newRail[a.getAttribute('href')] = a; });
     $$('.rail__nav .rail__item').forEach(function (a) {

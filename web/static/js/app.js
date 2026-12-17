@@ -542,89 +542,27 @@ function initAvatarMenu() {
 }
 
 /* ==========================================================================
-   Home single-row filter bar (SPEC v3.17 #50)
-   Search pill | divider | tag chips (single row) | 更多标签. The reset chip is
-   全部 and the right button is 更多标签 — never two 「全部标签」 controls.
+   Left navigation sidebar (SPEC v3.18–v3.21)
+   Shell-level search box / mini calendar / tag chips. On desktop the sidebar
+   is persistent; on tablet/mobile it is a drawer. Only the search box needs
+   live JS (clear button, Esc); chips and calendar are real links so they work
+   with pjax and with JS disabled.
    ========================================================================== */
-function initTagBar() {
-  const bar = $('[data-tag-bar]');
-  if (!bar || !bindOnce(bar, 'TagBar')) return;
-  const row = $('[data-tag-row]', bar);
-  const scope = bar.parentElement || document;
-  const more = $('[data-tag-expand]', scope);
-  if (!row || !more) return;
-  // Label is the first text node; the chevron <svg> is the last child.
-  const setLabel = (text) => {
-    const n = more.firstChild;
-    if (n && n.nodeType === 3) n.nodeValue = text;
-  };
-  const sync = () => {
-    const expanded = bar.classList.contains('is-expanded');
-    more.hidden = !expanded && row.scrollWidth <= row.clientWidth + 4;
-  };
-  sync();
-  window.addEventListener('resize', sync);
-  more.addEventListener('click', () => {
-    const expanded = bar.classList.toggle('is-expanded');
-    more.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-    setLabel(expanded ? '收起标签 ' : '更多标签 ');
-    if (!expanded) row.scrollLeft = 0;
-  });
-}
-
-/* ==========================================================================
-   Home filter-bar search (SPEC v3.17 #50 — the only search entry on the site)
-   The 搜索 pill expands an inline input IN THE SAME ROW; Esc / blur-empty
-   collapses it back to the pill. Chips never move to a new row.
-   ========================================================================== */
-function openFilterSearch() {
-  const wrap = $('[data-search-wrap]');
-  if (!wrap) return null;
-  wrap.classList.add('is-open');
-  const form = $('[data-search-form]', wrap);
-  const pill = $('[data-search-open]', wrap);
-  const input = $('[data-search-input]', wrap);
-  if (form) form.hidden = false;
-  if (pill) pill.setAttribute('aria-expanded', 'true');
-  if (input) input.focus();
-  return input;
-}
-
-function collapseFilterSearch() {
-  const wrap = $('[data-search-wrap]');
-  if (!wrap) return;
-  const input = $('[data-search-input]', wrap);
-  if (input && input.value) return; // keep an active query visible
-  wrap.classList.remove('is-open');
-  const form = $('[data-search-form]', wrap);
-  const pill = $('[data-search-open]', wrap);
-  if (form) form.hidden = true;
-  if (pill) pill.setAttribute('aria-expanded', 'false');
-}
-
-function initSearch() {
-  const wrap = $('[data-search-wrap]');
-  if (!wrap || !bindOnce(wrap, 'Search')) return;
-  const pill = $('[data-search-open]', wrap);
-  const form = $('[data-search-form]', wrap);
-  const input = $('[data-search-input]', wrap);
-  const clear = $('[data-search-clear]', wrap);
-  if (!pill || !form || !input || !clear) return;
-  // An SSR query renders the input open already.
-  if (input.value) {
-    wrap.classList.add('is-open');
-    pill.setAttribute('aria-expanded', 'true');
-  }
+function initSidebarSearch() {
+  const form = $('[data-sidebar-search]');
+  if (!form || !bindOnce(form, 'SidebarSearch')) return;
+  const input = $('[data-sidebar-input]', form);
+  const clear = $('[data-sidebar-clear]', form);
+  if (!input || !clear) return;
   const syncClear = () => { clear.hidden = input.value.length === 0; };
   syncClear();
-  pill.addEventListener('click', () => { openFilterSearch(); });
   input.addEventListener('input', syncClear);
   input.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape') { e.preventDefault(); collapseFilterSearch(); pill.focus(); }
-  });
-  wrap.addEventListener('focusout', (e) => {
-    if (e.relatedTarget && wrap.contains(e.relatedTarget)) return;
-    collapseFilterSearch();
+    if (e.key === 'Escape') {
+      e.preventDefault();
+      if (input.value) { input.value = ''; syncClear(); }
+      input.blur();
+    }
   });
   clear.addEventListener('click', () => {
     input.value = '';
@@ -632,6 +570,57 @@ function initSearch() {
     input.focus();
   });
 }
+
+/* Sidebar drawer: opened from the topbar menu button (mobile) or the rail
+   "筛选" entry (tablet). Closes on scrim click / Esc / after a chip or day
+   is chosen. Focus is moved into the drawer and restored to the opener. */
+function initSidebarDrawer() {
+  const sidebar = $('[data-sidebar]');
+  if (!sidebar || !bindOnce(sidebar, 'SidebarDrawer')) return;
+  const scrim = $('[data-sidebar-scrim]');
+  const openers = $$('[data-sidebar-open]');
+  let lastFocus = null;
+
+  const isDrawer = () => window.matchMedia('(max-width: 1023px)').matches;
+  const open = () => {
+    if (!isDrawer()) return;
+    lastFocus = document.activeElement;
+    sidebar.classList.add('is-open');
+    if (scrim) scrim.hidden = false;
+    openers.forEach((b) => b.setAttribute('aria-expanded', 'true'));
+    document.body.classList.add('sidebar-open');
+    const first = $('[data-sidebar-input]', sidebar);
+    if (first) setTimeout(() => first.focus(), 40);
+  };
+  const close = () => {
+    if (!sidebar.classList.contains('is-open')) return;
+    sidebar.classList.remove('is-open');
+    if (scrim) scrim.hidden = true;
+    openers.forEach((b) => b.setAttribute('aria-expanded', 'false'));
+    document.body.classList.remove('sidebar-open');
+    if (lastFocus && lastFocus.focus) lastFocus.focus();
+  };
+
+  openers.forEach((b) => {
+    if (bindOnce(b, 'SidebarOpen')) b.addEventListener('click', () => {
+      if (sidebar.classList.contains('is-open')) close(); else open();
+    });
+  });
+  if (scrim) scrim.addEventListener('click', close);
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && sidebar.classList.contains('is-open')) close();
+  });
+  // Selection inside the drawer closes it so the user sees the result.
+  sidebar.addEventListener('click', (e) => {
+    if (!isDrawer()) return;
+    if (e.target.closest('[data-sidebar-chip], [data-sidebar-day], [data-sidebar-cal-nav]')) {
+      setTimeout(close, 60);
+    }
+  });
+  // Leaving drawer breakpoint resets any stale open state.
+  window.addEventListener('resize', () => { if (!isDrawer()) close(); });
+}
+
 
 /* ==========================================================================
    Topbar scroll + back to top
@@ -985,6 +974,7 @@ function resetEditorAfterPublish(editor) {
   ta.style.height = '';
   updateCharCount(editor);
   hideTagSuggest(editor);
+  clearEditorImages(editor);
   editor.querySelector('[data-draft-state]') && (editor.querySelector('[data-draft-state]').textContent = '');
   if (editor.dataset.mode !== 'inline') {
     setEditorVisibility(editor, 'public');
@@ -1259,6 +1249,40 @@ function initEditors() {
   }
 }
 
+/* v3.21 #52: image button — local preview only in M1 (no persistence). */
+const MAX_EDITOR_IMAGES = 4;
+let editorImageURLs = [];
+function renderEditorImages(editor) {
+  const box = $('[data-editor-images]', editor);
+  if (!box) return;
+  box.innerHTML = '';
+  editorImageURLs.forEach((src) => {
+    const fig = el('figure', { class: 'editor__image' },
+      el('img', { src: src, alt: '图片预览' }));
+    box.appendChild(fig);
+  });
+  box.hidden = editorImageURLs.length === 0;
+}
+function clearEditorImages(editor) {
+  editorImageURLs.forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) {} });
+  editorImageURLs = [];
+  renderEditorImages(editor);
+}
+document.addEventListener('change', (e) => {
+  const file = e.target.closest?.('[data-editor-file]');
+  if (!file || !file.files) return;
+  const editor = file.closest('[data-editor]');
+  if (!editor) return;
+  const picked = Array.from(file.files).filter((f) => f.type.startsWith('image/')).slice(0, MAX_EDITOR_IMAGES);
+  if (picked.length) {
+    editorImageURLs.forEach((u) => { try { URL.revokeObjectURL(u); } catch (err) {} });
+    editorImageURLs = picked.map((f) => URL.createObjectURL(f));
+    renderEditorImages(editor);
+    toast('演示模式，图片将在 M3 真实上传', 'info');
+  }
+  file.value = '';
+});
+
 // Delegated editor events
 document.addEventListener('input', (e) => {
   const ta = e.target.closest?.('[data-editor-input]');
@@ -1318,6 +1342,13 @@ document.addEventListener('click', (e) => {
 
     const fmtBtn = target.closest('[data-fmt]');
     if (fmtBtn) { applyFormat(editor, fmtBtn.dataset.fmt); return; }
+
+    // v3.21 #52: image button — local preview + demo toast (M1, max 4).
+    if (target.closest('[data-editor-image]')) {
+      const file = $('[data-editor-file]', editor);
+      if (file) file.click();
+      return;
+    }
 
     // Visibility picker
     const visBtn = target.closest('[data-vis-btn]');
@@ -2142,13 +2173,17 @@ function handleGlobalKeys(e) {
     return;
   }
   if (e.key === '/') {
-    // v3.17 #50: the only search entry is the filter-bar pill; open it first
-    // (it may be collapsed), then focus the inline input.
-    const wrap = $('[data-search-wrap]');
-    if (wrap && wrap.offsetParent !== null) {
-      const input = openFilterSearch();
-      if (input) { e.preventDefault(); input.select?.(); }
+    // v3.20: the only search entry is the sidebar search box. On tablet/mobile
+    // it lives in a drawer, so open the drawer first, then focus the input.
+    const input = $('[data-sidebar-input]');
+    if (!input) return;
+    const sidebar = $('[data-sidebar]');
+    if (sidebar && window.matchMedia('(max-width: 1023px)').matches) {
+      const opener = $('[data-sidebar-open]');
+      if (opener && !sidebar.classList.contains('is-open')) opener.click();
     }
+    e.preventDefault();
+    setTimeout(() => { input.focus(); input.select?.(); }, 40);
   }
 }
 
@@ -2764,8 +2799,8 @@ function guardForms(onlyRegion = false) {
 function init() {
   hideMissingIcons();
   initTheme();
-  initTagBar();
-  initSearch();
+  initSidebarSearch();
+  initSidebarDrawer();
   initAvatarMenu();
   initTopbar();
   initEditors();
@@ -2831,8 +2866,6 @@ document.addEventListener('jotty:pjax-after', () => {
   initEditors();
   initReactions();
   initCompose();
-  initTagBar();
-  initSearch();
   initHeatmaps();
   initSettings();
   initAdminMembers();

@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -25,6 +26,7 @@ type HomePage struct {
 	InitialBatch int
 	Query        string
 	Tag          string
+	Date         string // v3.18: ?date=YYYY-MM-DD
 	Tags         []TagCount
 	HasFilter    bool
 	Total        int
@@ -35,6 +37,12 @@ type HomePage struct {
 
 // homeFilterURL builds the shareable home URL for a keyword / tag combination.
 func homeFilterURL(q, tag string) string {
+	return homeFilterURL3(q, tag, "")
+}
+
+// homeFilterURL3 builds a shareable home URL from keyword / tag / date.
+// v3.18: date filtering (?date=YYYY-MM-DD) composes with q and tag.
+func homeFilterURL3(q, tag, date string) string {
 	v := url.Values{}
 	if q != "" {
 		v.Set("q", q)
@@ -42,10 +50,50 @@ func homeFilterURL(q, tag string) string {
 	if tag != "" {
 		v.Set("tag", tag)
 	}
+	if date != "" {
+		v.Set("date", date)
+	}
 	if len(v) == 0 {
 		return "/"
 	}
 	return "/?" + v.Encode()
+}
+
+// homeFilterURL4 adds a month (?month=YYYY-MM) that only changes which month
+// the sidebar calendar displays — unlike ?date= it does not filter the timeline.
+func homeFilterURL4(q, tag, date, month string) string {
+	v := url.Values{}
+	if q != "" {
+		v.Set("q", q)
+	}
+	if tag != "" {
+		v.Set("tag", tag)
+	}
+	if date != "" {
+		v.Set("date", date)
+	}
+	if month != "" {
+		v.Set("month", month)
+	}
+	if len(v) == 0 {
+		return "/"
+	}
+	return "/?" + v.Encode()
+}
+
+// calendarDaysFromNotes returns the distinct local dates that have visible
+// notes, for the sidebar mini-calendar dots.
+func calendarDaysFromNotes(notes []NoteView, loc *time.Location) []CalendarDay {
+	counts := map[string]int{}
+	for _, n := range notes {
+		counts[n.CreatedAt.In(loc).Format("2006-01-02")]++
+	}
+	out := make([]CalendarDay, 0, len(counts))
+	for k, c := range counts {
+		out = append(out, CalendarDay{Key: k, Count: c})
+	}
+	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
+	return out
 }
 
 // filterNotes applies the keyword + tag filter over already visibility-filtered notes.
@@ -87,14 +135,24 @@ func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 	if len([]rune(tag)) > 30 {
 		tag = string([]rune(tag)[:30])
 	}
+	date, _ := a.parseDateParam(r.URL.Query().Get("date"), now)
 
 	tags := allVisibleTags(all)
 	for i := range tags {
 		tags[i].Active = tag != "" && strings.EqualFold(tags[i].Name, tag)
-		tags[i].Href = homeFilterURL(q, tags[i].Name)
+		tags[i].Href = homeFilterURL3(q, tags[i].Name, date)
 	}
 
 	notes := filterNotes(all, q, tag)
+	if date != "" {
+		filtered := notes[:0]
+		for _, n := range notes {
+			if n.CreatedAt.In(a.loc).Format("2006-01-02") == date {
+				filtered = append(filtered, n)
+			}
+		}
+		notes = filtered
+	}
 
 	title := a.Settings()["site_title"]
 	switch {
@@ -102,6 +160,8 @@ func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 		title = "搜索：" + q
 	case tag != "":
 		title = "标签：" + tag
+	case date != "":
+		title = "日期：" + date
 	}
 	b := a.newBase(r, "home", title, "home")
 	b.SearchQuery = q
@@ -113,10 +173,11 @@ func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 		InitialBatch: 20,
 		Query:        q,
 		Tag:          tag,
+		Date:         date,
 		Tags:         tags,
-		HasFilter:    q != "" || tag != "",
+		HasFilter:    q != "" || tag != "" || date != "",
 		Total:        len(notes),
-		AllTagsURL:   homeFilterURL(q, ""),
+		AllTagsURL:   homeFilterURL3(q, "", date),
 		ClearURL:     "/",
 	}
 	if page.HasFilter {
@@ -126,6 +187,9 @@ func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 		}
 		if q != "" {
 			parts = append(parts, "关键词："+q)
+		}
+		if date != "" {
+			parts = append(parts, "日期："+date)
 		}
 		page.FilterText = strings.Join(parts, " · ")
 	}
@@ -310,20 +374,6 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 		strings.TrimSpace(q.Get("tag")),
 	)
 	http.Redirect(w, r, dest, http.StatusSeeOther)
-}
-
-// DiscoverPage is the discovery page model. In M1 (and per SPEC v3.4) /discover
-// is intentionally just a page shell with an empty state; random wander and
-// "on this day" arrive with M5.
-type DiscoverPage struct {
-	PageBase
-}
-
-func (a *App) handleDiscover(w http.ResponseWriter, r *http.Request) {
-	page := &DiscoverPage{
-		PageBase: a.newBase(r, "discover", "发现", "discover"),
-	}
-	a.render(w, r, "discover", http.StatusOK, page)
 }
 
 // --- Atom feed (/feed.xml) ---

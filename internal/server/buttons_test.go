@@ -103,29 +103,27 @@ func TestShellHasNoSearchPageAndNoRailAccountEntry(t *testing.T) {
 			t.Errorf("layout.html still contains %q", banned)
 		}
 	}
+	// v3.18–v3.21: search / tags / date live in the shell-level sidebar; the
+	// home content area keeps only the lightweight status capsule.
+	side := readTemplate(t, "partials/sidebar.html")
+	for _, needle := range []string{"data-sidebar-search", "data-sidebar-input", "data-sidebar-chip", "data-sidebar-day", "sidebar-cal__grid", "side-chip__count"} {
+		if !strings.Contains(side, needle) {
+			t.Errorf("sidebar.html is missing %q (v3.18–v3.21)", needle)
+		}
+	}
 	home := readTemplate(t, "home.html")
-	for _, needle := range []string{"data-tag-bar", "data-tag-row", "filter-status", "清除筛选"} {
+	for _, needle := range []string{"filter-status", "清除筛选"} {
 		if !strings.Contains(home, needle) {
-			t.Errorf("home.html is missing %q (v3.12 home filter)", needle)
+			t.Errorf("home.html is missing %q (v3.18 filter-status)", needle)
 		}
 	}
-	// v3.16 #46 / v3.17 #46: the single search entry lives in the home filter bar.
-	for _, needle := range []string{"data-filter-bar", `action="/" method="get" role="search"`, "data-search-form", "data-search-input"} {
-		if !strings.Contains(home, needle) {
-			t.Errorf("home.html is missing the filter-bar search entry %q", needle)
+	for _, banned := range []string{"data-filter-bar", "data-tag-bar", "search-pill", "data-search-form"} {
+		if strings.Contains(home, banned) {
+			t.Errorf("home.html still contains the obsolete v3.17 filter control %q", banned)
 		}
-	}
-	// v3.17 #50 — one 44px row: search pill | divider | chips | 更多标签.
-	for _, needle := range []string{"data-search-wrap", "data-search-open", "search-pill", "filter-bar__divider", "data-tag-expand", "更多标签"} {
-		if !strings.Contains(home, needle) {
-			t.Errorf("home.html is missing the v3.17 filter-row piece %q", needle)
-		}
-	}
-	if strings.Contains(home, "search--home") || strings.Contains(home, "search__submit") {
-		t.Error("home.html still renders the removed full-width search box (v3.17 #50)")
 	}
 	if n := strings.Count(home, "全部标签"); n != 0 {
-		t.Errorf("home.html must not contain 「全部标签」, found %d (v3.17 #50)", n)
+		t.Errorf("home.html must not contain 「全部标签」, found %d", n)
 	}
 }
 

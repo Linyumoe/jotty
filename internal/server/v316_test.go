@@ -115,8 +115,10 @@ func TestThemeDialogIsConnectedBeforeShowModal(t *testing.T) {
 	}
 }
 
-// SPEC v3.16 #48 — on phones the editor action row fills the card: visibility
-// pill | publish (flex:1) | more button flush right, no blank block on the right.
+// v3.16 #48 position / v3.21 #53 sizing — the mobile editor action row fills
+// the card width with no dead space, but publish is now content-width
+// (88–120px, flex:0 0 auto); the right group pins right via margin-left:auto.
+// v3.16's publish flex:1 is explicitly obsolete.
 func TestMobileEditorActionRowFillsTheCard(t *testing.T) {
 	css := readStatic(t, "css/app.css")
 	mobile := rulesInMedia(css, "max-width: 599px")
@@ -124,20 +126,39 @@ func TestMobileEditorActionRowFillsTheCard(t *testing.T) {
 		t.Fatal("no mobile rules found in app.css — the check is not running")
 	}
 
-	need := map[string]string{
-		".editor__bar-right": "flex:1",
-		".editor__publish":   "flex:1",
+	// Right group pinned right via margin-left:auto (no longer flex:1 stretch).
+	rightOK := false
+	for _, r := range mobile {
+		if strings.Contains(r.sel, ".editor__bar-right") && strings.Contains(compact(r.body), "margin-left:auto") {
+			rightOK = true
+		}
 	}
-	for sel, want := range need {
-		ok := false
-		for _, r := range mobile {
-			if strings.Contains(r.sel, sel) && strings.Contains(compact(r.body), want) {
-				ok = true
+	if !rightOK {
+		t.Error("mobile .editor__bar-right must use margin-left:auto to pin the group right (v3.21 #53)")
+	}
+
+	// Publish: at least one mobile rule pins it to content-width — flex:0 0
+	// auto (compact → flex:00auto) with min/max width 88–120px and no flex:1.
+	publishOK := false
+	for _, r := range mobile {
+		if !strings.Contains(r.sel, ".editor__publish") {
+			continue
+		}
+		b := compact(r.body)
+		if !strings.Contains(b, "flex:00auto") {
+			continue
+		}
+		if strings.Contains(b, "flex:1") {
+			continue
+		}
+		if v, ok := cssPx(b, "min-width:"); ok && v >= 88 && v <= 120 {
+			if v2, ok2 := cssPx(b, "max-width:"); ok2 && v2 >= 88 && v2 <= 120 {
+				publishOK = true
 			}
 		}
-		if !ok {
-			t.Errorf("mobile %s must declare %s so the row fills the card (v3.16 #48)", sel, want)
-		}
+	}
+	if !publishOK {
+		t.Error("mobile .editor__publish must be content-width: flex:0 0 auto, min/max 88–120px, no flex:1 (v3.21 #53)")
 	}
 
 	// Symmetric 16px side padding on the editor card.

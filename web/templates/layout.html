@@ -58,8 +58,8 @@
     <a class="rail__logo" href="/" aria-label="{{.Site.Title}} 首页"><span class="brand-mark" aria-hidden="true">J</span></a>
     <nav class="rail__nav">
       <a class="rail__item{{if eq .ActiveNav "home"}} is-active{{end}}" href="/" aria-label="首页" title="首页">{{icon "home"}}<span class="rail__label">首页</span></a>
-      <a class="rail__item{{if eq .ActiveNav "discover"}} is-active{{end}}" href="/discover" aria-label="发现" title="发现">{{icon "sparkle"}}<span class="rail__label">发现</span></a>
       <a class="rail__item" href="/#editor" data-rail-compose aria-label="写笔记" title="写笔记">{{icon "edit"}}<span class="rail__label">写笔记</span></a>
+      <button type="button" class="rail__item rail__filter" data-sidebar-open aria-label="筛选" title="筛选">{{icon "tune"}}<span class="rail__label">筛选</span></button>
     </nav>
     {{/* v3.13 #43: no account entry in the rail — identity, settings, admin and
          logout all live in the topbar avatar chip. */}}
@@ -69,21 +69,31 @@
     <a class="rail__logo" href="/" aria-label="{{.Site.Title}} 首页"><span class="brand-mark" aria-hidden="true">J</span></a>
     <nav class="rail__nav">
       <a class="rail__item{{if eq .ActiveNav "home"}} is-active{{end}}" href="/" aria-label="首页" title="首页">{{icon "home"}}<span class="rail__label">首页</span></a>
-      <a class="rail__item{{if eq .ActiveNav "discover"}} is-active{{end}}" href="/discover" aria-label="发现" title="发现">{{icon "sparkle"}}<span class="rail__label">发现</span></a>
+      <button type="button" class="rail__item rail__filter" data-sidebar-open aria-label="筛选" title="筛选">{{icon "tune"}}<span class="rail__label">筛选</span></button>
     </nav>
   </aside>
   {{end}}
 
+  {{/* v3.18–v3.21: shell-level left navigation sidebar. Desktop persistent,
+       tablet/mobile a drawer opened from the topbar. Kept outside the pjax
+       region so in-site navigation never repaints it. */}}
+  {{template "sidebar" .}}
+
   <div class="main-col">
     <header class="topbar" data-topbar>
       <div class="topbar__brand">
+        {{/* v3.18: the only permitted left-side mobile control — opens the
+             filter sidebar drawer. Hidden on desktop where the sidebar is
+             persistent (see CSS). */}}
+        <button type="button" class="icon-btn topbar__menu" data-sidebar-open aria-label="打开检索与筛选" aria-expanded="false" aria-controls="filter-sidebar" title="检索与筛选">{{icon "tune"}}</button>
         <a class="brand" href="/" aria-label="{{.Site.Title}} 首页">
           <span class="brand-mark" aria-hidden="true">J</span>
           <span class="brand__name">{{.Site.Title}}</span>
         </a>
       </div>
-      {{/* v3.16 #46: the topbar carries no search box and no search button on
-           any breakpoint — the only search input lives in the home filter bar. */}}
+      {{/* v3.16 #46 / v3.18: the topbar carries no search box and no search
+           button on any breakpoint — the only search input lives in the left
+           navigation sidebar. */}}
       <div class="topbar__actions">
         {{if .Site.AllowThemeSwitch}}
         <button type="button" class="icon-btn topbar__theme" data-theme-toggle aria-label="外观与主题" aria-haspopup="dialog" aria-expanded="false" title="主题与取色">{{icon "palette"}}</button>

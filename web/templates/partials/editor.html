@@ -24,6 +24,9 @@
       <div class="editor__pane editor__pane--preview markdown-body" data-editor-preview hidden></div>
     </div>
     <div class="tag-suggest" data-tag-suggest hidden role="listbox" aria-label="标签建议"></div>
+    {{/* v3.21 #52: image button visible in M1 — local preview + demo toast. */}}
+    <input type="file" accept="image/*" multiple hidden data-editor-file aria-label="选择图片">
+    <div class="editor__images" data-editor-images hidden aria-label="图片预览"></div>
     <div class="toolbar" role="toolbar" aria-label="格式工具栏" data-toolbar>
       <button type="button" class="tool-btn" data-fmt="bold" aria-label="加粗" title="加粗 (Ctrl+B)">{{icon "format_bold"}}</button>
       <button type="button" class="tool-btn" data-fmt="italic" aria-label="斜体" title="斜体 (Ctrl+I)">{{icon "format_italic"}}</button>
@@ -36,6 +39,7 @@
       <button type="button" class="tool-btn" data-fmt="quote" aria-label="引用" title="引用">{{icon "format_quote"}}</button>
       <button type="button" class="tool-btn" data-fmt="code" aria-label="代码" title="行内代码 / 代码块">{{icon "code"}}</button>
       <button type="button" class="tool-btn" data-fmt="link" aria-label="链接" title="链接">{{icon "link"}}</button>
+      <button type="button" class="tool-btn" data-editor-image aria-label="图片" title="添加图片（演示模式）">{{icon "image"}}</button>
       <span class="toolbar__sep" aria-hidden="true"></span>
       <button type="button" class="tool-btn" data-fmt="ul" aria-label="无序列表" title="无序列表">{{icon "format_list_bulleted"}}</button>
       <button type="button" class="tool-btn" data-fmt="ol" aria-label="有序列表" title="有序列表">{{icon "format_list_numbered"}}</button>

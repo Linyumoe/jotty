@@ -408,7 +408,7 @@ func (a *App) demoMode() bool { return true }
 // --- templates ---
 
 var pageTemplates = []string{
-	"home", "detail", "profile", "discover", "login", "register", "recover",
+	"home", "detail", "profile", "login", "register", "recover",
 	"settings", "install", "error",
 	"admin_dashboard", "admin_site", "admin_appearance", "admin_storage", "admin_members",
 	"admin_titles", "admin_notes", "admin_export", "admin_logs", "admin_system",
@@ -450,6 +450,8 @@ func (a *App) loadTemplates() error {
 			return "自动"
 		},
 		"join":      strings.Join,
+		"homeFilterURL3": func(q, tag, date string) string { return homeFilterURL3(q, tag, date) },
+		"homeFilterURL4": func(q, tag, date, month string) string { return homeFilterURL4(q, tag, date, month) },
 		"hasPrefix": strings.HasPrefix,
 		"lower":     strings.ToLower,
 		"upper":     strings.ToUpper,
@@ -532,6 +534,42 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 			AvatarURL:   base.Viewer.Avatar.URL,
 		}
 	}
+
+	// v3.18–v3.21: sidebar data is shell-level and available on every front
+	// page. render() centralises it so pjax region swaps never drop it.
+	q := truncateRunes(strings.TrimSpace(r.URL.Query().Get("q")), 100)
+	curTag := strings.TrimSpace(r.URL.Query().Get("tag"))
+	curDate, _ := a.parseDateParam(r.URL.Query().Get("date"), now)
+	monthKey := strings.TrimSpace(r.URL.Query().Get("month"))
+	if len(monthKey) != 7 || monthKey[4] != '-' {
+		monthKey = ""
+	}
+	if monthKey == "" {
+		monthKey = now.In(a.loc).Format("2006-01")
+		if curDate != "" {
+			monthKey = curDate[:7]
+		}
+	}
+	tags := allVisibleTags(visible)
+	for i := range tags {
+		tags[i].Active = curTag != "" && strings.EqualFold(tags[i].Name, curTag)
+		tags[i].Href = homeFilterURL4(q, tags[i].Name, curDate, monthKey)
+	}
+	base.SidebarTags = tags
+	base.SidebarAllURL = homeFilterURL4(q, "", curDate, monthKey)
+	base.SidebarCalendar = calendarDaysFromNotes(visible, a.loc)
+	base.SidebarQuery = q
+	base.SidebarTag = curTag
+	base.SidebarDate = curDate
+	base.SidebarClearURL = "/"
+	base.SidebarMonthKey = monthKey
+	if mt, err := time.ParseInLocation("2006-01", monthKey, a.loc); err == nil {
+		base.SidebarPrevMonth = mt.AddDate(0, -1, 1).Format("2006-01")
+		base.SidebarNextMonth = mt.AddDate(0, 1, 1).Format("2006-01")
+	}
+	todayKey := now.In(a.loc).Format("2006-01-02")
+	base.SidebarWeeks, base.SidebarMonthLabel = buildSidebarCalendar(monthKey, todayKey, curDate, base.SidebarCalendar, a.loc)
+
 	base.BootJSON = marshalBoot(boot)
 	tmpl, ok := a.templates[page]
 	if !ok {
@@ -914,7 +952,6 @@ func (a *App) buildRouter() http.Handler {
 	r.Get("/m/{id}", a.handleDetail)
 	r.Get("/u/{username}", a.handleProfile)
 	r.Get("/search", a.handleSearch)
-	r.Get("/discover", a.handleDiscover)
 	r.Get("/feed.xml", a.handleFeed)
 	r.Get("/media/{key}/{variant}", a.handleMediaStub)
 	r.Get("/avatar/{key}/{variant}", a.handleMediaStub)

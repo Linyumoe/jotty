@@ -10,7 +10,7 @@ import (
 	"github.com/Linyumoe/jotty/internal/ops"
 )
 
-var tagHrefRe = regexp.MustCompile(`href="/\?tag=([^"&]+)`)
+var tagHrefRe = regexp.MustCompile(`href="/\?[^"]*?tag=([^"&]+)`)
 
 // SPEC v3.12 #40 + v3.13 #43 — search and tag filtering live on the home
 // timeline, /search is only a compatibility redirect, and the rail carries no
@@ -28,20 +28,27 @@ func TestHomeSearchTagFilterAndShell(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("home = %d", resp.StatusCode)
 	}
-	for _, needle := range []string{"data-tag-bar", "data-tag-row", "tag-filter", "更多标签"} {
+	// v3.18–v3.21: search / tags / date live in the shell-level sidebar.
+	for _, needle := range []string{
+		"data-sidebar", "data-sidebar-search", "data-sidebar-input", "data-sidebar-chip",
+		"data-sidebar-cal-nav", "data-sidebar-day", "sidebar-cal__grid", "side-chip__count",
+	} {
 		if !strings.Contains(body, needle) {
-			t.Errorf("home is missing %q (v3.17 filter row)", needle)
+			t.Errorf("page is missing %q (v3.18–v3.21 sidebar)", needle)
 		}
 	}
-	// v3.17 #50 — the reset chip is 全部; never two 「全部标签」 buttons.
-	if !strings.Contains(body, `>全部</a>`) {
-		t.Error("reset chip must read 全部 (v3.17 #50)")
+	// The reset chip reads 全部; chips carry #name + count.
+	if !strings.Contains(body, `data-sidebar-chip="">`) {
+		t.Error("sidebar is missing the 全部 reset chip (v3.19)")
 	}
-	if n := strings.Count(body, "全部标签"); n != 0 {
-		t.Errorf("home must not render two 「全部标签」 controls, found %d (v3.17 #50)", n)
+	if strings.Contains(body, "全部标签") {
+		t.Error("a 全部标签 label must not linger (v3.19)")
 	}
 	if strings.Contains(body, "search-page") || strings.Contains(body, "field-search") {
 		t.Error("home must not contain a second in-page search box (v3.12)")
+	}
+	if strings.Contains(body, "data-filter-bar") || strings.Contains(body, "search-pill") {
+		t.Error("home must not render the obsolete v3.17 filter bar (v3.18)")
 	}
 	if strings.Contains(body, "rail__avatar") || strings.Contains(body, "data-open-avatar-menu") {
 		t.Error("rail must not carry an account entry (v3.13 #43)")
@@ -57,11 +64,11 @@ func TestHomeSearchTagFilterAndShell(t *testing.T) {
 			t.Errorf("home must not render %q in the topbar (v3.16 #46)", banned)
 		}
 	}
-	if !strings.Contains(body, "data-filter-bar") {
-		t.Error("home must render the filter bar that owns the search input (v3.16 #46)")
+	if !strings.Contains(body, "data-sidebar-search") {
+		t.Error("home must render the sidebar search box that owns the search input (v3.20)")
 	}
-	if n := strings.Count(body, "data-search-form"); n != 1 {
-		t.Errorf("home must render exactly one search form, got %d (v3.16 #46)", n)
+	if n := strings.Count(body, `role="search"`); n != 1 {
+		t.Errorf("home must render exactly one search form, got %d (v3.20)", n)
 	}
 
 	// Tag chips link to the home filter and actually filter the timeline.

@@ -1,0 +1,63 @@
+{{define "sidebar"}}{{/* v3.18–v3.21 left navigation sidebar — Memos-style information architecture
+     with Jotty's own tokens. Search box (v3.20) + Monday-first mini calendar
+     (?date=) + tag chips (v3.19, ?tag=). Shell-level: lives outside the pjax
+     region so it is never repainted on in-site navigation. */}}
+<div class="sidebar-scrim" data-sidebar-scrim hidden aria-hidden="true"></div>
+<aside class="sidebar" data-sidebar id="filter-sidebar" aria-label="检索与筛选">
+  <div class="sidebar__inner">
+    {{/* Desktop: the sidebar replaces the narrow rail and carries the primary
+         navigation. On tablet/mobile it is a drawer and the rail/topbar hold
+         these entries instead. */}}
+    <nav class="sidebar-nav" aria-label="主导航">
+      <a class="sidebar-nav__item{{if eq .ActiveNav "home"}} is-active{{end}}" href="/">{{icon "home" "icon--sm"}}<span>首页</span></a>
+      {{if .Viewer}}<a class="sidebar-nav__item" href="/#editor" data-rail-compose>{{icon "edit" "icon--sm"}}<span>写笔记</span></a>{{end}}
+    </nav>
+
+    {{/* 1. Always-visible search box (v3.20): no click-to-expand, no timeline selector. */}}
+    <form class="sidebar-search" action="/" method="get" role="search" data-sidebar-search>
+      {{icon "search" "icon--sm sidebar-search__icon"}}
+      <input class="sidebar-search__input" type="text" name="q" value="{{.SidebarQuery}}" placeholder="搜索笔记 / 标签 / 作者" aria-label="搜索笔记" autocomplete="off" maxlength="100" data-sidebar-input>
+      {{if .SidebarTag}}<input type="hidden" name="tag" value="{{.SidebarTag}}">{{end}}
+      {{if .SidebarDate}}<input type="hidden" name="date" value="{{.SidebarDate}}">{{end}}
+      <button class="sidebar-search__clear" type="button" aria-label="清除搜索" data-sidebar-clear{{if not .SidebarQuery}} hidden{{end}}>{{icon "close" "icon--sm"}}</button>
+    </form>
+
+    {{/* 2. Mini calendar: Monday-first, notes-dot, today marker, selected day. */}}
+    <section class="sidebar-section sidebar-calendar" aria-label="按日期筛选">
+      <div class="sidebar-section__head">
+        <a class="sidebar-cal__nav" href="{{homeFilterURL4 .SidebarQuery .SidebarTag .SidebarDate .SidebarPrevMonth}}" data-sidebar-cal-nav aria-label="上个月">{{icon "arrow_back" "icon--sm"}}</a>
+        <span class="sidebar-cal__label">{{.SidebarMonthLabel}}</span>
+        <a class="sidebar-cal__nav" href="{{homeFilterURL4 .SidebarQuery .SidebarTag .SidebarDate .SidebarNextMonth}}" data-sidebar-cal-nav aria-label="下个月">{{icon "arrow_forward" "icon--sm"}}</a>
+      </div>
+      <div class="sidebar-cal__grid" role="grid" aria-label="{{.SidebarMonthLabel}}">
+        <span class="sidebar-cal__dow" aria-hidden="true">一</span>
+        <span class="sidebar-cal__dow" aria-hidden="true">二</span>
+        <span class="sidebar-cal__dow" aria-hidden="true">三</span>
+        <span class="sidebar-cal__dow" aria-hidden="true">四</span>
+        <span class="sidebar-cal__dow" aria-hidden="true">五</span>
+        <span class="sidebar-cal__dow" aria-hidden="true">六</span>
+        <span class="sidebar-cal__dow" aria-hidden="true">日</span>
+        {{range .SidebarWeeks}}{{range .Cells}}
+        {{if .IsBlank}}<span class="sidebar-cal__cell is-blank" aria-hidden="true"></span>
+        {{else}}<a class="sidebar-cal__cell{{if .IsToday}} is-today{{end}}{{if .IsSelected}} is-selected{{end}}{{if .HasNotes}} has-notes{{end}}" href="{{homeFilterURL4 $.SidebarQuery $.SidebarTag .Key $.SidebarMonthKey}}" data-sidebar-day="{{.Key}}" aria-label="{{.Key}}{{if .HasNotes}}，有 {{.Count}} 条笔记{{end}}"{{if .IsSelected}} aria-current="date"{{end}}><span class="sidebar-cal__num">{{.Day}}</span>{{if .HasNotes}}<span class="sidebar-cal__dot" aria-hidden="true"></span>{{end}}</a>{{end}}
+        {{end}}{{end}}
+      </div>
+    </section>
+
+    {{/* 3. Tag chips (v3.19): 全部 + #name + count, wrap, tonal/outlined. */}}
+    <section class="sidebar-section sidebar-tags" aria-label="按标签筛选">
+      <div class="sidebar-section__head">
+        <h2 class="sidebar-section__title">标签</h2>
+        <span class="sidebar-section__count">{{len .SidebarTags}}</span>
+      </div>
+      <div class="sidebar-tags__chips" data-sidebar-chips>
+        <a class="side-chip{{if eq .SidebarTag ""}} is-active{{end}}" href="{{.SidebarAllURL}}" data-sidebar-chip="">{{icon "tag" "icon--xs"}}全部</a>
+        {{range .SidebarTags}}
+        <a class="side-chip{{if .Active}} is-active{{end}}" href="{{.Href}}" data-sidebar-chip="{{.Name}}"><span class="side-chip__hash">#</span>{{.Name}}<span class="side-chip__count">{{.Count}}</span></a>
+        {{end}}
+      </div>
+    </section>
+  </div>
+  <div class="sidebar__foot">{{.Version}}</div>
+</aside>
+{{end}}

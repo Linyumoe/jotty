@@ -523,6 +523,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 		Emojis:           allowedEmojis(),
 		PreviewURL:       "/api/preview",
 		Path:             r.URL.Path,
+		AppURL:           a.appURL(),
 	}
 	if base.Viewer != nil {
 		boot.Viewer = &BootViewer{
@@ -779,6 +780,58 @@ func sameOriginHost(origin, host string) bool {
 	return strings.EqualFold(o, host)
 }
 
+// peerIsTrustedProxy reports whether the request peer is in trusted_proxies.
+func (a *App) peerIsTrustedProxy(r *http.Request) bool {
+	host, _, err := net.SplitHostPort(r.RemoteAddr)
+	if err != nil {
+		host = r.RemoteAddr
+	}
+	return a.isTrustedProxy(host)
+}
+
+func firstForwarded(v string) string {
+	if i := strings.Index(v, ","); i >= 0 {
+		v = v[:i]
+	}
+	return strings.TrimSpace(v)
+}
+
+// requestHostPort returns the client-facing host (host[:port]) for this request.
+// X-Forwarded-Host is honoured only when the peer is a trusted proxy.
+func (a *App) requestHostPort(r *http.Request) string {
+	host := strings.TrimSpace(r.Host)
+	if a.peerIsTrustedProxy(r) {
+		if fh := firstForwarded(r.Header.Get("X-Forwarded-Host")); fh != "" {
+			host = fh
+		}
+	}
+	return strings.TrimRight(host, "/")
+}
+
+// requestScheme returns the client-facing scheme ("http" or "https").
+// X-Forwarded-Proto is honoured only when the peer is a trusted proxy.
+func (a *App) requestScheme(r *http.Request) string {
+	if r.TLS != nil {
+		return "https"
+	}
+	if a.peerIsTrustedProxy(r) {
+		if fp := strings.ToLower(firstForwarded(r.Header.Get("X-Forwarded-Proto"))); fp == "https" || fp == "http" {
+			return fp
+		}
+	}
+	return "http"
+}
+
+// detectRequestURL derives the externally visible base URL from the current
+// request: trusted proxy headers first, then request Host + TLS state.
+func (a *App) detectRequestURL(r *http.Request) string {
+	host := a.requestHostPort(r)
+	if host == "" {
+		return ""
+	}
+	return a.requestScheme(r) + "://" + host
+}
+
 func (a *App) isHTTPS(r *http.Request) bool {
 	if r.TLS != nil {
 		return true
@@ -786,8 +839,8 @@ func (a *App) isHTTPS(r *http.Request) bool {
 	if c := a.Config(); c != nil && strings.HasPrefix(c.AppURL, "https://") {
 		return true
 	}
-	if host, _, err := net.SplitHostPort(r.RemoteAddr); err == nil && a.isTrustedProxy(host) {
-		if strings.EqualFold(r.Header.Get("X-Forwarded-Proto"), "https") {
+	if a.peerIsTrustedProxy(r) {
+		if strings.EqualFold(firstForwarded(r.Header.Get("X-Forwarded-Proto")), "https") {
 			return true
 		}
 	}

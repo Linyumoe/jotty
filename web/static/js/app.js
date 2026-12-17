@@ -1313,8 +1313,12 @@ async function copyText(text) {
 }
 
 function absoluteUrl(url) {
+  // Absolute links (copy link, share, …) always use the configured app_url (SPEC 3.10),
+  // never a request-Host fallback.
+  const base = String(boot.appUrl || '').replace(/\/+$/, '');
+  if (!base) return url;
   try {
-    return new URL(url, window.location.origin).href;
+    return new URL(url, base + '/').href;
   } catch (e) {
     return url;
   }
@@ -2473,6 +2477,59 @@ function initAdminExport() {
 }
 
 /* ==========================================================================
+   Admin tabs indicator pill (slides between active tabs, <=200ms)
+   ========================================================================== */
+function positionAdminTabPill(options = {}) {
+  const nav = $('[data-admin-tabs]');
+  const pill = $('[data-admin-tab-pill]');
+  if (!nav || !pill) return;
+  const active = $('.admin-tab.is-active', nav);
+  if (!active) { pill.style.opacity = '0'; nav.classList.remove('is-pill-ready'); return; }
+  const navRect = nav.getBoundingClientRect();
+  const rect = active.getBoundingClientRect();
+  const x = rect.left - navRect.left + nav.scrollLeft;
+  const y = rect.top - navRect.top + nav.scrollTop;
+  nav.classList.add('is-pill-ready');
+  pill.style.opacity = '1';
+  pill.style.width = `${rect.width}px`;
+  pill.style.height = `${rect.height}px`;
+  pill.style.transform = `translate(${x}px, ${y}px)`;
+  if (options.scroll) {
+    const target = x - (nav.clientWidth - rect.width) / 2;
+    const left = Math.max(0, target);
+    if (Math.abs(nav.scrollLeft - left) > 2) {
+      try { nav.scrollTo({ left, behavior: reduceMotion() ? 'auto' : 'smooth' }); } catch (e) { nav.scrollLeft = left; }
+    }
+  }
+}
+
+document.addEventListener('click', (e) => {
+  const btn = e.target instanceof Element ? e.target.closest('[data-app-url-fix]') : null;
+  if (!btn) return;
+  const form = btn.closest('form');
+  const input = form ? $('input[name="app_url"]', form) : null;
+  if (!input) return;
+  e.preventDefault();
+  input.value = btn.dataset.appUrlFix || '';
+  input.classList.remove('is-invalid');
+  input.dispatchEvent(new Event('input', { bubbles: true }));
+  toast('已填入建议地址，点击「保存站点设置」后生效', 'info', 2800);
+  input.focus();
+});
+
+let pillResizeTimer = 0;
+window.addEventListener('resize', () => {
+  clearTimeout(pillResizeTimer);
+  pillResizeTimer = setTimeout(() => {
+    const nav = $('[data-admin-tabs]');
+    if (!nav) return;
+    nav.classList.add('is-pill-init');
+    positionAdminTabPill();
+    requestAnimationFrame(() => nav.classList.remove('is-pill-init'));
+  }, 120);
+});
+
+/* ==========================================================================
    Boot
    ========================================================================== */
 function staggerCards() {
@@ -2543,6 +2600,14 @@ function init() {
   document.addEventListener('keydown', handleGlobalKeys);
   staggerCards();
   guardForms();
+
+  // Place the admin tab pill without animating on first paint.
+  const adminTabs = $('[data-admin-tabs]');
+  if (adminTabs) {
+    adminTabs.classList.add('is-pill-init');
+    positionAdminTabPill();
+    requestAnimationFrame(() => adminTabs.classList.remove('is-pill-init'));
+  }
 }
 
 /* ---------- pjax integration (SPEC 3.17) ----------
@@ -2571,6 +2636,7 @@ document.addEventListener('jotty:pjax-after', () => {
   initAdminExport();
   staggerCards();
   guardForms(true);
+  positionAdminTabPill({ scroll: true });
   // Refresh topbar scrolled state / back-to-top visibility after scroll reset.
   try { window.dispatchEvent(new Event('scroll')); } catch (e) { /* ignore */ }
 });

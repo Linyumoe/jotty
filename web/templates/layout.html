@@ -89,7 +89,6 @@
         </a>
       </div>
       <form class="topbar__search search" action="/search" method="get" role="search" data-search-form>
-        <span class="search__icon" aria-hidden="true">{{icon "search"}}</span>
         <input class="search__input" type="text" name="q" value="{{.SearchQuery}}" placeholder="搜索笔记、标签或作者…" aria-label="搜索笔记" autocomplete="off" maxlength="100" data-search-input>
         <button class="search__clear" type="button" aria-label="清除搜索" data-search-clear{{if not .SearchQuery}} hidden{{end}}>{{icon "close" "icon--sm"}}</button>
         <button class="search__submit" type="submit" aria-label="搜索">{{icon "search"}}</button>
@@ -130,7 +129,6 @@
       <div class="mobile-search" data-mobile-search hidden>
         <button type="button" class="icon-btn icon-btn--sm" data-mobile-search-close aria-label="关闭搜索">{{icon "arrow_back"}}</button>
         <form class="search search--mobile" action="/search" method="get" role="search" data-search-form>
-          <span class="search__icon" aria-hidden="true">{{icon "search"}}</span>
           <input class="search__input" type="text" name="q" placeholder="搜索笔记、标签或作者…" aria-label="搜索笔记" autocomplete="off" maxlength="100" data-search-input>
           <button class="search__clear" type="button" aria-label="清除搜索" data-search-clear hidden>{{icon "close" "icon--sm"}}</button>
           <button class="search__submit" type="submit" aria-label="搜索">{{icon "search"}}</button>
@@ -142,9 +140,11 @@
     <main class="main" id="main" tabindex="-1">
       <div class="pjax-region" data-pjax-region>
         {{if .AdminTab}}
-        <div class="page-wrap page-wrap--wide" id="admin-main" data-pjax data-pjax-kind="admin" data-page="{{.Page}}">
+        <div class="page-wrap page-wrap--wide" id="admin-main" data-pjax-shell="admin" data-page="{{.Page}}">
           {{template "admin_nav" .}}
-          {{template "page" .}}
+          <div class="pjax-content" id="admin-content" data-pjax data-pjax-kind="admin" data-page="{{.Page}}">
+            {{template "page" .}}
+          </div>
         </div>
         {{else}}
         <div class="page-wrap" id="app-main" data-pjax data-pjax-kind="front" data-page="{{.Page}}">

@@ -236,6 +236,7 @@ type BootConfig struct {
 	Emojis           []string      `json:"emojis"`
 	PreviewURL       string        `json:"previewUrl"`
 	Path             string        `json:"path"`
+	AppURL           string        `json:"appUrl,omitempty"`
 }
 
 // BootViewer is the minimal viewer info exposed to JS.

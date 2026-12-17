@@ -6,6 +6,21 @@
       <p class="page-sub">站点名称、页脚备案信息与公开访问开关，保存后立即生效。</p>
     </div>
   </header>
+  <section class="surface-card access-card" aria-labelledby="site-current-url">
+    <div class="access-card__row">
+      <span class="access-card__label" id="site-current-url">当前访问地址</span>
+      <code class="access-card__url">{{if .CurrentURL}}{{.CurrentURL}}{{else}}未检测到{{end}}</code>
+    </div>
+    {{if .AppURLWarn}}
+    <div class="form-alert form-alert--warning access-card__warn" role="status">
+      {{icon "warning" "icon--sm"}}
+      <div class="access-card__warn-body">
+        <div class="access-card__warn-text">{{range .AppURLWarn}}<span>{{.}}</span>{{end}}</div>
+        {{if .SuggestAppURL}}<button type="button" class="btn btn--tonal btn--sm" data-app-url-fix="{{.SuggestAppURL}}">{{icon "lock" "icon--sm"}}<span>改为 {{.SuggestAppURL}}</span></button>{{end}}
+      </div>
+    </div>
+    {{end}}
+  </section>
   {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
   {{if index .Errors "general"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "general"}}</span></div>{{end}}
 
@@ -32,9 +47,10 @@
           {{if index .Errors "footer_note"}}<span class="field__error">{{index .Errors "footer_note"}}</span>{{end}}
         </label>
         <label class="field">
-          <span class="field__label">站点地址 <em>用于生成 Atom 链接等，留空自动探测</em></span>
-          <input class="text-input{{if index .Errors "app_url"}} is-invalid{{end}}" type="url" name="app_url" value="{{.AppURL}}" maxlength="200" placeholder="https://example.com">
+          <span class="field__label">站点地址 <em>用于 RSS、复制链接等绝对链接</em></span>
+          <input class="text-input{{if index .Errors "app_url"}} is-invalid{{end}}" type="url" name="app_url" value="{{.AppURL}}" maxlength="200" placeholder="https://example.com" data-app-url-input>
           {{if index .Errors "app_url"}}<span class="field__error">{{index .Errors "app_url"}}</span>{{end}}
+          <span class="field__hint">自动探测，可修改；反代部署请填 https 域名。修改后需点击底部「保存站点设置」生效。</span>
         </label>
       </section>
 

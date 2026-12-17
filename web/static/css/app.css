@@ -170,7 +170,7 @@ code, pre, kbd { font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, 
 
 .search {
   position: relative; display: flex; align-items: center; gap: 4px; height: 42px;
-  padding: 0 4px 0 12px; border-radius: var(--r-full);
+  padding: 0 4px 0 14px; border-radius: var(--r-full);
   background: var(--md-surface-container-high);
   border: 1px solid transparent;
   transition: background-color var(--dur-micro) var(--ease-standard), border-color var(--dur-micro) var(--ease-standard), box-shadow var(--dur-micro) var(--ease-standard), max-width var(--dur-standard) var(--ease-standard);
@@ -385,13 +385,19 @@ code, pre, kbd { font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, 
 .input-suffix { position: relative; display: flex; align-items: center; }
 .input-suffix .text-input { padding-right: 46px; }
 .input-suffix__text { position: absolute; right: 14px; font-size: 12.5px; color: var(--md-on-surface-variant); pointer-events: none; }
+/* Form action area (SPEC 3.10 v3.6): NO card background, radius, shadow or
+   placeholder — a plain button row aligned right, or a compact sticky bar
+   with just a top divider. */
 .form-actions { display: flex; justify-content: flex-end; align-items: center; gap: 10px; flex-wrap: wrap; }
 .form-actions--sticky {
-  position: sticky; bottom: 10px; z-index: 5; padding: 10px 12px; margin-top: 4px;
-  background: color-mix(in srgb, var(--md-surface-container) 90%, transparent); backdrop-filter: blur(10px);
-  border-radius: var(--r-md); border: 1px solid color-mix(in srgb, var(--md-outline-variant) 45%, transparent);
-  box-shadow: var(--surface-raised-shadow);
+  position: sticky; bottom: 0; z-index: 5;
+  margin-top: 6px; padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  background: color-mix(in srgb, var(--md-surface) 92%, transparent);
+  -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px);
+  border: 0; border-top: 1px solid var(--md-outline-variant);
+  border-radius: 0; box-shadow: none;
 }
+.admin-form { padding-bottom: 8px; }
 
 .form-alert {
   display: flex; align-items: flex-start; gap: 8px; padding: 10px 14px; border-radius: 14px;
@@ -1628,36 +1634,69 @@ button, input, select, textarea { max-width: 100%; }
   100% { transform: translateX(310%); }
 }
 
-/* ---------- pjax fallback enter animations (no View Transitions support) ---------- */
-.pjax-enter { animation: pjax-enter 220ms var(--ease-standard) both; }
-.pjax-enter--right { animation-name: pjax-enter-right; }
-.pjax-enter--left { animation-name: pjax-enter-left; }
-@keyframes pjax-enter { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes pjax-enter-right { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
-@keyframes pjax-enter-left { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
-@keyframes pjax-vt-in-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
-@keyframes pjax-vt-in-right { from { opacity: 0; transform: translateX(12px); } to { opacity: 1; transform: none; } }
-@keyframes pjax-vt-in-left { from { opacity: 0; transform: translateX(-12px); } to { opacity: 1; transform: none; } }
-@keyframes pjax-vt-out { from { opacity: 1; } to { opacity: 0; } }
+/* ---------- pjax content transitions (SPEC 3.17 v3.5) ----------
+   Only the content container is a named View Transition group; the shell
+   (topbar, rail, admin tab bar) stays outside and never flickers. */
+html[data-nav-transition] [data-pjax] { view-transition-name: pjax-main; }
+html.is-pjax-animating [data-pjax] { will-change: transform, opacity; }
+@keyframes pjax-fade-out { from { opacity: 1; transform: translateY(0); } to { opacity: 0; transform: translateY(0); } }
+@keyframes pjax-fade-in-up { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: translateY(0); } }
+@keyframes pjax-axis-in-right { from { opacity: 0; transform: translateX(32px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes pjax-axis-in-left { from { opacity: 0; transform: translateX(-32px); } to { opacity: 1; transform: translateX(0); } }
+@keyframes pjax-axis-out-left { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(-16px); } }
+@keyframes pjax-axis-out-right { from { opacity: 1; transform: translateX(0); } to { opacity: 0; transform: translateX(16px); } }
 
-/* ---------- pjax same-document View Transitions (180–240ms) ---------- */
 @media (prefers-reduced-motion: no-preference) {
-  html[data-pjax-dir]::view-transition-old(root),
-  html[data-pjax-dir]::view-transition-new(root) {
-    animation-duration: 220ms; animation-delay: 0ms; animation-timing-function: var(--ease-standard);
-    animation-fill-mode: both; mix-blend-mode: normal;
+  /* Shell stays live & static: root snapshots are fully transparent, only the
+     named content group animates; live content is hidden once the new snapshot
+     has been captured (html.is-pjax-live-hidden). */
+  html[data-nav-transition]::view-transition-old(root),
+  html[data-nav-transition]::view-transition-new(root) { animation: none !important; opacity: 0 !important; }
+  html[data-nav-transition]::view-transition-group(pjax-main) { animation: none; }
+  html.is-pjax-live-hidden [data-pjax] { visibility: hidden; }
+  html[data-nav-transition]::view-transition-old(pjax-main),
+  html[data-nav-transition]::view-transition-new(pjax-main) {
+    mix-blend-mode: normal; animation-fill-mode: both;
   }
-  html[data-pjax-dir]::view-transition-old(root) { animation-name: pjax-vt-out; }
-  html[data-pjax-dir="forward"]::view-transition-new(root),
-  html[data-pjax-dir="back"]::view-transition-new(root) { animation-name: pjax-vt-in-up; }
-  html[data-pjax-dir="admin-right"]::view-transition-new(root) { animation-name: pjax-vt-in-right; }
-  html[data-pjax-dir="admin-left"]::view-transition-new(root) { animation-name: pjax-vt-in-left; }
+  /* Admin tabs — Shared Axis X, 300ms total: new 240ms decel (+60ms stagger), old 120ms accel */
+  html[data-nav-transition="axis"][data-nav-dir="right"]::view-transition-old(pjax-main) {
+    animation: pjax-axis-out-left 120ms cubic-bezier(0.3, 0, 0.8, 0.15) both;
+  }
+  html[data-nav-transition="axis"][data-nav-dir="right"]::view-transition-new(pjax-main) {
+    animation: pjax-axis-in-right 240ms cubic-bezier(0.05, 0.7, 0.1, 1) 60ms both;
+  }
+  html[data-nav-transition="axis"][data-nav-dir="left"]::view-transition-old(pjax-main) {
+    animation: pjax-axis-out-right 120ms cubic-bezier(0.3, 0, 0.8, 0.15) both;
+  }
+  html[data-nav-transition="axis"][data-nav-dir="left"]::view-transition-new(pjax-main) {
+    animation: pjax-axis-in-left 240ms cubic-bezier(0.05, 0.7, 0.1, 1) 60ms both;
+  }
+  /* Front pages — Fade Through, 300ms total: out 90ms linear, then in 210ms decel + 8px rise */
+  html[data-nav-transition="fade"]::view-transition-old(pjax-main) {
+    animation: pjax-fade-out 90ms linear both;
+  }
+  html[data-nav-transition="fade"]::view-transition-new(pjax-main) {
+    animation: pjax-fade-in-up 210ms cubic-bezier(0.05, 0.7, 0.1, 1) 90ms both;
+  }
 }
 @media (prefers-reduced-motion: reduce) {
-  html[data-pjax-dir]::view-transition-old(root),
-  html[data-pjax-dir]::view-transition-new(root) { animation: none !important; }
-  .pjax-enter, .pjax-enter--right, .pjax-enter--left { animation: none !important; }
+  html[data-nav-transition]::view-transition-old(pjax-main),
+  html[data-nav-transition]::view-transition-new(pjax-main) { animation: none !important; }
+  .pjax-leave, .pjax-animating { animation: none !important; }
 }
+
+/* ---------- Admin tab indicator pill (slides between tabs, <=200ms) ---------- */
+.admin-tabs { position: relative; }
+.admin-tabs__pill {
+  display: none; position: absolute; left: 0; top: 0; z-index: 0; pointer-events: none; opacity: 0;
+  border-radius: var(--r-full); background: var(--md-secondary-container);
+  transition: transform 180ms cubic-bezier(0.2, 0, 0, 1), width 180ms cubic-bezier(0.2, 0, 0, 1), height 180ms cubic-bezier(0.2, 0, 0, 1), opacity 120ms linear;
+}
+.js .admin-tabs__pill { display: block; }
+.admin-tab { position: relative; z-index: 1; }
+.js .admin-tabs.is-pill-ready .admin-tab.is-active { background: transparent; }
+.admin-tabs.is-pill-init .admin-tabs__pill { transition: none; }
+@media (prefers-reduced-motion: reduce) { .admin-tabs__pill { transition: none; } }
 
 /* ---------- Discover empty shell ---------- */
 .discover-empty { padding: 24px 16px; }
@@ -1845,4 +1884,32 @@ button, input, select, textarea { max-width: 100%; }
 
   /* discover empty shell spacing */
   .discover-empty { padding: 18px 12px; }
+}
+
+/* ==========================================================================
+   v3.6 — topbar clean-up, form action bar (no card), site URL diagnostics
+   ========================================================================== */
+.field__hint { display: block; font-size: 12px; line-height: 1.55; color: var(--md-on-surface-variant); margin-top: 2px; }
+.access-card { display: flex; flex-direction: column; gap: 10px; padding: 14px 16px; border-radius: 20px; }
+.access-card__row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
+.access-card__label { font-size: 12.5px; font-weight: 700; color: var(--md-on-surface-variant); white-space: nowrap; }
+.access-card__url { font-size: 13px; padding: 2px 8px; border-radius: 8px; background: var(--md-surface-container); overflow-wrap: anywhere; max-width: 100%; }
+.access-card__warn { margin: 0; align-items: flex-start; }
+.access-card__warn-body { display: flex; flex-direction: column; align-items: flex-start; gap: 8px; min-width: 0; flex: 1; }
+.access-card__warn-text { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.access-card__warn-body .btn { max-width: 100%; height: auto; min-height: 34px; padding-top: 5px; padding-bottom: 5px; white-space: normal; text-align: left; }
+.access-card__warn-body .btn span { overflow-wrap: anywhere; }
+.admin-card .form-actions { margin-top: 2px; }
+
+@media (max-width: 599px) {
+  .form-actions--sticky {
+    bottom: 0;
+    margin-left: -12px; margin-right: -12px;
+    padding: 10px 16px calc(12px + env(safe-area-inset-bottom, 0px));
+  }
+  .admin-form > .form-actions .btn,
+  .form-actions--sticky .btn { flex: 1 1 100%; width: 100%; min-height: 46px; justify-content: center; }
+  .admin-card .form-actions .btn { flex: 1 1 100%; width: 100%; min-height: 46px; justify-content: center; }
+  .access-card { padding: 12px; border-radius: 18px; }
+  .access-card__warn-body .btn { width: 100%; justify-content: center; text-align: center; }
 }

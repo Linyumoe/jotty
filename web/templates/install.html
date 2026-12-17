@@ -53,8 +53,9 @@
         <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
         <label class="field">
           <span class="field__label">站点地址 <em>用于生成笔记永久链接与 RSS</em></span>
-          <input class="text-input{{if index .Errors "site_url"}} is-invalid{{end}}" type="url" name="site_url" value="{{.SiteURL}}" required placeholder="http://203.0.113.10:20000" autocomplete="url" inputmode="url">
+          <input class="text-input{{if index .Errors "site_url"}} is-invalid{{end}}" type="url" name="site_url" value="{{.SiteURL}}" required placeholder="https://example.com" autocomplete="url" inputmode="url">
           {{if index .Errors "site_url"}}<span class="field__error">{{index .Errors "site_url"}}</span>{{end}}
+          <span class="field__hint">自动探测，可修改；反代部署请填 https 域名</span>
         </label>
         <div class="form-row">
           <label class="field field--grow">

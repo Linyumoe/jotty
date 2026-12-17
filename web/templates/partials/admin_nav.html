@@ -7,7 +7,8 @@
       <p class="admin-head__sub">仅站长可见 · 操作会记录在日志中</p>
     </div>
   </div>
-  <nav class="admin-tabs" aria-label="后台导航">
+  <nav class="admin-tabs" aria-label="后台导航" data-admin-tabs>
+    <span class="admin-tabs__pill" data-admin-tab-pill aria-hidden="true"></span>
     <a class="admin-tab{{if eq .AdminTab "overview"}} is-active{{end}}" href="/admin">{{icon "dashboard" "icon--sm"}}<span>概览</span></a>
     <a class="admin-tab{{if eq .AdminTab "site"}} is-active{{end}}" href="/admin/site">{{icon "settings" "icon--sm"}}<span>站点</span></a>
     <a class="admin-tab{{if eq .AdminTab "appearance"}} is-active{{end}}" href="/admin/appearance">{{icon "palette" "icon--sm"}}<span>外观</span></a>

@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"net"
 	"net/http"
+	"net/url"
 	"os"
 	"regexp"
 	"runtime"
@@ -188,10 +189,81 @@ type AdminSitePage struct {
 	ICP              string
 	Police           string
 	AppURL           string
+	CurrentURL       string
+	AppURLWarn       []string
+	SuggestAppURL    string
 	RegistrationOpen bool
 	AllowAnon        bool
 	AllowIndexing    bool
 	Errors           map[string]string
+}
+
+// normalizeHostPort lowercases a host[:port] and drops default http/https ports.
+func normalizeHostPort(s string) string {
+	s = strings.ToLower(strings.TrimSpace(s))
+	s = strings.TrimSuffix(s, ":80")
+	s = strings.TrimSuffix(s, ":443")
+	return s
+}
+
+func hostPortEqual(a, b string) bool {
+	return normalizeHostPort(a) == normalizeHostPort(b)
+}
+
+// appURLWarnings lists problems with the configured public site URL:
+// IP / intranet / localhost / http:// or a host different from the current request.
+func appURLWarnings(appURL, currentURL string) []string {
+	appURL = strings.TrimSpace(appURL)
+	if appURL == "" {
+		return nil
+	}
+	u, err := url.Parse(appURL)
+	if err != nil || u.Host == "" {
+		return nil
+	}
+	host := strings.ToLower(u.Hostname())
+	var issues []string
+	if u.Scheme != "https" {
+		issues = append(issues, "站点地址当前是 http://，公开访问建议改为 https://")
+	}
+	switch {
+	case host == "localhost" || strings.HasSuffix(host, ".localhost"):
+		issues = append(issues, "站点地址是 localhost，仅适合本机调试")
+	case net.ParseIP(host) != nil:
+		if ip := net.ParseIP(host); ip != nil && (ip.IsPrivate() || ip.IsLoopback() || ip.IsLinkLocalUnicast() || ip.IsLinkLocalMulticast() || ip.IsUnspecified()) {
+			issues = append(issues, "站点地址是 IP / 内网地址，公网访客无法访问")
+		} else {
+			issues = append(issues, "站点地址是 IP 地址，建议改为 https 域名")
+		}
+	case !strings.Contains(host, ".") || strings.HasSuffix(host, ".local") || strings.HasSuffix(host, ".internal") ||
+		strings.HasSuffix(host, ".lan") || strings.HasSuffix(host, ".home") || strings.HasSuffix(host, ".corp") || strings.HasSuffix(host, ".intranet"):
+		issues = append(issues, "站点地址是内网主机名，公网访客无法访问")
+	}
+	if cur, err := url.Parse(strings.TrimSpace(currentURL)); err == nil && cur.Host != "" {
+		if !hostPortEqual(u.Host, cur.Host) {
+			issues = append(issues, "站点地址与当前访问域名 "+cur.Host+" 不一致")
+		}
+	}
+	return issues
+}
+
+func (p *AdminSitePage) refreshAppURLState() {
+	p.AppURLWarn = appURLWarnings(p.AppURL, p.CurrentURL)
+	if p.CurrentURL != "" {
+		p.SuggestAppURL = "https://" + normalizeHostNoScheme(p.CurrentURL)
+	} else {
+		p.SuggestAppURL = ""
+	}
+}
+
+func normalizeHostNoScheme(u string) string {
+	u = strings.TrimSpace(u)
+	u = strings.TrimPrefix(u, "https://")
+	u = strings.TrimPrefix(u, "http://")
+	if i := strings.Index(u, "/"); i >= 0 {
+		u = u[:i]
+	}
+	return u
 }
 
 func (a *App) buildAdminSite(r *http.Request, ok string, errs map[string]string) *AdminSitePage {
@@ -202,7 +274,7 @@ func (a *App) buildAdminSite(r *http.Request, ok string, errs map[string]string)
 	if errs == nil {
 		errs = map[string]string{}
 	}
-	return &AdminSitePage{
+	page := &AdminSitePage{
 		PageBase:         b,
 		TitleVal:         st["site_title"],
 		Subtitle:         st["site_subtitle"],
@@ -210,11 +282,14 @@ func (a *App) buildAdminSite(r *http.Request, ok string, errs map[string]string)
 		ICP:              st["icp_number"],
 		Police:           st["police_number"],
 		AppURL:           a.appURL(),
+		CurrentURL:       a.detectRequestURL(r),
 		RegistrationOpen: store.SettingBool(st, "registration_open"),
 		AllowAnon:        store.SettingBool(st, "allow_anon_reactions"),
 		AllowIndexing:    store.SettingBool(st, "allow_indexing"),
 		Errors:           errs,
 	}
+	page.refreshAppURLState()
+	return page
 }
 
 func (a *App) handleAdminSite(w http.ResponseWriter, r *http.Request) {
@@ -255,6 +330,7 @@ func (a *App) handleAdminSitePost(w http.ResponseWriter, r *http.Request) {
 	} else {
 		page.AppURL = appURL
 	}
+	page.refreshAppURLState()
 	if len(page.Errors) > 0 {
 		a.render(w, r, "admin_site", http.StatusBadRequest, page)
 		return

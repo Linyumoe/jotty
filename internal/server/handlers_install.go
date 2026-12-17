@@ -48,16 +48,13 @@ func (a *App) renderInstall(w http.ResponseWriter, r *http.Request, status int, 
 	}
 }
 
-// suggestedSiteURL derives a prefilled site URL from the current request.
+// suggestedSiteURL derives a prefilled site URL from the current request:
+// trusted proxy headers first, then request Host + TLS state.
 func (a *App) suggestedSiteURL(r *http.Request) string {
 	if c := a.Config(); c != nil && c.AppURL != "" {
 		return c.AppURL
 	}
-	scheme := "http"
-	if a.isHTTPS(r) {
-		scheme = "https"
-	}
-	return scheme + "://" + r.Host
+	return a.detectRequestURL(r)
 }
 
 // handleInstallGet renders the installation wizard while the app is not installed.

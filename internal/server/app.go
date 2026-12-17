@@ -445,6 +445,14 @@ func (a *App) loadTemplates() error {
 			}
 			return "title-chip--" + c
 		},
+		"titleColorLabel": func(c string) string {
+			for _, o := range TitleColorOptions {
+				if o.Key == c {
+					return o.Label
+				}
+			}
+			return "自动"
+		},
 		"join":      strings.Join,
 		"hasPrefix": strings.HasPrefix,
 		"lower":     strings.ToLower,

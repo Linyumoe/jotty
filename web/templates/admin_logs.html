@@ -15,7 +15,7 @@
       <h2 class="section-title" id="logs-table-title">{{icon "history" "icon--sm"}}<span>最近 {{len .Rows}} 条记录</span></h2>
       <span class="muted-text">时间按浏览器时区显示</span>
     </div>
-    <div class="table-wrap">
+    <div class="table-wrap table-wrap--desktop">
       <table class="admin-table admin-table--logs">
         <thead>
           <tr>
@@ -46,6 +46,23 @@
           {{end}}
         </tbody>
       </table>
+    </div>
+    <div class="log-cards" data-log-cards>
+      {{range .Rows}}
+      <article class="log-card{{if .IsDemo}} is-demo{{end}}">
+        <div class="log-card__row"><span class="log-card__label">时间</span><span class="log-card__val"><time datetime="{{.TimeAbs}}" title="{{.TimeAbs}}">{{.TimeText}}</time>{{if .IsDemo}} <span class="badge badge--demo">演示</span>{{end}}</span></div>
+        <div class="log-card__row"><span class="log-card__label">操作者</span><span class="log-card__val"><span class="log-row__user">{{icon "person" "icon--xs"}}<span>{{.Username}}</span></span></span></div>
+        <div class="log-card__row"><span class="log-card__label">动作</span><span class="log-card__val"><code class="log-row__action">{{.Action}}</code></span></div>
+        <div class="log-card__row"><span class="log-card__label">详情</span><span class="log-card__val log-card__detail">{{.Detail}}</span></div>
+        <div class="log-card__row"><span class="log-card__label">来源 IP</span><span class="log-card__val"><code class="log-row__ip">{{.IP}}</code></span></div>
+      </article>
+      {{else}}
+      <div class="empty-state empty-state--compact">
+        <div class="empty-state__art">{{icon "history"}}</div>
+        <h3 class="empty-state__title">暂无操作日志</h3>
+        <p class="empty-state__text">在后台保存设置、修改端口或管理成员后，操作记录会出现在这里。</p>
+      </div>
+      {{end}}
     </div>
   </section>
 </div>

@@ -1104,6 +1104,7 @@ function showFlashForDemo() {
   demoFlashShown = true;
 }
 
+let editorsMqBound = false;
 function initEditors() {
   $$('[data-editor]').forEach((editor) => {
     if (editor.dataset.mode !== 'inline') editor.classList.toggle('is-collapsed', isMobile());
@@ -1111,7 +1112,8 @@ function initEditors() {
     const ta = $('[data-editor-input]', editor);
     if (ta) { autosizeTextarea(ta); updateFormatState(editor); }
   });
-  if (window.matchMedia) {
+  if (window.matchMedia && !editorsMqBound) {
+    editorsMqBound = true;
     const mq = window.matchMedia('(max-width: 599px)');
     const onChange = () => {
       if (!mq.matches) $$('[data-editor]').forEach((e) => e.classList.remove('is-collapsed'));
@@ -2051,6 +2053,7 @@ function initCompose() {
 /* ==========================================================================
    Heatmap
    ========================================================================== */
+let heatDocBound = false;
 function initHeatmaps() {
   $$('[data-heatmap] .heatmap').forEach((grid) => {
     const cells = $$('.heat-cell', grid);
@@ -2080,23 +2083,28 @@ function initHeatmaps() {
     });
   });
 
-  const tip = $('[data-heat-tooltip]');
-  if (!tip) return;
+  const scroller = $('[data-heatmap]');
+  if (scroller) scroller.addEventListener('scroll', () => { const t = $('[data-heat-tooltip]'); if (t) t.hidden = true; }, { passive: true });
+  if (heatDocBound) return;
+  heatDocBound = true;
+  const tip = () => $('[data-heat-tooltip]');
   const show = (cell) => {
+    const t = tip();
+    if (!t) return;
     const text = cell.dataset.heatTip;
     if (!text) return;
-    tip.textContent = text;
-    tip.hidden = false;
+    t.textContent = text;
+    t.hidden = false;
     const rect = cell.getBoundingClientRect();
-    const tipRect = tip.getBoundingClientRect();
+    const tipRect = t.getBoundingClientRect();
     let left = rect.left + rect.width / 2 - tipRect.width / 2;
     left = Math.max(8, Math.min(window.innerWidth - tipRect.width - 8, left));
     let top = rect.top - tipRect.height - 8;
     if (top < 8) top = rect.bottom + 8;
-    tip.style.left = `${left}px`;
-    tip.style.top = `${top}px`;
+    t.style.left = `${left}px`;
+    t.style.top = `${top}px`;
   };
-  const hide = () => { tip.hidden = true; };
+  const hide = () => { const t = tip(); if (t) t.hidden = true; };
   document.addEventListener('mouseover', (e) => {
     const cell = e.target.closest?.('.heat-cell[data-heat-tip]');
     if (cell) show(cell);
@@ -2114,8 +2122,6 @@ function initHeatmaps() {
     if (cell) hide();
   });
   window.addEventListener('scroll', hide, { passive: true });
-  const scroller = $('[data-heatmap]');
-  if (scroller) scroller.addEventListener('scroll', hide, { passive: true });
 }
 
 /* ==========================================================================
@@ -2174,12 +2180,12 @@ function submitHiddenForm(formId, values) {
 }
 
 function initAdminMembers() {
-  const table = $('[data-members-table]');
-  if (!table) return;
+  const root = $('[data-members-root]');
+  if (!root) return;
   const titlesDialog = $('[data-member-titles-dialog]');
   let activeRow = null;
 
-  table.addEventListener('click', async (e) => {
+  root.addEventListener('click', async (e) => {
     const btn = e.target.closest('[data-member-action]');
     if (!btn || btn.disabled) return;
     const row = btn.closest('[data-member-row]');
@@ -2275,19 +2281,60 @@ function initAdminMembers() {
   }
 }
 
+let titleCtx = null;
+let titleDocBound = false;
+
+async function onTitleDocClick(e) {
+  if (!titleCtx) return;
+  const { editDialog, deleteDialog, nameInput, nameError, preselectColor, setEditingId } = titleCtx;
+  const target = e.target;
+  if (!(target instanceof Element)) return;
+  const openBtn = target.closest('[data-title-open]');
+  if (!openBtn) return;
+  const mode = openBtn.dataset.titleOpen;
+  const card = openBtn.closest('[data-title-card]');
+  if (mode === 'create' || mode === 'edit') {
+    if (!editDialog) return;
+    const id = mode === 'edit' ? (openBtn.dataset.titleId || card?.dataset.titleId || '') : '';
+    setEditingId(id);
+    const heading = $('[data-title-edit-title]', editDialog);
+    if (heading) heading.textContent = mode === 'edit' ? '编辑头衔' : '新建头衔';
+    if (nameError) nameError.hidden = true;
+    nameInput.classList.remove('is-invalid');
+    if (mode === 'edit') {
+      nameInput.value = openBtn.dataset.titleName || card?.dataset.titleName || '';
+      preselectColor(openBtn.dataset.titleColor || card?.dataset.titleColor || 'auto');
+    } else {
+      nameInput.value = '';
+      preselectColor('auto');
+    }
+    editDialog.dataset.titleId = id;
+    editDialog.showModal();
+    setTimeout(() => { nameInput.focus(); nameInput.select?.(); }, 40);
+  } else if (mode === 'delete') {
+    if (!deleteDialog) return;
+    const name = openBtn.dataset.titleName || card?.dataset.titleName || '';
+    const id = openBtn.dataset.titleId || card?.dataset.titleId || '';
+    const nameEl = $('[data-title-delete-name]', deleteDialog);
+    if (nameEl) nameEl.textContent = name;
+    deleteDialog.dataset.titleId = id;
+    deleteDialog.showModal();
+  }
+}
+
 function initAdminTitles() {
   const editDialog = document.getElementById('title-edit-dialog');
   const deleteDialog = document.getElementById('title-delete-dialog');
-  if (!editDialog && !deleteDialog) return;
-  const editForm = $('[data-title-edit-form]', editDialog);
-  const nameInput = $('[data-title-name-input]', editDialog);
-  const nameError = $('[data-title-name-error]', editDialog);
-  const preview = $('[data-title-preview]', editDialog);
-  const heading = $('[data-title-edit-title]', editDialog);
+  if (!editDialog && !deleteDialog) { titleCtx = null; return; }
+  const editForm = editDialog ? $('[data-title-edit-form]', editDialog) : null;
+  const nameInput = editDialog ? $('[data-title-name-input]', editDialog) : null;
+  const nameError = editDialog ? $('[data-title-name-error]', editDialog) : null;
+  const preview = editDialog ? $('[data-title-preview]', editDialog) : null;
+  const heading = editDialog ? $('[data-title-edit-title]', editDialog) : null;
   let editingId = '';
   const zeroWidthRe = /[\u200B-\u200D\u2060\uFEFF]/;
 
-  const currentColor = () => $('[data-title-color-input]:checked', editDialog)?.value || 'auto';
+  const currentColor = () => (editDialog && $('[data-title-color-input]:checked', editDialog)?.value) || 'auto';
   const syncPreview = () => {
     if (!preview) return;
     const name = (nameInput?.value || '').trim() || '头衔';
@@ -2301,36 +2348,11 @@ function initAdminTitles() {
     syncPreview();
   };
 
-  document.addEventListener('click', async (e) => {
-    const target = e.target;
-    if (!(target instanceof Element)) return;
-    const openBtn = target.closest('[data-title-open]');
-    if (!openBtn) return;
-    const mode = openBtn.dataset.titleOpen;
-    if (mode === 'create' || mode === 'edit') {
-      editingId = mode === 'edit' ? (openBtn.dataset.titleId || openBtn.closest('[data-title-card]')?.dataset.titleId || '') : '';
-      if (heading) heading.textContent = mode === 'edit' ? '编辑头衔' : '新建头衔';
-      if (nameError) nameError.hidden = true;
-      nameInput.classList.remove('is-invalid');
-      if (mode === 'edit') {
-        nameInput.value = openBtn.dataset.titleName || openBtn.closest('[data-title-card]')?.dataset.titleName || '';
-        preselectColor(openBtn.dataset.titleColor || openBtn.closest('[data-title-card]')?.dataset.titleColor || 'auto');
-      } else {
-        nameInput.value = '';
-        preselectColor('auto');
-      }
-      editDialog.dataset.titleId = editingId;
-      editDialog.showModal();
-      setTimeout(() => { nameInput.focus(); nameInput.select?.(); }, 40);
-    } else if (mode === 'delete') {
-      const name = openBtn.dataset.titleName || openBtn.closest('[data-title-card]')?.dataset.titleName || '';
-      const id = openBtn.dataset.titleId || openBtn.closest('[data-title-card]')?.dataset.titleId || '';
-      const nameEl = $('[data-title-delete-name]', deleteDialog);
-      if (nameEl) nameEl.textContent = name;
-      deleteDialog.dataset.titleId = id;
-      deleteDialog.showModal();
-    }
-  });
+  titleCtx = {
+    editDialog, deleteDialog, nameInput, nameError, preselectColor,
+    setEditingId: (v) => { editingId = v; },
+  };
+  if (!titleDocBound) { titleDocBound = true; document.addEventListener('click', onTitleDocClick); }
 
   if (editDialog) {
     $$('[data-dialog-close]', editDialog).forEach((b) => b.addEventListener('click', () => editDialog.close()));
@@ -2453,6 +2475,35 @@ function initAdminExport() {
 /* ==========================================================================
    Boot
    ========================================================================== */
+function staggerCards() {
+  if (reduceMotion()) return;
+  $$('.tl-group__notes').forEach((group) => {
+    $$('.note-card', group).slice(0, 8).forEach((card, i) => {
+      card.style.setProperty('--i', String(i));
+      card.classList.add('is-entering');
+      card.addEventListener('animationend', () => card.classList.remove('is-entering'), { once: true });
+    });
+  });
+}
+
+// Prevent double-submit visual jitter on forms (only when the submit is not cancelled).
+function guardForms(onlyRegion = false) {
+  const selector = onlyRegion ? '[data-pjax] form' : 'form';
+  $$(selector).forEach((form) => {
+    if (form.dataset.submitGuarded === '1') return;
+    form.dataset.submitGuarded = '1';
+    form.addEventListener('submit', (e) => {
+      if (e.defaultPrevented) return;
+      // pjax-intercepted submissions swap/replace the DOM (or fall back via form.submit()):
+      // never leave their submit buttons disabled in place.
+      if (form.hasAttribute('data-pjax-form')) return;
+      if ((form.getAttribute('method') || 'get').toLowerCase() !== 'post' && window.JottyPjax && window.JottyPjax.enabled) return;
+      const btn = form.querySelector('button[type="submit"]');
+      if (btn) setTimeout(() => { btn.disabled = true; }, 0);
+    });
+  });
+}
+
 function init() {
   initTheme();
   initAvatarMenu();
@@ -2473,28 +2524,61 @@ function init() {
     btn.addEventListener('click', () => openThemeDialog(btn));
   });
 
-  document.addEventListener('keydown', handleGlobalKeys);
-
-  // Page-level enter stagger for server-rendered cards (max 8 items per group).
-  if (!reduceMotion()) {
-    $$('.tl-group__notes').forEach((group) => {
-      $$('.note-card', group).slice(0, 8).forEach((card, i) => {
-        card.style.setProperty('--i', String(i));
-        card.classList.add('is-entering');
-        card.addEventListener('animationend', () => card.classList.remove('is-entering'), { once: true });
-      });
+  // Timeline FAB (mobile, home only): expand editor and scroll it into view.
+  const fabEditor = $('[data-fab-editor]');
+  if (fabEditor) {
+    fabEditor.addEventListener('click', () => {
+      const editor = $('[data-editor]');
+      if (editor) {
+        editor.classList.remove('is-collapsed');
+        if (editor.scrollIntoView) editor.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
+        const ta = $('[data-editor-input]', editor);
+        if (ta) setTimeout(() => ta.focus(), reduceMotion() ? 0 : 160);
+      } else {
+        window.location.href = '/#editor';
+      }
     });
   }
 
-  // Prevent double-submit visual jitter on forms (only when the submit is not cancelled).
-  $$('form').forEach((form) => {
-    form.addEventListener('submit', (e) => {
-      if (e.defaultPrevented) return;
-      const btn = form.querySelector('button[type="submit"]');
-      if (btn) setTimeout(() => { btn.disabled = true; }, 0);
-    });
-  });
+  document.addEventListener('keydown', handleGlobalKeys);
+  staggerCards();
+  guardForms();
 }
+
+/* ---------- pjax integration (SPEC 3.17) ----------
+   Shell-level modules above stay bound once; page-level modules re-init after
+   each region swap. boot is refreshed from the new #jotty-boot payload. */
+document.addEventListener('jotty:pjax-before-swap', () => {
+  try { closeLightbox(); } catch (e) { /* ignore */ }
+  if (openReactionPicker) closeReactionPicker();
+  closeAllMenus();
+  hideAllTagSuggest();
+});
+
+document.addEventListener('jotty:pjax-after', () => {
+  try {
+    const b = document.getElementById('jotty-boot');
+    if (b) Object.assign(boot, JSON.parse(b.textContent || '{}'));
+  } catch (e) { /* ignore */ }
+  initEditors();
+  initReactions();
+  initCompose();
+  initHeatmaps();
+  initSettings();
+  initAdminMembers();
+  initAdminTitles();
+  initAdminAppearance();
+  initAdminExport();
+  staggerCards();
+  guardForms(true);
+  // Refresh topbar scrolled state / back-to-top visibility after scroll reset.
+  try { window.dispatchEvent(new Event('scroll')); } catch (e) { /* ignore */ }
+});
+
+document.addEventListener('jotty:pjax-flash', (e) => {
+  const d = (e && e.detail) || {};
+  if (d.message) toast(d.message, d.type || 'success');
+});
 
 if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', init);
 else init();

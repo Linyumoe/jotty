@@ -9,7 +9,7 @@
   {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
   {{if index .Errors "general"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "general"}}</span></div>{{end}}
 
-  <form class="form admin-form" action="/admin/storage" method="post" novalidate>
+  <form class="form admin-form" action="/admin/storage" method="post" novalidate data-pjax-form>
     <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
     <div class="admin-cols">
       <section class="admin-card surface-card" aria-labelledby="st-quota">

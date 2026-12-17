@@ -4,7 +4,6 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/http"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -273,71 +272,16 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "search", http.StatusOK, page)
 }
 
-// DiscoverPage is the discovery page model.
+// DiscoverPage is the discovery page model. In M1 (and per SPEC v3.4) /discover
+// is intentionally just a page shell with an empty state; random wander and
+// "on this day" arrive with M5.
 type DiscoverPage struct {
 	PageBase
-	Random     *NoteView
-	TodayInYear []NoteView
-	Featured   []NoteView
-	Tags       []TagCount
-	Lucky      int64
 }
 
 func (a *App) handleDiscover(w http.ResponseWriter, r *http.Request) {
-	now := time.Now()
-	viewer := viewerFromCtx(r)
-	loc := a.loc
-	all := a.visibleDemoNotes(viewer, now)
-	tags := allVisibleTags(all)
-
-	// Random wander among visible notes.
-	var randNote *NoteView
-	lucky, _ := strconv.ParseInt(r.URL.Query().Get("lucky"), 10, 64)
-	if lucky <= 0 {
-		lucky = now.Unix()/7 + 1
-	}
-	if len(all) > 0 {
-		idx := int(lucky % int64(len(all)))
-		if idx < 0 {
-			idx = -idx
-		}
-		n := all[idx]
-		randNote = &n
-	}
-
-	// "那年今日": notes from earlier years on the same month/day.
-	nowL := now.In(loc)
-	var onThisDay []NoteView
-	for _, n := range all {
-		if n.Author.IsViewer {
-			continue
-		}
-		lt := n.CreatedAt.In(loc)
-		if lt.Month() == nowL.Month() && lt.Day() == nowL.Day() && lt.Year() < nowL.Year() {
-			onThisDay = append(onThisDay, n)
-		}
-	}
-
-	// Featured: most reacted notes.
-	featured := make([]NoteView, len(all))
-	copy(featured, all)
-	sort.SliceStable(featured, func(i, j int) bool {
-		if featured[i].ReactionTotal != featured[j].ReactionTotal {
-			return featured[i].ReactionTotal > featured[j].ReactionTotal
-		}
-		return featured[i].CreatedAt.After(featured[j].CreatedAt)
-	})
-	if len(featured) > 3 {
-		featured = featured[:3]
-	}
-
 	page := &DiscoverPage{
-		PageBase:    a.newBase(r, "discover", "发现", "discover"),
-		Random:      randNote,
-		TodayInYear: onThisDay,
-		Featured:    featured,
-		Tags:        tags,
-		Lucky:       lucky,
+		PageBase: a.newBase(r, "discover", "发现", "discover"),
 	}
 	a.render(w, r, "discover", http.StatusOK, page)
 }

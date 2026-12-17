@@ -1,5 +1,5 @@
 {{define "note_card"}}
-<article class="note-card{{if .Pinned}} is-pinned{{end}}" id="note-{{.ID}}" data-note-id="{{.ID}}" data-created="{{.TimeISO}}" data-visibility="{{.Visibility}}" data-pinned="{{if .Pinned}}1{{else}}0{{end}}" data-owned="{{if .IsOwn}}1{{else}}0{{end}}" data-detail-url="{{.DetailURL}}" data-raw="{{.ContentRaw}}" data-action-count="{{.ActionCount}}">
+<article class="note-card{{if .Pinned}} is-pinned{{end}}" id="note-{{.ID}}" data-note-id="{{.ID}}" data-created="{{.TimeISO}}" data-visibility="{{.Visibility}}" data-pinned="{{if .Pinned}}1{{else}}0{{end}}" data-owned="{{if .IsOwn}}1{{else}}0{{end}}" data-detail-url="{{.DetailURL}}" data-raw="{{.ContentRaw}}" data-action-count="{{.ActionCount}}" style="view-transition-name: note-{{.ID}}">
   <header class="note-card__head">
     <div class="note-card__author">
       <a class="note-card__avatar-link" href="{{.Author.ProfileURL}}" aria-label="查看 {{.Author.DisplayName}} 的主页">
@@ -34,7 +34,7 @@
   <div class="note-card__media note-card__media--n{{.ImageCount}}" data-media>
     {{range $i, $img := .Images}}
     <button type="button" class="media-tile" style="--tile-color: {{$img.Color}}; aspect-ratio: {{$img.Width}} / {{$img.Height}};" data-lightbox data-src="{{$img.FullURL}}" data-alt="{{$img.Alt}}" data-index="{{$i}}" aria-label="查看大图：{{$img.Alt}}">
-      <img src="{{$img.URL}}" alt="{{$img.Alt}}" width="{{$img.Width}}" height="{{$img.Height}}" loading="lazy" decoding="async">
+      <img src="{{$img.URL}}" alt="{{$img.Alt}}" width="{{$img.Width}}" height="{{$img.Height}}" loading="lazy" decoding="async" style="view-transition-name: note-img-{{$.ID}}-{{$i}}">
       <span class="media-tile__zoom" aria-hidden="true">{{icon "zoom_in" "icon--sm"}}</span>
     </button>
     {{end}}

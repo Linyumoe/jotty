@@ -19,7 +19,8 @@
       <h2 class="section-title" id="members-list">{{icon "group" "icon--sm"}}<span>成员列表</span></h2>
       <span class="muted-text">共 {{.Total}} 位{{if .Query}}（筛选：{{.Query}}）{{end}} · 演示作者仅作渲染展示</span>
     </div>
-    <div class="table-wrap">
+    <div class="members-root" data-members-root>
+      <div class="table-wrap table-wrap--desktop">
       <table class="admin-table" data-members-table>
         <thead>
           <tr>
@@ -83,6 +84,12 @@
           {{end}}
         </tbody>
       </table>
+      </div>
+      <div class="member-cards" data-members-cards>
+        {{range .Members}}{{template "member_card" .}}{{else}}
+        <div class="empty-state empty-state--compact"><div class="empty-state__art">{{icon "group"}}</div><h3 class="empty-state__title">没有匹配的成员</h3><p class="empty-state__text">换个关键词再试试，或清除筛选查看全部成员。</p></div>
+        {{end}}
+      </div>
     </div>
   </section>
 
@@ -117,9 +124,10 @@
         {{range .Titles}}
         <div class="title-grant-row" data-title-row data-title-id="{{.ID}}">
           <label class="title-grant-row__check"><input type="checkbox" data-title-grant value="{{.ID}}"><span class="checkbox-box">{{icon "check" "icon--xs"}}</span></label>
-          <span class="title-chip {{.Class}}">{{.Name}}</span>
-          <span class="title-grant-row__meta"><span class="muted-text">颜色：{{.Color}}</span></span>
-          <label class="title-grant-row__wear"><input type="radio" name="member-wear-title" value="{{.ID}}" data-title-wear-pick><span>当前佩戴</span></label>
+          <span class="title-chip {{.Class}} title-grant-row__chip">{{.Name}}</span>
+          <span class="title-grant-row__wearing" aria-hidden="true">当前佩戴</span>
+          <span class="title-grant-row__meta"><span class="title-color-dot title-color-dot--{{.Color}}" aria-hidden="true"></span><span class="title-color-name">{{titleColorLabel .Color}}</span></span>
+          <label class="title-grant-row__wear"><input type="radio" name="member-wear-title" value="{{.ID}}" data-title-wear-pick><span class="title-grant-row__wear-text">设为当前佩戴</span></label>
         </div>
         {{else}}
         <p class="muted-text">头衔库为空，请先到「头衔管理」创建头衔。</p>

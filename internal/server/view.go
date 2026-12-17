@@ -37,15 +37,15 @@ type TitleColorOption struct {
 
 // TitleColorOptions is the canonical whitelist order.
 var TitleColorOptions = []TitleColorOption{
-	{"auto", "自动（跟随主色）", "#6750A4"},
-	{"primary", "主色 Primary", "#6750A4"},
-	{"secondary", "次色 Secondary", "#7D5260"},
-	{"tertiary", "三色 Tertiary", "#7D5260"},
-	{"rose", "玫瑰 Rose", "#C2185B"},
-	{"amber", "琥珀 Amber", "#F9A825"},
-	{"emerald", "翡翠 Emerald", "#2E7D32"},
-	{"sky", "天空 Sky", "#0277BD"},
-	{"violet", "紫罗兰 Violet", "#7B1FA2"},
+	{"auto", "自动", "#6750A4"},
+	{"primary", "主题色", "#6750A4"},
+	{"secondary", "次主题", "#7D5260"},
+	{"tertiary", "第三主题", "#7D5260"},
+	{"rose", "玫红", "#C2185B"},
+	{"amber", "琥珀", "#F9A825"},
+	{"emerald", "翠绿", "#2E7D32"},
+	{"sky", "天蓝", "#0277BD"},
+	{"violet", "紫罗兰", "#7B1FA2"},
 }
 
 // ValidTitleColor reports whether c is an allowed title color key.

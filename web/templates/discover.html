@@ -5,37 +5,13 @@
     <p class="page-sub">在时间线之外，随机遇见一些被写下来的瞬间。</p>
   </header>
 
-  {{if .Random}}
-  <section class="discover-hero" aria-label="随机漫游">
-    <div class="discover-hero__head">
-      <span class="eyebrow">{{icon "sparkle" "icon--xs"}}<span>随机漫游</span></span>
-      <a class="btn btn--tonal btn--sm" href="/discover?lucky={{add .Lucky 1}}">{{icon "refresh" "icon--sm"}}<span>换一条</span></a>
-    </div>
-    {{template "note_card" .Random}}
-  </section>
-  {{end}}
-
-  <section class="surface-card discover-section">
-    <h2 class="section-title">{{icon "history" "icon--sm"}}<span>那年今日</span></h2>
-    {{if .TodayInYear}}
-    <div class="discover-section__list">{{range .TodayInYear}}{{template "note_card" .}}{{end}}</div>
-    {{else}}
-    <p class="muted-text">往年今天还没有写下笔记。明年的今天，也许会在这里重逢。</p>
-    {{end}}
-  </section>
-
-  <section class="surface-card discover-section">
-    <h2 class="section-title">{{icon "tag" "icon--sm"}}<span>灵感标签</span></h2>
-    <div class="tag-cloud tag-cloud--dense">
-      {{range .Tags}}<a class="tag-filter" href="/search?tag={{.Name}}">{{icon "tag" "icon--xs"}}<span>{{.Name}}</span><span class="tag-filter__count">{{.Count}}</span></a>{{end}}
+  <section class="surface-card discover-empty" aria-label="发现功能说明">
+    <div class="empty-state">
+      <div class="empty-state__art">{{icon "sparkle"}}</div>
+      <h2 class="empty-state__title">发现功能即将开放</h2>
+      <p class="empty-state__text">随机漫游与「那年今日」会在后续版本与你见面。现在先去时间线，看看大家最近写下的片段吧。</p>
+      <a class="btn btn--tonal" href="/">{{icon "home" "icon--sm"}}<span>回到时间线</span></a>
     </div>
   </section>
-
-  {{if .Featured}}
-  <section class="discover-featured">
-    <h2 class="section-title">{{icon "reaction" "icon--sm"}}<span>最受喜爱的笔记</span></h2>
-    <div class="discover-featured__list">{{range .Featured}}{{template "note_card" .}}{{end}}</div>
-  </section>
-  {{end}}
 </div>
 {{end}}

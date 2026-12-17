@@ -20,3 +20,6 @@ backups/
 Thumbs.db
 *.log
 .env
+
+# Workspace metadata
+.workbuddy/

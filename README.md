@@ -250,8 +250,10 @@ data/
 go vet ./...
 go test ./...
 
-# pjax.js 体积预算检查（去注释后 gzip 必须 ≤ 8KB）
-node -e "const s=require('fs').readFileSync('web/static/js/pjax.js','utf8').replace(/\/\*[\s\S]*?\*\//g,'').replace(/^\s*\/\/.*$/gm,'');const z=require('zlib').gzipSync(s);console.log(z.length)"
+# pjax.js 体积预算检查：原始文件 gzip 后必须 ≤ 8192 B（SPEC §288 / 第 28 条硬红线）。
+# 口径以 CI 的 Go compress/gzip(BestCompression) 为准，由 TestPjaxGzipBudget 强制守卫；
+# 该测试曾在 v0.9–v0.10 因侧栏同步代码回归到 8300 B 而缺守卫未被发现，v0.11 已修复并加守卫。
+node -e "const z=require('zlib'),f=require('fs');console.log(z.gzipSync(f.readFileSync('web/static/js/pjax.js'),{level:9}).length)"
 
 # 本地运行
 go build -o jotty ./cmd/jotty

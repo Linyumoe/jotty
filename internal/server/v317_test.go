@@ -136,7 +136,7 @@ func TestSidebarJS(t *testing.T) {
 // pjax must mirror the shell-level sidebar from the new document in place.
 func TestPjaxSyncsSidebar(t *testing.T) {
 	js := readStatic(t, "js/pjax.js")
-	if !strings.Contains(js, "function syncSidebar(newDoc)") || !strings.Contains(js, "syncSidebar(newDoc);") {
+	if !strings.Contains(js, "function syncSidebar(") || !strings.Contains(js, "syncSidebar(newDoc);") {
 		t.Error("pjax.js must sync the shell-level sidebar (v3.18)")
 	}
 }

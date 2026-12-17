@@ -1,9 +1,6 @@
-/* Jotty pjax — self-written no-refresh navigation (SPEC 3.17, v3.9–v3.11).
-   Swaps only [data-pjax]; the shell stays alive. Node-level DOM morph keeps
-   unchanged blocks (state, focus, running animations) and animates only the
-   blocks that were added or removed; the restrained cross-fade (old 60ms →
-   new 140ms, opacity only) is the fallback when the structure differs too
-   much. No blank frame, cross-shell responses fall back to a full load. */
+/* Jotty pjax — self-written no-refresh navigation (SPEC 3.17). Swaps only
+   [data-pjax] with node-level morph; restrained opacity cross-fade is the
+   fallback. No blank frame; cross-shell responses fall back to a full load. */
 (function () {
   'use strict';
   if (window.__jottyPjaxLoaded) return;
@@ -81,15 +78,9 @@
     return document.documentElement.getAttribute('data-nav-mode') === 'axis';
   }
   function transitionForPaths(fromPath, toPath) {
-    if (axisOptIn()) {
-      var a = axisRight(fromPath, toPath);
-      if (a) return a;
-    }
-    return { type: 'fade' };
-  }
-  function popTransition(fromPath, toPath) {
     return (axisOptIn() && axisRight(fromPath, toPath)) || { type: 'fade' };
   }
+  function popTransition(fromPath, toPath) { return transitionForPaths(fromPath, toPath); }
   function cleanupNavAttrs() {
     var html = document.documentElement;
     html.removeAttribute('data-nav-transition');
@@ -153,8 +144,8 @@
   // v3.18–v3.21: mirror shell-level sidebar state from the new document.
   // Search value / hidden inputs / chip state update in place; the calendar
   // section (a small changed block) is swapped as a whole.
-  function syncSidebar(newDoc) {
-    var form = $('.sidebar-search'), nf = $('.sidebar-search', newDoc);
+  function syncSidebar(doc) {
+    var form = $('.sidebar-search'), nf = $('.sidebar-search', doc);
     if (!form || !nf) return;
     var inp = $('.sidebar-search__input', form), nin = $('.sidebar-search__input', nf);
     if (inp && nin && document.activeElement !== inp) {
@@ -165,13 +156,13 @@
     ['tag', 'date'].forEach(function (n) {
       var h = $('input[name="' + n + '"]', form), nh = $('input[name="' + n + '"]', nf);
       if (h && nh) h.value = nh.value;
-      else if (h && !nh) h.parentNode.removeChild(h);
-      else if (!h && nh) form.appendChild(nh.cloneNode(true));
+      else if (h) h.parentNode.removeChild(h);
+      else if (nh) form.appendChild(nh.cloneNode(true));
     });
     var nact = null;
-    $$('.side-chip.is-active', newDoc).forEach(function (a) { nact = a.getAttribute('data-sidebar-chip'); });
+    $$('.side-chip.is-active', doc).forEach(function (a) { nact = a.getAttribute('data-sidebar-chip'); });
     $$('.side-chip').forEach(function (a) { a.classList.toggle('is-active', a.getAttribute('data-sidebar-chip') === nact); });
-    var cal = $('.sidebar-calendar'), ncal = $('.sidebar-calendar', newDoc);
+    var cal = $('.sidebar-calendar'), ncal = $('.sidebar-calendar', doc);
     if (cal && ncal && cal.innerHTML !== ncal.innerHTML) cal.innerHTML = ncal.innerHTML;
   }
 
@@ -654,7 +645,7 @@
       return;
     }
 
-    
+
     var html = document.documentElement;
     html.setAttribute('data-nav-transition', trans.type);
     if (trans.type === 'axis') html.setAttribute('data-nav-dir', trans.dir || 'right');

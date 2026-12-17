@@ -2341,3 +2341,107 @@ body.sidebar-open .sidebar-scrim { opacity: 1; }
 @media (prefers-reduced-motion: reduce) {
   .avatar-menu__panel, .identity-menu__panel { animation: none !important; transition: none !important; }
 }
+
+/* ==========================================================================
+   v3.26 — SPEC §9 #55 (drawer motion), #56 (removable previews),
+   #17/#42/#57 (single-line card head + ⋮ menu).
+   All motion: transform/opacity only, interruptible, reduced-motion safe.
+   ========================================================================== */
+:root {
+  /* #55: --dur-short/--dur-medium were referenced by the drawer but never
+     defined, so the transition was invalid -> instant open/close. 220ms sits
+     inside SPEC's 200–240ms window; decel is the required easing. */
+  --dur-short: 180ms;
+  --dur-medium: 220ms;
+}
+
+/* #55 — slide in from the left; scrim fades BOTH ways (no hidden/display
+   toggle, so the fade is interruptible and there is no blank frame). */
+.sidebar { transition: transform var(--dur-medium) var(--ease-decel); }
+.sidebar.is-open { transform: translateX(0); }
+.sidebar-scrim {
+  opacity: 0; visibility: hidden; pointer-events: none;
+  transition: opacity var(--dur-medium) var(--ease-decel), visibility 0s linear var(--dur-medium);
+}
+body.sidebar-open .sidebar-scrim {
+  opacity: 1; visibility: visible; pointer-events: auto;
+  transition: opacity var(--dur-medium) var(--ease-decel), visibility 0s;
+}
+@media (prefers-reduced-motion: reduce) {
+  .sidebar { transition: none; }
+  .sidebar-scrim { transition: opacity 90ms linear, visibility 0s linear 90ms; }
+  body.sidebar-open .sidebar-scrim { transition: opacity 90ms linear, visibility 0s; }
+}
+
+/* #56 — removable preview tiles. The button's visual chip is small but its
+   hit area is ≥40px (keyboard focus ring included); removal shrinks ONLY the
+   removed tile via transform/opacity (120ms), then the grid reflows. */
+.editor__image { position: relative; overflow: visible; }
+.editor__image > img { border-radius: var(--r-sm); }
+.editor__image.is-removing {
+  transition: transform 120ms var(--ease-accel), opacity 120ms var(--ease-accel);
+  transform: scale(0.6); opacity: 0; pointer-events: none;
+}
+.editor__image-remove {
+  position: absolute; top: -8px; right: -8px; z-index: 2;
+  width: 40px; height: 40px; padding: 0; border: 0; cursor: pointer;
+  display: inline-flex; align-items: center; justify-content: center;
+  border-radius: 50%; background: var(--md-error);
+  color: var(--md-on-error);
+  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
+  transition: transform 120ms var(--ease-standard), background-color 120ms var(--ease-standard);
+}
+.editor__image-remove .icon { width: 16px; height: 16px; }
+.editor__image-remove:hover { background: color-mix(in srgb, var(--md-error) 88%, #000); }
+.editor__image-remove:active { transform: scale(0.9); }
+.editor__image-remove:focus-visible { outline: 3px solid var(--md-primary); outline-offset: 2px; }
+@media (prefers-reduced-motion: reduce) {
+  .editor__image.is-removing { transition: none; }
+  .editor__image-remove { transition: none; }
+}
+
+/* #17/#42/#57 — single-line card head + one ⋮ menu. The right cluster never
+   wraps; the name ellipsises; the ⋮ keeps a ≥40px hit area even on mobile. */
+.note-card__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.note-card__author { min-width: 0; flex: 1 1 auto; }
+.note-card__meta { min-width: 0; }
+.note-card__meta-line { flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+.note-card__name { flex: 0 1 auto; min-width: 0; }
+.note-card__handle { flex: 0 1 auto; }
+.note-card__actions { flex: 0 0 auto; gap: 4px; margin-right: 0; align-items: center; }
+.note-card__more-wrap { position: relative; flex: 0 0 auto; }
+.note-card__more { width: 40px; height: 40px; }
+.note-card__more .icon { width: 20px; height: 20px; }
+.pin-tag--marker { flex: 0 0 auto; text-decoration: none; }
+.pin-tag--marker:hover { filter: brightness(0.96); }
+
+/* MD3 menu anchored at the ⋮: fixed + positioned by JS (viewport-clamped),
+   scales in from the trigger, DOWN by default, flips UP when space is tight
+   (the identity menu at the sidebar bottom stays UP by default — different
+   anchor, different default, both decided by real free space). */
+.note-card__menu {
+  position: fixed; z-index: 70; top: 0; left: 0;
+  min-width: 180px; max-width: min(calc(100vw - 24px), 280px);
+  transform-origin: top right;
+  animation: menu-in var(--dur-micro) var(--ease-decel) both;
+}
+.note-card__menu[data-dir="up"] { transform-origin: bottom right; animation-name: menu-up-in; }
+.note-card__menu .menu__item { animation: menu-item-in 150ms var(--ease-decel) both; animation-delay: calc(var(--mi, 0) * 20ms); }
+.note-card__menu .menu__item.is-selected { color: var(--md-primary); }
+.note-card__menu .menu__item .pin-ico { display: inline-flex; }
+.note-card__menu .menu__item[data-action="copy"].is-copied { color: var(--jotty-success-fg); }
+@keyframes menu-item-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
+
+/* 360px: everything stays on ONE line; handle shrinks first, never the ⋮. */
+@media (max-width: 599px) {
+  .note-card__head { gap: 6px; }
+  .note-card__actions { gap: 2px; }
+  .note-card__more { width: 40px; height: 40px; }
+  .note-card__more .icon { width: 19px; height: 19px; }
+  .note-card__handle { max-width: 76px; }
+  .note-card__meta-line .title-chip, .note-card__meta-line .owner-badge { flex: 0 0 auto; }
+  .note-card__actions .vis-tag { max-width: 84px; overflow: hidden; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .note-card__menu, .note-card__menu .menu__item { animation: none !important; transition: none !important; }
+}

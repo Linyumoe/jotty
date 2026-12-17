@@ -547,6 +547,89 @@ function initAvatarMenu() {
 }
 
 /* ==========================================================================
+   v3.26 #17/#42 — card ⋮ menu. One trigger per card, menu items are real
+   SSR buttons already handled by the [data-action] delegate below. This
+   module only owns open/close + placement. Default DOWN (anchor is the card
+   top-right); flip UP only when the space below cannot fit — the opposite
+   default from the sidebar-bottom identity menu because the anchor differs.
+   Both clamp to the viewport and degrade under reduced motion.
+   ========================================================================== */
+let openNoteMenu = null;
+function closeNoteMenus(except) {
+  $$('[data-note-menu]').forEach((m) => {
+    if (m === except || m.hidden) return;
+    m.hidden = true;
+    const trigger = $('[data-note-more]', m.parentElement);
+    if (trigger) trigger.setAttribute('aria-expanded', 'false');
+  });
+  if (openNoteMenu && openNoteMenu !== except) openNoteMenu = null;
+}
+function placeNoteMenu(panel, trigger) {
+  const a = trigger.getBoundingClientRect();
+  const gap = 6, M = 12;
+  const vw = window.innerWidth || document.documentElement.clientWidth;
+  const vh = window.innerHeight || document.documentElement.clientHeight;
+  const pw = panel.offsetWidth, ph = panel.offsetHeight;
+  const below = vh - a.bottom - gap, above = a.top - gap;
+  let dir = 'down', top = a.bottom + gap;
+  if (ph > below && above > below) { dir = 'up'; top = a.top - gap - ph; }
+  top = Math.min(Math.max(M, top), Math.max(M, vh - ph - M));
+  // Right-align the panel to the ⋮ trigger, clamped ≥12px to either edge.
+  const left = Math.min(Math.max(M, a.right - pw), Math.max(M, vw - pw - M));
+  panel.dataset.dir = dir;
+  panel.style.top = `${Math.round(top)}px`;
+  panel.style.left = `${Math.round(left)}px`;
+}
+function initNoteMenus() {
+  document.addEventListener('click', (e) => {
+    if (!(e.target instanceof Element)) return;
+    const trigger = e.target.closest('[data-note-more]');
+    if (trigger) {
+      e.preventDefault();
+      e.stopPropagation();
+      const wrap = trigger.parentElement;
+      const panel = $('[data-note-menu]', wrap);
+      if (!panel) return;
+      const willOpen = panel.hidden;
+      closeNoteMenus(panel);
+      panel.hidden = !willOpen;
+      trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) {
+        $$('.menu__item', panel).forEach((it, i) => it.style.setProperty('--mi', String(i)));
+        placeNoteMenu(panel, trigger);
+        openNoteMenu = panel;
+      } else {
+        openNoteMenu = null;
+      }
+      return;
+    }
+    // A menu item click closes the menu after the [data-action] delegate runs.
+    const item = e.target.closest('[data-note-menu] .menu__item');
+    if (item) { closeNoteMenus(item.closest('[data-note-menu]')); return; }
+    if (openNoteMenu && !e.target.closest('[data-note-menu]')) closeNoteMenus();
+  });
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && openNoteMenu && !openNoteMenu.hidden) {
+      e.preventDefault();
+      const t = $('[data-note-more]', openNoteMenu.parentElement);
+      closeNoteMenus();
+      if (t) t.focus();
+    }
+    if (openNoteMenu && !openNoteMenu.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+      const items = $$('.menu__item', openNoteMenu);
+      const idx = items.indexOf(document.activeElement);
+      if (idx === -1 && items.length) { e.preventDefault(); items[0].focus(); return; }
+      if (idx !== -1) {
+        e.preventDefault();
+        const next = (idx + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
+        items[next].focus();
+      }
+    }
+  });
+  window.addEventListener('resize', () => { if (openNoteMenu && !openNoteMenu.hidden) closeNoteMenus(); });
+}
+
+/* ==========================================================================
    Left navigation sidebar (SPEC v3.18–v3.21)
    Shell-level search box / mini calendar / tag chips. On desktop the sidebar
    is persistent; on tablet/mobile it is a drawer. Only the search box needs
@@ -587,23 +670,29 @@ function initSidebarDrawer() {
   let lastFocus = null;
 
   const isDrawer = () => window.matchMedia('(max-width: 1023px)').matches;
+  // SPEC v3.25/3.26 #55 — open/close are pure class toggles so the CSS
+  // transform/opacity transitions (220ms decel) run in BOTH directions and
+  // stay interruptible. The scrim is no longer display-toggled with `hidden`;
+  // CSS drives visibility+opacity, so it fades out instead of snapping away.
   const open = () => {
     if (!isDrawer()) return;
     lastFocus = document.activeElement;
     sidebar.classList.add('is-open');
-    if (scrim) scrim.hidden = false;
+    if (scrim) scrim.setAttribute('aria-hidden', 'false');
     openers.forEach((b) => b.setAttribute('aria-expanded', 'true'));
     document.body.classList.add('sidebar-open');
     const first = $('[data-sidebar-input]', sidebar);
-    if (first) setTimeout(() => first.focus(), 40);
+    if (first) setTimeout(() => { if (sidebar.classList.contains('is-open')) first.focus(); }, reduceMotion() ? 0 : 60);
   };
   const close = () => {
     if (!sidebar.classList.contains('is-open')) return;
     sidebar.classList.remove('is-open');
-    if (scrim) scrim.hidden = true;
+    if (scrim) scrim.setAttribute('aria-hidden', 'true');
     openers.forEach((b) => b.setAttribute('aria-expanded', 'false'));
     document.body.classList.remove('sidebar-open');
-    if (lastFocus && lastFocus.focus) lastFocus.focus();
+    // Focus-in/focus-out: restore focus to the opener that launched the
+    // drawer, but only if it is still in the document (pjax may have moved it).
+    if (lastFocus && lastFocus.isConnected && lastFocus.focus) lastFocus.focus();
   };
 
   openers.forEach((b) => {
@@ -1037,25 +1126,31 @@ function buildLocalCard(html, raw, visibility) {
     class: 'avatar avatar--sm', style: `--avatar-color: ${v.color || '#6750A4'}`, 'aria-hidden': 'true',
   }, el('span', { class: 'avatar__initial', text: v.initial || '?' }));
 
+  // v3.26 #17/#57: single-line head + one ⋮ menu (same shape as SSR cards).
   const metaLine = el('div', { class: 'note-card__meta-line' },
     el('a', { class: 'note-card__name', href: '/u/' + encodeURIComponent(v.username || ''), text: v.displayName || v.username || '' }),
     v.isOwner ? el('span', { class: 'owner-badge', html: `${svgIcon('admin_panel_settings', 'icon icon--xs')}<span>站长</span>` }) : null,
     el('span', { class: 'note-card__handle', text: '@' + (v.username || '') })
   );
-  const subLine = el('div', { class: 'note-card__meta-line note-card__meta-line--sub' },
-    el('a', { class: 'note-card__time', href: '#', title: now.toLocaleString() }, el('time', { datetime: timeISO, text: '刚刚' })),
-    el('span', { class: `vis-tag vis-tag--${visibility}`, html: `${svgIcon(vis.icon, 'icon icon--xs')}<span>${vis.label}</span>` })
+  const moreId = 'note-menu-' + card.id;
+  const menu = el('div', { class: 'menu note-card__menu', id: moreId, dataset: { noteMenu: '' }, role: 'menu', hidden: true },
+    el('button', { type: 'button', class: 'menu__item', role: 'menuitem', dataset: { action: 'copy', url: '#' }, html: `${svgIcon('link', 'icon icon--sm')}<span>复制链接</span>` }),
+    el('button', { type: 'button', class: 'menu__item', role: 'menuitem', dataset: { action: 'edit' }, html: `${svgIcon('edit', 'icon icon--sm')}<span>编辑</span>` }),
+    el('button', { type: 'button', class: 'menu__item', role: 'menuitem', dataset: { action: 'pin' }, 'aria-pressed': 'false', html: `<span class="pin-ico">${svgIcon('pin', 'icon icon--sm')}</span><span class="menu__label">置顶</span>` }),
+    el('button', { type: 'button', class: 'menu__item menu__item--danger', role: 'menuitem', dataset: { action: 'delete' }, html: `${svgIcon('delete', 'icon icon--sm')}<span>删除</span>` })
   );
   const head = el('header', { class: 'note-card__head' },
     el('div', { class: 'note-card__author' },
       el('span', { class: 'note-card__avatar-link' }, avatar),
-      el('div', { class: 'note-card__meta' }, metaLine, subLine)
+      el('div', { class: 'note-card__meta' }, metaLine)
     ),
-    el('div', { class: 'note-card__actions', role: 'group', 'aria-label': '笔记操作' },
-      el('button', { type: 'button', class: 'icon-btn icon-btn--sm', dataset: { action: 'copy', url: '#' }, 'aria-label': '复制链接', 'data-tooltip': '复制链接', html: `<span class="icon-swap">${svgIcon('link')}${svgIcon('check', 'icon icon--check')}</span>` }),
-      el('button', { type: 'button', class: 'icon-btn icon-btn--sm', dataset: { action: 'edit' }, 'aria-label': '编辑', 'data-tooltip': '编辑', html: svgIcon('edit') }),
-      el('button', { type: 'button', class: 'icon-btn icon-btn--sm', dataset: { action: 'pin' }, 'aria-label': '置顶', 'data-tooltip': '置顶', 'aria-pressed': 'false', html: `<span class="pin-ico">${svgIcon('pin')}</span>` }),
-      el('button', { type: 'button', class: 'icon-btn icon-btn--sm icon-btn--danger', dataset: { action: 'delete' }, 'aria-label': '删除', 'data-tooltip': '删除', html: svgIcon('delete') })
+    el('div', { class: 'note-card__actions' },
+      el('span', { class: `vis-tag vis-tag--${visibility}`, html: `${svgIcon(vis.icon, 'icon icon--xs')}<span>${vis.label}</span>` }),
+      el('a', { class: 'note-card__time', href: '#', title: now.toLocaleString() }, el('time', { datetime: timeISO, text: '刚刚' })),
+      el('div', { class: 'note-card__more-wrap' },
+        el('button', { type: 'button', class: 'icon-btn icon-btn--sm note-card__more', dataset: { noteMore: '' }, 'aria-label': '更多操作', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': moreId, html: svgIcon('more_vert') }),
+        menu
+      )
     )
   );
 
@@ -1254,16 +1349,22 @@ function initEditors() {
   }
 }
 
-/* v3.21 #52: image button — local preview only in M1 (no persistence). */
+/* v3.21 #52 image button (M1 local preview) + v3.25/3.26 #56 removability. */
 const MAX_EDITOR_IMAGES = 4;
 let editorImageURLs = [];
 function renderEditorImages(editor) {
   const box = $('[data-editor-images]', editor);
   if (!box) return;
   box.innerHTML = '';
-  editorImageURLs.forEach((src) => {
+  editorImageURLs.forEach((src, i) => {
+    // #56: every preview tile gets its own ≥40px remove button — a real
+    // <button> so it is keyboard reachable (Tab + Enter/Space) and announced.
+    const remove = el('button', {
+      type: 'button', class: 'editor__image-remove', dataset: { editorImageRemove: String(i) },
+      'aria-label': `删除第 ${i + 1} 张图片`, title: '删除图片', html: svgIcon('close', 'icon icon--xs'),
+    });
     const fig = el('figure', { class: 'editor__image' },
-      el('img', { src: src, alt: '图片预览' }));
+      el('img', { src: src, alt: '图片预览' }), remove);
     box.appendChild(fig);
   });
   box.hidden = editorImageURLs.length === 0;
@@ -1273,17 +1374,45 @@ function clearEditorImages(editor) {
   editorImageURLs = [];
   renderEditorImages(editor);
 }
+// #56 — remove one preview: 120ms shrink/fade on the tile, then release the
+// slot so another image can be added. The data array and the DOM are changed
+// only after the animation (instant under reduced motion).
+function removeEditorImage(editor, index, tile) {
+  if (index < 0 || index >= editorImageURLs.length) return;
+  const finish = () => {
+    try { URL.revokeObjectURL(editorImageURLs[index]); } catch (e) {}
+    editorImageURLs.splice(index, 1);
+    renderEditorImages(editor);
+    const box = $('[data-editor-images]', editor);
+    if (box) {
+      const btn = $('[data-editor-image]', editor);
+      const next = box.querySelectorAll('.editor__image-remove')[Math.min(index, editorImageURLs.length - 1)];
+      const target = next || btn;
+      if (target && target.focus) target.focus();
+    }
+  };
+  if (reduceMotion() || !tile) { finish(); return; }
+  tile.classList.add('is-removing');
+  let done = false;
+  const once = () => { if (done) return; done = true; finish(); };
+  tile.addEventListener('transitionend', once, { once: true });
+  setTimeout(once, 170);
+}
 document.addEventListener('change', (e) => {
   const file = e.target.closest?.('[data-editor-file]');
   if (!file || !file.files) return;
   const editor = file.closest('[data-editor]');
   if (!editor) return;
-  const picked = Array.from(file.files).filter((f) => f.type.startsWith('image/')).slice(0, MAX_EDITOR_IMAGES);
+  const room = MAX_EDITOR_IMAGES - editorImageURLs.length;
+  const picked = Array.from(file.files).filter((f) => f.type.startsWith('image/')).slice(0, Math.max(0, room));
   if (picked.length) {
-    editorImageURLs.forEach((u) => { try { URL.revokeObjectURL(u); } catch (err) {} });
-    editorImageURLs = picked.map((f) => URL.createObjectURL(f));
+    // Append within the remaining quota instead of replacing — removing a
+    // preview genuinely frees a slot that can be filled again (#56).
+    editorImageURLs = editorImageURLs.concat(picked.map((f) => URL.createObjectURL(f)));
     renderEditorImages(editor);
     toast('演示模式，图片将在 M3 真实上传', 'info');
+  } else if (editorImageURLs.length >= MAX_EDITOR_IMAGES) {
+    toast(`最多添加 ${MAX_EDITOR_IMAGES} 张图片`, 'warning', 2000);
   }
   file.value = '';
 });
@@ -1331,6 +1460,14 @@ document.addEventListener('click', (e) => {
 
   const editor = target.closest('[data-editor]');
   if (editor) {
+    // #56 — remove a preview image (mouse / keyboard both fire `click`).
+    const rmBtn = target.closest('[data-editor-image-remove]');
+    if (rmBtn) {
+      e.preventDefault();
+      const tile = rmBtn.closest('.editor__image');
+      removeEditorImage(editor, Number(rmBtn.dataset.editorImageRemove), tile);
+      return;
+    }
     if (target.closest('[data-editor-expand]')) {
       editor.classList.remove('is-collapsed');
       const ta = $('[data-editor-input]', editor);
@@ -1533,6 +1670,13 @@ function togglePin(card, btn) {
       setTimeout(() => ico.classList.remove('is-spinning'), 460);
     }
   }
+  // v3.26 #17: keep the menu item's label + selected state in sync too.
+  const label = $('.menu__label', btn);
+  if (label) label.textContent = next ? '取消置顶' : '置顶';
+  btn.classList.toggle('is-selected', next);
+  // Reflect the always-on pin marker in the card head without a repaint.
+  const marker = $('.pin-tag--marker', card);
+  if (marker) marker.hidden = !next;
   card.dataset.pinned = next ? '1' : '0';
   card.classList.toggle('is-pinned', next);
   triggerPillInCard(card, next ? '已置顶' : '已取消置顶');
@@ -2807,6 +2951,7 @@ function init() {
   initSidebarSearch();
   initSidebarDrawer();
   initAvatarMenu();
+  initNoteMenus();
   initTopbar();
   initEditors();
   initReactions();

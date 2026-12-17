@@ -1,5 +1,9 @@
 {{define "note_card"}}
 <article class="note-card{{if .Pinned}} is-pinned{{end}}" id="note-{{.ID}}" data-note-id="{{.ID}}" data-created="{{.TimeISO}}" data-visibility="{{.Visibility}}" data-pinned="{{if .Pinned}}1{{else}}0{{end}}" data-owned="{{if .IsOwn}}1{{else}}0{{end}}" data-detail-url="{{.DetailURL}}" data-raw="{{.ContentRaw}}" data-action-count="{{.ActionCount}}" style="view-transition-name: note-{{.ID}}">
+  {{/* v3.26 #17/#57: three-breakpoint SINGLE-LINE head. Left = avatar +
+       name (ellipsis, never wraps) + title/owner badge + @handle; right =
+       time link + always-on pin marker (pinned notes) + ONE ⋮ trigger.
+       The old four flat icon buttons are gone — all actions live in the menu. */}}
   <header class="note-card__head">
     <div class="note-card__author">
       <a class="note-card__avatar-link" href="{{.Author.ProfileURL}}" aria-label="查看 {{.Author.DisplayName}} 的主页">
@@ -12,18 +16,25 @@
           {{if .Author.IsOwner}}<span class="owner-badge" title="站长" aria-label="站长">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}
           <span class="note-card__handle">@{{.Author.Username}}</span>
         </div>
-        <div class="note-card__meta-line note-card__meta-line--sub">
-          <a class="note-card__time" href="{{.DetailURL}}" title="{{.TimeAbs}}"><time datetime="{{.TimeISO}}">{{.TimeText}}</time></a>
-          {{if .VisibilityLabel}}<span class="vis-tag vis-tag--{{.Visibility}}" title="{{.VisibilityLabel}}">{{icon .VisibilityIcon "icon--xs"}}<span>{{.VisibilityLabel}}</span></span>{{end}}
-          {{if .Pinned}}<span class="pin-tag">{{icon "pin_fill" "icon--xs"}}<span>已置顶</span></span>{{end}}
-        </div>
       </div>
     </div>
-    <div class="note-card__actions" role="group" aria-label="笔记操作">
-      {{if .CanCopy}}<button type="button" class="icon-btn icon-btn--sm" data-action="copy" data-url="{{.DetailURL}}" aria-label="复制链接" data-tooltip="复制链接"><span class="icon-swap">{{icon "link"}}{{icon "check" "icon--check"}}</span></button>{{end}}
-      {{if .CanEdit}}<button type="button" class="icon-btn icon-btn--sm" data-action="edit" aria-label="编辑" data-tooltip="编辑">{{icon "edit"}}</button>{{end}}
-      {{if .CanPin}}<button type="button" class="icon-btn icon-btn--sm{{if .Pinned}} is-active{{end}}" data-action="pin" aria-label="{{.PinnedLabel}}" data-tooltip="{{.PinnedLabel}}" aria-pressed="{{if .Pinned}}true{{else}}false{{end}}"><span class="pin-ico">{{if .Pinned}}{{icon "pin_fill"}}{{else}}{{icon "pin"}}{{end}}</span></button>{{end}}
-      {{if .CanDelete}}<button type="button" class="icon-btn icon-btn--sm icon-btn--danger" data-action="delete" aria-label="删除" data-tooltip="删除">{{icon "delete"}}</button>{{end}}
+    {{/* v3.26 #57: single-line right cluster. Visibility stays as a compact
+         tag; pin is a常显 marker (a link into the note, not an action button). */}}
+    <div class="note-card__actions">
+      {{if .VisibilityLabel}}<span class="vis-tag vis-tag--{{.Visibility}}" title="{{.VisibilityLabel}}">{{icon .VisibilityIcon "icon--xs"}}<span>{{.VisibilityLabel}}</span></span>{{end}}
+      {{if .Pinned}}<a class="pin-tag pin-tag--marker" href="{{.DetailURL}}" title="已置顶" aria-label="已置顶，打开笔记">{{icon "pin_fill" "icon--xs"}}<span>置顶</span></a>{{end}}
+      <a class="note-card__time" href="{{.DetailURL}}" title="{{.TimeAbs}}"><time datetime="{{.TimeISO}}">{{.TimeText}}</time></a>
+      {{/* v3.26 #17/#42: one ⋮ menu, opens DOWN by default and only flips UP
+           when there is not enough room below (JS placement, all breakpoints). */}}
+      <div class="note-card__more-wrap">
+        <button type="button" class="icon-btn icon-btn--sm note-card__more" data-note-more aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" aria-controls="note-menu-{{.ID}}">{{icon "more_vert"}}</button>
+        <div class="menu note-card__menu" id="note-menu-{{.ID}}" data-note-menu role="menu" hidden>
+          {{if .CanCopy}}<button type="button" class="menu__item" role="menuitem" data-action="copy" data-url="{{.DetailURL}}">{{icon "link" "icon--sm"}}<span>复制链接</span></button>{{end}}
+          {{if .CanEdit}}<button type="button" class="menu__item" role="menuitem" data-action="edit">{{icon "edit" "icon--sm"}}<span>编辑</span></button>{{end}}
+          {{if .CanPin}}<button type="button" class="menu__item{{if .Pinned}} is-selected{{end}}" role="menuitem" data-action="pin" aria-pressed="{{if .Pinned}}true{{else}}false{{end}}"><span class="pin-ico">{{if .Pinned}}{{icon "pin_fill" "icon--sm"}}{{else}}{{icon "pin" "icon--sm"}}{{end}}</span><span class="menu__label">{{.PinnedLabel}}</span></button>{{end}}
+          {{if .CanDelete}}<button type="button" class="menu__item menu__item--danger" role="menuitem" data-action="delete">{{icon "delete" "icon--sm"}}<span>删除</span></button>{{end}}
+        </div>
+      </div>
     </div>
   </header>
   <div class="note-card__body{{if .Foldable}} is-foldable{{end}}" data-note-body>

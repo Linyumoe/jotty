@@ -4,7 +4,10 @@
      box (v3.20) + Monday-first mini calendar (?date=) + tag chips (v3.19,
      ?tag=). Shell-level: lives outside the pjax region so it is never
      repainted on in-site navigation. */}}
-<div class="sidebar-scrim" data-sidebar-scrim hidden aria-hidden="true"></div>
+{{/* v3.26 #55: no `hidden` here — display:none would kill the scrim's fade.
+     CSS uses visibility+opacity so the mask fades BOTH ways and stays
+     interruptible; aria-hidden tracks state from JS. */}}
+<div class="sidebar-scrim" data-sidebar-scrim aria-hidden="true"></div>
 <aside class="sidebar" data-sidebar id="filter-sidebar" aria-label="主导航与检索">
   <div class="sidebar__inner">
     {{/* 1. v3.22: site logo replaces the topbar brand and the old 首页/写笔记

@@ -1,62 +1,47 @@
-/* Jotty pjax — self-written same-origin no-refresh navigation (SPEC 3.17).
-   Replaces only [data-pjax] (the page content; the admin tab bar stays put),
-   keeps the app shell (topbar, rail, theme, scripts) alive. Every successful
-   swap plays a visible transition (Shared Axis X for admin tabs, Fade Through
-   for everything else) with a same-parameter fallback, cancellable at any
-   moment. Falls back to full navigation on any error, timeout (8s) or when
-   JavaScript is disabled. No dependencies. */
+/* Jotty pjax — self-written no-refresh navigation (SPEC 3.17, v3.9–v3.11).
+   Swaps only [data-pjax]; the shell stays alive. Node-level DOM morph keeps
+   unchanged blocks (state, focus, running animations) and animates only the
+   blocks that were added or removed; the restrained cross-fade (old 60ms →
+   new 140ms, opacity only) is the fallback when the structure differs too
+   much. No blank frame, cross-shell responses fall back to a full load. */
 (function () {
   'use strict';
   if (window.__jottyPjaxLoaded) return;
   window.__jottyPjaxLoaded = true;
 
   var TIMEOUT = 8000;
-  var PROGRESS_DELAY = 150;
-  var PREFETCH_DELAY = 100;
-  var CACHE_TTL = 30000;
+  var PROGRESS_DELAY = 250; 
+  var OUT_MS = 60;          
+  var IN_MS = 140;
+  var IN_DELAY = 40;        
+  var LEAVE_MS = 120;       
   var progressTimer = null;
   var progressHideTimer = null;
   var activeCtrl = null;
   var activeSeq = 0;
   var lastPath = location.pathname + location.search;
-  var prefetchTimer = null;
-  var prefetchAbort = null;
-  var cache = new Map();
-  var activeVT = null;
   var activeCancel = null;
-  var currentIdx = 0;
-  var popFromIdx = 0;
+  var pendingLeave = [];
 
   function $(sel, root) { return (root || document).querySelector(sel); }
   function $$(sel, root) { return Array.prototype.slice.call((root || document).querySelectorAll(sel)); }
   function reduced() { return !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches); }
-  function newKey() { return 'p' + Date.now().toString(36) + Math.random().toString(36).slice(2, 6); }
   function pageURL(path) { return new URL(path || (location.pathname + location.search), location.origin); }
-  function readIdx() {
-    var st = history.state;
-    return st && typeof st.__pjaxIdx === 'number' ? st.__pjaxIdx : null;
+  function jumpTo(y) {
+    try { window.scrollTo({ top: y, left: 0, behavior: 'instant' }); }
+    catch (e) { window.scrollTo(0, y); }
   }
 
   function skippedPath(path) {
     return path === '/__health' || path === '/feed.xml' || path === '/install' || path === '/install.php' ||
-      path === '/logout' || path.indexOf('/media/') === 0 || path.indexOf('/avatar/') === 0 ||
+      path === '/logout' || path === '/search'  ||
+      path.indexOf('/media/') === 0 || path.indexOf('/avatar/') === 0 ||
       path.indexOf('/assets/') === 0 || path.indexOf('/__') === 0;
-  }
-  function prefetchable(url) {
-    if (url.origin !== location.origin || skippedPath(url.pathname)) return false;
-    if (shellMismatch(url)) return false; // v3.9 #34: never prefetch the other shell
-    var p = url.pathname;
-    if (p === '/admin' || p.indexOf('/admin/') === 0) return false;
-    if (p === '/settings' || p.indexOf('/settings/') === 0) return false;
-    if (p === '/login' || p === '/register' || p === '/owner/recover') return false;
-    if (document.hidden || (navigator.connection && navigator.connection.saveData)) return false;
-    return true;
   }
 
   var TAB_ORDER = ['/admin', '/admin/site', '/admin/appearance', '/admin/storage', '/admin/members',
     '/admin/titles', '/admin/notes', '/admin/export', '/admin/logs', '/admin/system'];
   function tabIndex(path) { return TAB_ORDER.indexOf(path); }
-
 
   function currentShell() {
     var b = document.body;
@@ -85,40 +70,44 @@
     return true;
   }
 
+  
 
   function axisRight(fromPath, toPath) {
     var fc = tabIndex(fromPath), tc = tabIndex(toPath);
     if (fc >= 0 && tc >= 0 && fc !== tc) return tc > fc ? { type: 'axis', dir: 'right' } : { type: 'axis', dir: 'left' };
     return null;
   }
-  function transitionForPaths(fromPath, toPath) {
-    return axisRight(fromPath, toPath) || { type: 'fade' };
+  function axisOptIn() {
+    return document.documentElement.getAttribute('data-nav-mode') === 'axis';
   }
-  function popTransition(fromPath, toPath, fromIdx, toIdx) {
-    var a = axisRight(fromPath, toPath);
-    if (!a) return { type: 'fade' };
-    a.dir = (typeof fromIdx === 'number' && typeof toIdx === 'number' && toIdx > fromIdx) ? 'right' : 'left';
-    return a;
+  function transitionForPaths(fromPath, toPath) {
+    if (axisOptIn()) {
+      var a = axisRight(fromPath, toPath);
+      if (a) return a;
+    }
+    return { type: 'fade' };
+  }
+  function popTransition(fromPath, toPath) {
+    return (axisOptIn() && axisRight(fromPath, toPath)) || { type: 'fade' };
   }
   function cleanupNavAttrs() {
     var html = document.documentElement;
     html.removeAttribute('data-nav-transition');
     html.removeAttribute('data-nav-dir');
     html.classList.remove('is-pjax-animating');
-    html.classList.remove('is-pjax-live-hidden');
-    $$('[data-pjax].pjax-leave, [data-pjax].pjax-animating').forEach(function (el) {
-      el.classList.remove('pjax-leave', 'pjax-animating');
-    });
+    $$('[data-pjax].pjax-animating').forEach(function (el) { el.classList.remove('pjax-animating'); });
+  }
+  function flushLeaving() {
+    pendingLeave.forEach(function (n) { if (n.parentNode) n.parentNode.removeChild(n); });
+    pendingLeave = [];
   }
   function cancelActiveTransition() {
-    var vt = activeVT, cancel = activeCancel;
-    activeVT = null;
+    var cancel = activeCancel;
     activeCancel = null;
-    if (vt) { try { vt.skipTransition(); } catch (e) {  } }
-    if (cancel) { try { cancel(); } catch (e) {  } }
+    if (cancel) { try { cancel(); } catch (e) { } }
+    flushLeaving();
     cleanupNavAttrs();
   }
-
 
   function beginProgress(seq) {
     clearTimeout(progressTimer);
@@ -140,28 +129,14 @@
     progressHideTimer = setTimeout(function () { if (!p.classList.contains('is-active')) p.hidden = true; }, 220);
   }
 
-
   function saveScroll() {
     if (!history.replaceState) return;
     try {
       var st = history.state && typeof history.state === 'object' ? history.state : {};
-      if (!st.__pjaxKey) st.__pjaxKey = newKey();
-      if (typeof st.__pjaxIdx !== 'number') st.__pjaxIdx = currentIdx;
       st.__pjaxScroll = window.scrollY || window.pageYOffset || 0;
       history.replaceState(st, '', location.href);
-    } catch (e) {  }
+    } catch (e) { }
   }
-  (function initState() {
-    try {
-      var st = history.state && typeof history.state === 'object' ? history.state : {};
-      if (!st.__pjaxKey) st.__pjaxKey = newKey();
-      if (typeof st.__pjaxScroll !== 'number') st.__pjaxScroll = window.scrollY || 0;
-      if (typeof st.__pjaxIdx !== 'number') st.__pjaxIdx = 0;
-      currentIdx = st.__pjaxIdx;
-      history.replaceState(st, '', location.href);
-    } catch (e) { currentIdx = 0; }
-  })();
-
 
   function syncAdminTabs(newDoc) {
     var oldNav = $('[data-admin-tabs]');
@@ -188,37 +163,21 @@
       if (m && m.hasAttribute('aria-current')) a.setAttribute('aria-current', m.getAttribute('aria-current'));
       else a.removeAttribute('aria-current');
     });
-    var newBrand = $('.topbar__brand .brand__name', newDoc);
-    var oldBrand = $('.topbar__brand .brand__name');
-    if (newBrand && oldBrand) oldBrand.textContent = newBrand.textContent;
-    var newBrandLink = $('.topbar__brand .brand', newDoc);
-    var oldBrandLink = $('.topbar__brand .brand');
-    if (newBrandLink && oldBrandLink) oldBrandLink.setAttribute('aria-label', newBrandLink.getAttribute('aria-label') || '');
-    var nf = $('.site-footer__inner', newDoc);
-    var of = $('.site-footer__inner');
-    if (nf && of) of.innerHTML = nf.innerHTML;
     var ni = $('.topbar__search [data-search-input]', newDoc);
     var oi = $('.topbar__search [data-search-input]');
-    if (ni && oi) {
+    if (ni && oi && document.activeElement !== oi) {
       oi.value = ni.value;
       var oc = $('.topbar__search [data-search-clear]');
       if (oc) oc.hidden = !ni.value;
     }
-    var drawer = $('[data-mobile-search]');
-    if (drawer) drawer.hidden = true;
-    var oldTheme = $('[data-theme-toggle]');
-    if (oldTheme) oldTheme.hidden = !$('[data-theme-toggle]', newDoc);
     document.title = newDoc.title;
-    var md = $('meta[name="description"]', newDoc);
-    var omd = $('meta[name="description"]');
-    if (md && omd) omd.setAttribute('content', md.getAttribute('content') || '');
     var bootOld = document.getElementById('jotty-boot');
     var bootNew = newDoc.getElementById('jotty-boot');
     if (bootOld && bootNew) bootOld.textContent = bootNew.textContent;
   }
 
   function closeOverlays() {
-    $$('dialog[open]').forEach(function (d) { try { d.close(); } catch (e) {  } });
+    $$('dialog[open]').forEach(function (d) { try { d.close(); } catch (e) { } });
     var panel = $('[data-avatar-panel]');
     if (panel) panel.hidden = true;
     var tog = $('[data-avatar-toggle]');
@@ -228,77 +187,21 @@
     document.dispatchEvent(new CustomEvent('jotty:pjax-before-swap', { bubbles: true }));
   }
 
-  function announce() {
-    var el = document.getElementById('pjax-announcer');
-    if (!el) return;
-    el.textContent = '';
-    setTimeout(function () { el.textContent = document.title; }, 40);
-  }
   function focusMain() {
     if (location.hash === '#editor') return;
-    var root = $('[data-pjax]');
-    var h = root && root.querySelector('h1');
-    requestAnimationFrame(function () {
-      if (h) {
-        if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1');
-        try { h.focus({ preventScroll: true }); } catch (e) { try { h.focus(); } catch (e2) {  } }
-      } else {
-        var main = document.getElementById('main');
-        if (main) try { main.focus({ preventScroll: true }); } catch (e) {  }
-      }
-    });
+    var h = $('[data-pjax] h1');
+    if (!h) return;
+    if (!h.hasAttribute('tabindex')) h.setAttribute('tabindex', '-1');
+    try { h.focus({ preventScroll: true }); } catch (e) { }
   }
 
   function fallback(opts, url) {
     if (opts && opts.formEl) {
-      try { opts.formEl.submit(); return; } catch (e) {  }
+      try { opts.formEl.submit(); return; } catch (e) { }
     }
     if (opts && opts.mode === 'pop') { location.reload(); return; }
     location.assign(url.href);
   }
-
-
-  function getCache(key) {
-    var hit = cache.get(key);
-    if (!hit) return null;
-    if (Date.now() - hit.ts > CACHE_TTL) { cache.delete(key); return null; }
-    return hit.html;
-  }
-  function putCache(key, html) {
-    if (cache.size >= 12) { var first = cache.keys().next().value; if (first !== undefined) cache.delete(first); }
-    cache.set(key, { ts: Date.now(), html: html });
-  }
-  function prefetch(url) {
-    if (!prefetchable(url)) return;
-    var key = url.pathname + url.search;
-    if (cache.has(key)) return;
-    try {
-      if (prefetchAbort) prefetchAbort.abort();
-      prefetchAbort = new AbortController();
-      fetch(key, {
-        credentials: 'same-origin', redirect: 'follow', signal: prefetchAbort.signal,
-        headers: { Accept: 'text/html', 'X-Requested-With': 'pjax' }
-      }).then(function (r) {
-        var ct = r.headers.get('content-type') || '';
-        if (!r.ok || ct.indexOf('text/html') === -1 || r.redirected) return null;
-        return r.text();
-      }).then(function (html) {
-        if (html && html.length < 600000) putCache(key, html);
-      }).catch(function () {  });
-    } catch (e) {  }
-  }
-  function hoverPrefetch(e) {
-    var a = e.target && e.target.closest ? e.target.closest('a[href]') : null;
-    if (!a) return;
-    if (a.target && a.target !== '_self') return;
-    if (a.hasAttribute('download') || a.hasAttribute('data-pjax-skip')) return;
-    var url;
-    try { url = new URL(a.href, location.href); } catch (err) { return; }
-    if (!prefetchable(url)) return;
-    clearTimeout(prefetchTimer);
-    prefetchTimer = setTimeout(function () { prefetch(url); }, PREFETCH_DELAY);
-  }
-
 
   function buildReplacement(newDoc) {
     var newC = newDoc.querySelector('[data-pjax]');
@@ -313,24 +216,211 @@
   function finishSwap(newDoc, finalUrl, opts) {
     syncShell(newDoc);
     if (opts.history === 'push') {
-      var nextIdx = (typeof currentIdx === 'number' ? currentIdx : 0) + 1;
-      try { history.pushState({ __pjaxKey: newKey(), __pjaxScroll: 0, __pjaxIdx: nextIdx }, '', finalUrl.href); } catch (e) {  }
-      currentIdx = nextIdx;
-      window.scrollTo(0, 0);
+      try { history.pushState({ __pjaxScroll: 0 }, '', finalUrl.href); } catch (e) { }
+      jumpTo(0);
     } else if (opts.history === 'replace') {
-      try {
-        history.replaceState({ __pjaxKey: newKey(), __pjaxScroll: 0, __pjaxIdx: typeof currentIdx === 'number' ? currentIdx : 0 }, '', finalUrl.href);
-      } catch (e) {  }
+      try { history.replaceState({ __pjaxScroll: 0 }, '', finalUrl.href); } catch (e) { }
     } else if (opts.mode === 'pop') {
-      window.scrollTo(0, typeof opts.scroll === 'number' ? opts.scroll : 0);
-      var st = history.state;
-      if (st && typeof st.__pjaxIdx === 'number') currentIdx = st.__pjaxIdx;
+      jumpTo(typeof opts.scroll === 'number' ? opts.scroll : 0);
     } else if (opts.mode === 'form') {
-      window.scrollTo(0, 0);
+      jumpTo(0);
     }
     lastPath = location.pathname + location.search;
   }
 
+  
+
+  var RUNTIME_ATTR = /^data-(jotty|staggered|submit-guarded|count|bound)/;
+
+  function morphKey(node) {
+    if (!node || node.nodeType !== 1) return null;
+    var k = node.getAttribute('data-morph-key') || node.id;
+    return k ? node.tagName + '|' + k : null;
+  }
+
+  function styleDecls(el) {
+    var raw = el.getAttribute('style') || '';
+    var out = [];
+    raw.split(';').forEach(function (d) {
+      if (d.trim()) out.push(d.trim());
+    });
+    return out;
+  }
+  function propOf(decl) { return decl.split(':')[0].trim().toLowerCase(); }
+
+  
+  function syncStyle(oldEl, newEl) {
+    var next = styleDecls(newEl);
+    var have = {};
+    next.forEach(function (d) { have[propOf(d)] = true; });
+    styleDecls(oldEl).forEach(function (d) {
+      var p = propOf(d);
+      if (p.indexOf('--') === 0 && !have[p]) next.push(d);
+    });
+    var css = next.join('; ');
+    if ((oldEl.getAttribute('style') || '') === css) return;
+    if (css) oldEl.setAttribute('style', css); else oldEl.removeAttribute('style');
+  }
+
+  function syncAttrs(oldEl, newEl) {
+    var i, a;
+    for (i = oldEl.attributes.length - 1; i >= 0; i--) {
+      a = oldEl.attributes[i];
+      if (a.name === 'style') continue;
+      if (newEl.hasAttribute(a.name)) continue;
+      if (RUNTIME_ATTR.test(a.name)) continue; 
+      oldEl.removeAttribute(a.name);
+    }
+    for (i = 0; i < newEl.attributes.length; i++) {
+      a = newEl.attributes[i];
+      if (a.name === 'style') continue;
+      if (oldEl.getAttribute(a.name) !== a.value) oldEl.setAttribute(a.name, a.value);
+    }
+    syncStyle(oldEl, newEl);
+  }
+
+  
+  function syncFormValue(oldEl, newEl) {
+    var tag = oldEl.tagName;
+    if (tag === 'INPUT') {
+      var type = (oldEl.getAttribute('type') || '').toLowerCase();
+      if (type === 'checkbox' || type === 'radio') {
+        if (oldEl.checked !== newEl.checked) oldEl.checked = newEl.checked;
+        return;
+      }
+      if (document.activeElement === oldEl) return;
+      if (oldEl.value !== oldEl.defaultValue) return; 
+      var nv = newEl.getAttribute('value');
+      if (nv !== null && oldEl.value !== nv) oldEl.value = nv;
+    } else if (tag === 'TEXTAREA') {
+      if (document.activeElement === oldEl) return;
+      if (oldEl.value !== oldEl.defaultValue) return;
+      if (oldEl.value !== newEl.value) oldEl.value = newEl.value;
+    } else if (tag === 'SELECT') {
+      if (oldEl.value !== newEl.value) oldEl.value = newEl.value;
+    }
+  }
+
+  function morphNode(oldEl, newEl, stats, depth) {
+    syncAttrs(oldEl, newEl);
+    syncFormValue(oldEl, newEl);
+    morphChildren(oldEl, newEl, stats, depth);
+  }
+
+  function morphChildren(oldParent, newParent, stats, depth) {
+    var pool = Array.prototype.slice.call(oldParent.childNodes);
+    var result = [];
+    Array.prototype.slice.call(newParent.childNodes).forEach(function (nc) {
+      var idx = findMatch(pool, nc);
+      var match = idx === -1 ? null : pool.splice(idx, 1)[0];
+      if (match) {
+        if (match.nodeType === 1) morphNode(match, nc, stats, depth + 1);
+        else if (match.nodeValue !== nc.nodeValue) match.nodeValue = nc.nodeValue;
+        result.push(match);
+      } else {
+        var adopted = nc;
+        try { adopted = document.importNode(nc, true); } catch (e) { adopted = nc; }
+        if (adopted.nodeType === 1) {
+          stats.added.push(adopted);
+          if (depth === 0) stats.topAdded++;
+        }
+        result.push(adopted);
+      }
+    });
+
+    
+    var removedSet = pool;
+    var ref = oldParent.firstChild;
+    result.forEach(function (node) {
+      while (ref && removedSet.indexOf(ref) !== -1) ref = ref.nextSibling;
+      if (ref === node) { ref = node.nextSibling; return; }
+      oldParent.insertBefore(node, ref);
+    });
+
+    removedSet.forEach(function (node) {
+      if (node.nodeType === 1) {
+        stats.removed.push(node);
+        if (depth === 0) stats.topRemoved++;
+      } else if (node.parentNode) {
+        node.parentNode.removeChild(node);
+      }
+    });
+  }
+
+  function morphContainer(oldEl, rep) {
+    var stats = { added: [], removed: [], topAdded: 0, topRemoved: 0 };
+    morphNode(oldEl, rep, stats, -1);
+    return stats;
+  }
+
+  function elementChildren(el) {
+    return Array.prototype.filter.call(el.childNodes, function (n) { return n.nodeType === 1; });
+  }
+
+  
+  function findMatch(pool, nc) {
+    var k = morphKey(nc), i, oc;
+    if (k) for (i = 0; i < pool.length; i++) if (pool[i].nodeType === 1 && morphKey(pool[i]) === k) return i;
+    for (i = 0; i < pool.length; i++) {
+      oc = pool[i];
+      if (oc.nodeType !== nc.nodeType) continue;
+      if (nc.nodeType === 1 && (oc.tagName !== nc.tagName || morphKey(oc))) continue;
+      return i;
+    }
+    return -1;
+  }
+
+  function planMorph(oldEl, rep) {
+    if (!oldEl || !rep || oldEl.tagName !== rep.tagName) return null;
+    var pool = elementChildren(oldEl), added = 0, total = 0;
+    elementChildren(rep).forEach(function (nc) {
+      total++;
+      var idx = findMatch(pool, nc);
+      if (idx === -1) added++; else pool.splice(idx, 1);
+    });
+    return { total: total, added: added, removed: pool.length };
+  }
+
+  
+  function morphWorthwhile(plan) {
+    if (!plan || plan.total === 0) return false;
+    return plan.added + plan.removed < Math.max(1, Math.ceil(plan.total * 0.6));
+  }
+
+  function animateBlocks(stats) {
+    var animated = false;
+    stats.added.forEach(function (node) {
+      if (!node.classList) return;
+      node.classList.add('pjax-enter');
+      node.addEventListener('animationend', function () { node.classList.remove('pjax-enter'); }, { once: true });
+      animated = true;
+    });
+    stats.removed.forEach(function (node) {
+      if (!node.parentNode) return;
+      if (!node.classList) { node.parentNode.removeChild(node); return; }
+      node.classList.add('pjax-leave-block');
+      pendingLeave.push(node);
+      setTimeout(function () {
+        if (node.parentNode) node.parentNode.removeChild(node);
+        var i = pendingLeave.indexOf(node);
+        if (i !== -1) pendingLeave.splice(i, 1);
+      }, LEAVE_MS + 40);
+      animated = true;
+    });
+    return animated;
+  }
+
+  function applyMorph(newDoc, finalUrl, opts, rep) {
+    var oldEl = $('[data-pjax]');
+    if (!oldEl || !rep) return null;
+    if (!morphWorthwhile(planMorph(oldEl, rep))) return null;
+    closeOverlays();
+    var stats = morphContainer(oldEl, rep);
+    finishSwap(newDoc, finalUrl, opts);
+    var animated = reduced() ? false : animateBlocks(stats);
+    if (!animated) flushLeaving();
+    return { animated: animated };
+  }
 
   function applyDoc(newDoc, finalUrl, opts) {
     var oldC = $('[data-pjax]');
@@ -342,10 +432,9 @@
     return true;
   }
 
-
-  function applyStacked(newDoc, finalUrl, opts, trans) {
+  
+  function applyStacked(newDoc, finalUrl, opts, trans, rep) {
     var oldEl = $('[data-pjax]');
-    var rep = buildReplacement(newDoc);
     if (!oldEl || !rep || !oldEl.animate || !rep.animate || !oldEl.parentNode) {
       return applyDoc(newDoc, finalUrl, opts);
     }
@@ -371,15 +460,15 @@
 
     var isAxis = trans.type === 'axis';
     var dirLeft = trans.dir === 'left';
-    var outMs = isAxis ? 150 : 140;
-    var inDelay = isAxis ? 60 : 80;
-    var inMs = isAxis ? 240 : 220;
+    var outMs = isAxis ? 120 : OUT_MS;
+    var inDelay = isAxis ? 40 : IN_DELAY;
+    var inMs = isAxis ? 160 : IN_MS;
     var outKf = isAxis
       ? [{ opacity: 1, transform: 'translateX(0px)' }, { opacity: 0, transform: 'translateX(' + (dirLeft ? '16px' : '-16px') + ')' }]
-      : [{ opacity: 1, transform: 'translateY(0px)' }, { opacity: 0, transform: 'translateY(0px)' }];
+      : [{ opacity: 1 }, { opacity: 0 }];
     var inKf = isAxis
       ? [{ opacity: 0, transform: 'translateX(' + (dirLeft ? '-32px' : '32px') + ')' }, { opacity: 1, transform: 'translateX(0px)' }]
-      : [{ opacity: 0, transform: 'translateY(8px)' }, { opacity: 1, transform: 'translateY(0px)' }];
+      : [{ opacity: 0 }, { opacity: 1 }];
     var anims = [];
     try {
       anims.push(oldEl.animate(outKf, {
@@ -389,12 +478,12 @@
       anims.push(rep.animate(inKf, {
         duration: inMs, delay: inDelay, easing: 'cubic-bezier(0.05, 0.7, 0.1, 1)', fill: 'both'
       }));
-    } catch (e) {  }
+    } catch (e) { }
     var finished = false;
     var finish = function () {
       if (finished) return;
       finished = true;
-      anims.forEach(function (a) { try { a.cancel(); } catch (e) {  } });
+      anims.forEach(function (a) { try { a.cancel(); } catch (e) { } });
       anims = [];
       if (oldEl.parentNode) oldEl.parentNode.removeChild(oldEl);
       rep.classList.remove('pjax-animating');
@@ -406,7 +495,7 @@
   function postSwap(newDoc, finalUrl, opts) {
     endProgress();
     if (!shellIntact(currentShell())) {
-      if (opts && opts.formEl) { try { opts.formEl.submit(); return; } catch (e) {  } }
+      if (opts && opts.formEl) { try { opts.formEl.submit(); return; } catch (e) { } }
       location.assign(finalUrl.href);
       return;
     }
@@ -421,7 +510,6 @@
         }
       }
     }
-    announce();
   }
 
   function navigate(url, opts) {
@@ -434,17 +522,11 @@
     beginProgress(seq);
     cancelActiveTransition();
 
-    if (method === 'POST') cache.clear();
-    if (activeCtrl) { try { activeCtrl.abort(); } catch (e) {  } activeCtrl = null; }
-    var cached = method === 'GET' ? getCache(requestKey) : null;
-    if (cached) {
-      handleHTML(cached, url, 200, mode, opts, seq);
-      return;
-    }
+    if (activeCtrl) { try { activeCtrl.abort(); } catch (e) { } activeCtrl = null; }
     var ctrl = new AbortController();
     activeCtrl = ctrl;
     var timedOut = false;
-    var timer = setTimeout(function () { timedOut = true; try { ctrl.abort(); } catch (e) {  } }, TIMEOUT);
+    var timer = setTimeout(function () { timedOut = true; try { ctrl.abort(); } catch (e) { } }, TIMEOUT);
 
     var init = {
       method: method, credentials: 'same-origin', redirect: 'follow', signal: ctrl.signal,
@@ -460,7 +542,7 @@
       var ct = resp.headers.get('content-type') || '';
       var isHTML = ct.indexOf('text/html') !== -1;
       if (method === 'GET' && url.hash) {
-        try { finalUrl.hash = url.hash; } catch (e) {  }
+        try { finalUrl.hash = url.hash; } catch (e) { }
       }
       if (method === 'POST') {
         if ((resp.status === 400 || resp.status === 422) && isHTML) {
@@ -471,7 +553,6 @@
       }
       if (!resp.ok || !isHTML) throw new Error('bad response');
       return resp.text().then(function (html) {
-        if (prefetchable(finalUrl) && !resp.redirected) putCache(requestKey, html);
         return { html: html, finalUrl: finalUrl, status: resp.status, ok: true };
       });
     }).then(function (res) {
@@ -481,7 +562,7 @@
     }).catch(function () {
       clearTimeout(timer);
       if (seq !== activeSeq) return;
-      if (timedOut) {  }
+      if (timedOut) { }
       endProgress();
       fallback(opts, url);
     });
@@ -520,7 +601,7 @@
     }
     var trans;
     if (mode === 'pop') {
-      trans = popTransition(location.pathname, finalUrl.pathname, popFromIdx, readIdx());
+      trans = popTransition(location.pathname, finalUrl.pathname);
     } else if (isForm) {
       trans = { type: 'fade' };
     } else {
@@ -531,74 +612,43 @@
   }
 
   function applyWithTransition(newDoc, finalUrl, opts, trans, seq, done) {
-    var finish = function () { if (seq === activeSeq) { try { done(); } catch (e) {  } } };
+    var finish = function () { if (seq === activeSeq) { try { done(); } catch (e) { } } };
     var focusIfCurrent = function () { if (seq === activeSeq && location.hash !== '#editor') focusMain(); };
+    var rep = buildReplacement(newDoc);
+    if (!$('[data-pjax]') || !rep) {
+      applyDoc(newDoc, finalUrl, opts);
+      finish();
+      focusIfCurrent();
+      return;
+    }
+
+    
+    var morphed = applyMorph(newDoc, finalUrl, opts, rep);
+    if (morphed) {
+      finish();
+      focusIfCurrent();
+      return;
+    }
+
     if (reduced()) {
       applyDoc(newDoc, finalUrl, opts);
       finish();
       focusIfCurrent();
       return;
     }
+
+    
     var html = document.documentElement;
-    if (document.startViewTransition) {
-      html.setAttribute('data-nav-transition', trans.type);
-      if (trans.type === 'axis') html.setAttribute('data-nav-dir', trans.dir || 'right');
-      else html.removeAttribute('data-nav-dir');
-      html.classList.add('is-pjax-animating');
-      var applied = false;
-      var cleaned = false;
-      var vt = null;
-      var doApply = function () {
-        if (applied) return;
-        applied = true;
-        if (seq !== activeSeq) return;
-        applyDoc(newDoc, finalUrl, opts);
-      };
-      var cleanup = function () {
-        if (cleaned) return;
-        cleaned = true;
-        if (activeVT === vt) activeVT = null;
-        if (!activeVT && !activeCancel) cleanupNavAttrs();
-      };
-      try {
-        vt = document.startViewTransition(doApply);
-        activeVT = vt;
-        if (vt.ready && vt.ready.then) {
-          vt.ready.then(function () {
-            if (activeVT === vt) html.classList.add('is-pjax-live-hidden');
-          }, function () {  });
-        }
-        if (vt.updateCallbackDone && vt.updateCallbackDone.then) vt.updateCallbackDone.then(finish, finish);
-        else finish();
-        var doneOnce = false;
-        var onDone = function () {
-          if (doneOnce) return;
-          doneOnce = true;
-          cleanup();
-          focusIfCurrent();
-        };
-        if (vt.finished && vt.finished.then) vt.finished.then(onDone, onDone);
-        setTimeout(onDone, 1400);
-      } catch (e) {
-        cleanupNavAttrs();
-        doApply();
-        finish();
-        focusIfCurrent();
-      }
-      return;
-    }
-
-
     html.setAttribute('data-nav-transition', trans.type);
     if (trans.type === 'axis') html.setAttribute('data-nav-dir', trans.dir || 'right');
     else html.removeAttribute('data-nav-dir');
     html.classList.add('is-pjax-animating');
-    var stacked = applyStacked(newDoc, finalUrl, opts, trans);
+    var stacked = applyStacked(newDoc, finalUrl, opts, trans, rep);
     var settled = false;
     var settleTimer = 0;
     var cancel = function () {
       clearTimeout(settleTimer);
-      if (stacked && typeof stacked === 'object') { try { stacked.cancel(); } catch (e) {  } }
+      if (stacked && typeof stacked === 'object') { try { stacked.cancel(); } catch (e) { } }
       cleanupNavAttrs();
       if (activeCancel === cancel) activeCancel = null;
     };
@@ -606,7 +656,7 @@
     var settle = function () {
       if (settled) return;
       settled = true;
-      if (stacked && typeof stacked === 'object') { try { stacked.done(); } catch (e) {  } }
+      if (stacked && typeof stacked === 'object') { try { stacked.done(); } catch (e) { } }
       cleanupNavAttrs();
       if (activeCancel === cancel) activeCancel = null;
       finish();
@@ -618,7 +668,6 @@
     }
     settleTimer = setTimeout(settle, stacked.total);
   }
-
 
   document.addEventListener('click', function (e) {
     if (e.defaultPrevented || e.button !== 0 || e.metaKey || e.ctrlKey || e.shiftKey || e.altKey) return;
@@ -640,9 +689,12 @@
     if (url.pathname === location.pathname && url.search === location.search && url.hash) return;
     if (url.href === location.href && !url.hash) { e.preventDefault(); return; }
     e.preventDefault();
-    navigate(url, { mode: 'push', transition: transitionForPaths(location.pathname, url.pathname) });
+    var trans = transitionForPaths(location.pathname, url.pathname);
+    if (a.getAttribute('data-nav-transition') === 'axis') {
+      trans = axisRight(location.pathname, url.pathname) || { type: 'fade' };
+    }
+    navigate(url, { mode: 'push', transition: trans });
   });
-
 
   document.addEventListener('submit', function (e) {
     var form = e.target;
@@ -683,7 +735,6 @@
     });
   });
 
-
   window.addEventListener('popstate', function () {
     var nowPath = location.pathname + location.search;
     if (nowPath === lastPath) return; // hash-only change
@@ -692,20 +743,8 @@
     if (shellMismatch(url)) { location.reload(); return; }
     var st = history.state;
     var scroll = st && typeof st.__pjaxScroll === 'number' ? st.__pjaxScroll : 0;
-    popFromIdx = typeof currentIdx === 'number' ? currentIdx : 0;
-    navigate(url, { mode: 'pop', scroll: scroll, direction: 'back' });
+    navigate(url, { mode: 'pop', scroll: scroll });
   });
-
-
-  document.addEventListener('mouseover', function (e) {
-    if (!window.matchMedia || !window.matchMedia('(hover: hover) and (min-width: 600px)').matches) return;
-    hoverPrefetch(e);
-  });
-  document.addEventListener('focusin', function (e) {
-    if (!window.matchMedia || !window.matchMedia('(hover: hover) and (min-width: 600px)').matches) return;
-    hoverPrefetch(e);
-  });
-  document.addEventListener('mouseout', function () { clearTimeout(prefetchTimer); });
 
   window.JottyPjax = {
     enabled: true,

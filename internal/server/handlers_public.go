@@ -4,6 +4,7 @@ import (
 	"encoding/xml"
 	"fmt"
 	"net/http"
+	"net/url"
 	"strconv"
 	"strings"
 	"time"
@@ -14,24 +15,119 @@ import (
 	"github.com/Linyumoe/jotty/internal/store"
 )
 
-// HomePage is the timeline page model.
+// HomePage is the timeline page model. SPEC v3.12: search (?q=) and tag
+// filtering (?tag=) render inside the home timeline — there is no separate
+// search page any more, /search only redirects here.
 type HomePage struct {
 	PageBase
 	Groups       []NoteGroup
 	TotalVisible int
 	InitialBatch int
+	Query        string
+	Tag          string
+	Tags         []TagCount
+	HasFilter    bool
+	Total        int
+	AllTagsURL   string
+	ClearURL     string
+	FilterText   string
+}
+
+// homeFilterURL builds the shareable home URL for a keyword / tag combination.
+func homeFilterURL(q, tag string) string {
+	v := url.Values{}
+	if q != "" {
+		v.Set("q", q)
+	}
+	if tag != "" {
+		v.Set("tag", tag)
+	}
+	if len(v) == 0 {
+		return "/"
+	}
+	return "/?" + v.Encode()
+}
+
+// filterNotes applies the keyword + tag filter over already visibility-filtered notes.
+func filterNotes(all []NoteView, q, tag string) []NoteView {
+	ql := strings.ToLower(q)
+	var out []NoteView
+	for _, n := range all {
+		if ql != "" {
+			hay := strings.ToLower(n.Plain + "\n" + n.ContentRaw + "\n" + n.Author.Username + "\n" + n.Author.DisplayName + "\n" + strings.Join(n.Tags, " "))
+			if !strings.Contains(hay, ql) {
+				continue
+			}
+		}
+		if tag != "" {
+			found := false
+			for _, t := range n.Tags {
+				if strings.EqualFold(t, tag) {
+					found = true
+					break
+				}
+			}
+			if !found {
+				continue
+			}
+		}
+		out = append(out, n)
+	}
+	return out
 }
 
 func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	viewer := viewerFromCtx(r)
-	notes := a.visibleDemoNotes(viewer, now)
-	b := a.newBase(r, "home", a.Settings()["site_title"], "home")
+	all := a.visibleDemoNotes(viewer, now)
+
+	q := truncateRunes(strings.TrimSpace(r.URL.Query().Get("q")), 100)
+	q = strings.TrimSuffix(q, "…")
+	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
+	if len([]rune(tag)) > 30 {
+		tag = string([]rune(tag)[:30])
+	}
+
+	tags := allVisibleTags(all)
+	for i := range tags {
+		tags[i].Active = tag != "" && strings.EqualFold(tags[i].Name, tag)
+		tags[i].Href = homeFilterURL(q, tags[i].Name)
+	}
+
+	notes := filterNotes(all, q, tag)
+
+	title := a.Settings()["site_title"]
+	switch {
+	case q != "":
+		title = "搜索：" + q
+	case tag != "":
+		title = "标签：" + tag
+	}
+	b := a.newBase(r, "home", title, "home")
+	b.SearchQuery = q
+
 	page := &HomePage{
 		PageBase:     b,
 		Groups:       groupByDate(notes, now, a.loc),
-		TotalVisible: len(notes),
+		TotalVisible: len(all),
 		InitialBatch: 20,
+		Query:        q,
+		Tag:          tag,
+		Tags:         tags,
+		HasFilter:    q != "" || tag != "",
+		Total:        len(notes),
+		AllTagsURL:   homeFilterURL(q, ""),
+		ClearURL:     "/",
+	}
+	if page.HasFilter {
+		parts := []string{fmt.Sprintf("共找到 %d 条结果", len(notes))}
+		if tag != "" {
+			parts = append(parts, "标签："+tag)
+		}
+		if q != "" {
+			parts = append(parts, "关键词："+q)
+		}
+		page.FilterText = strings.Join(parts, " · ")
 	}
 	a.render(w, r, "home", http.StatusOK, page)
 }
@@ -205,71 +301,15 @@ func (a *App) handleProfile(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "profile", http.StatusOK, page)
 }
 
-// SearchPage is the search results page model.
-type SearchPage struct {
-	PageBase
-	Query     string
-	Tag       string
-	Notes     []NoteView
-	Tags      []TagCount
-	Total     int
-	HasFilter bool
-}
-
+// handleSearch is the v3.12 compatibility entry: the standalone search page is
+// gone, old /search?q=… links 303 to the home timeline filter.
 func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
-	now := time.Now()
-	viewer := viewerFromCtx(r)
-	q := truncateRunes(strings.TrimSpace(r.URL.Query().Get("q")), 100)
-	q = strings.TrimSuffix(q, "…")
-	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
-	if len([]rune(tag)) > 30 {
-		tag = string([]rune(tag)[:30])
-	}
-	all := a.visibleDemoNotes(viewer, now)
-	tags := allVisibleTags(all)
-	for i := range tags {
-		tags[i].Active = tag != "" && strings.EqualFold(tags[i].Name, tag)
-	}
-	ql := strings.ToLower(q)
-	var results []NoteView
-	for _, n := range all {
-		if ql != "" {
-			hay := strings.ToLower(n.Plain + "\n" + n.ContentRaw + "\n" + n.Author.Username + "\n" + n.Author.DisplayName + "\n" + strings.Join(n.Tags, " "))
-			if !strings.Contains(hay, ql) {
-				continue
-			}
-		}
-		if tag != "" {
-			found := false
-			for _, t := range n.Tags {
-				if strings.EqualFold(t, tag) {
-					found = true
-					break
-				}
-			}
-			if !found {
-				continue
-			}
-		}
-		results = append(results, n)
-	}
-	title := "搜索"
-	if q != "" {
-		title = "搜索：" + q
-	} else if tag != "" {
-		title = "标签：" + tag
-	}
-	page := &SearchPage{
-		PageBase:  a.newBase(r, "search", title, "search"),
-		Query:     q,
-		Tag:       tag,
-		Notes:     results,
-		Tags:      tags,
-		Total:     len(results),
-		HasFilter: q != "" || tag != "",
-	}
-	page.PageBase.SearchQuery = q
-	a.render(w, r, "search", http.StatusOK, page)
+	q := r.URL.Query()
+	dest := homeFilterURL(
+		truncateRunes(strings.TrimSpace(q.Get("q")), 100),
+		strings.TrimSpace(q.Get("tag")),
+	)
+	http.Redirect(w, r, dest, http.StatusSeeOther)
 }
 
 // DiscoverPage is the discovery page model. In M1 (and per SPEC v3.4) /discover

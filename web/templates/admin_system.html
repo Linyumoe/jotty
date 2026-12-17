@@ -52,7 +52,7 @@
             <span class="muted-text">保存时先绑定新端口，成功后才写入 <code>config.json</code> 并切换；绑定失败会保留原监听并在此显示错误。</span>
           </label>
           <div class="form-actions">
-            <button class="btn btn--filled" type="submit">{{icon "refresh" "icon--sm"}}<span>保存并立即生效</span></button>
+            <button class="btn btn--filled" type="submit">{{icon "refresh" "icon--sm"}}保存并立即生效</button>
           </div>
         </form>
         <div class="form-alert form-alert--info">{{icon "info" "icon--sm"}}<span>反向代理用户：修改端口后请同步修改反代目标（如 Caddy <code>reverse_proxy 127.0.0.1:新端口</code> 或 Nginx <code>proxy_pass</code>），否则前台会无法访问。脚本直装模式请同时放行新端口防火墙。</span></div>

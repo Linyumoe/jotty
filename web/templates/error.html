@@ -6,8 +6,8 @@
     <h1 class="error-card__title">{{.Heading}}</h1>
     <p class="error-card__text">{{.Message}}</p>
     <div class="error-card__actions">
-      <a class="btn btn--filled" href="/">{{icon "home" "icon--sm"}}<span>回到首页</span></a>
-      {{if eq .Code 403}}<a class="btn btn--tonal" href="/login">{{icon "person" "icon--sm"}}<span>切换账号</span></a>{{end}}
+      <a class="btn btn--filled" href="/">{{icon "home" "icon--sm"}}回到首页</a>
+      {{if eq .Code 403}}<a class="btn btn--tonal" href="/login">{{icon "person" "icon--sm"}}切换账号</a>{{end}}
     </div>
   </div>
 </div>

@@ -6,7 +6,7 @@
       <p class="page-sub">维护全站头衔库并授予成员。头衔仅作展示，不代表任何权限，请勿使用易误导的名称。</p>
     </div>
     <div class="page-head__actions">
-      <button type="button" class="btn btn--filled btn--sm" data-title-open="create" data-csrf="{{.CSRFToken}}"{{if ge .Used .Limit}} disabled title="已达到 50 个上限"{{end}}>{{icon "add" "icon--sm"}}<span>新建头衔</span></button>
+      <button type="button" class="btn btn--filled btn--sm" data-title-open="create" data-csrf="{{.CSRFToken}}"{{if ge .Used .Limit}} disabled title="已达到 50 个上限"{{end}}>{{icon "add" "icon--sm"}}新建头衔</button>
     </div>
   </header>
   {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
@@ -30,8 +30,8 @@
           <span class="title-admin-card__stat title-admin-card__stat--muted">{{icon "calendar" "icon--xs"}}<span>创建于 {{.CreatedTxt}}</span></span>
         </div>
         <div class="title-admin-card__actions">
-          <button type="button" class="btn btn--text btn--sm" data-title-open="edit" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-title-color="{{.Color}}" data-csrf="{{$.CSRFToken}}">{{icon "edit" "icon--sm"}}<span>编辑</span></button>
-          <button type="button" class="btn btn--text btn--sm btn--danger-text" data-title-open="delete" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-csrf="{{$.CSRFToken}}">{{icon "delete" "icon--sm"}}<span>删除</span></button>
+          <button type="button" class="btn btn--text btn--sm" data-title-open="edit" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-title-color="{{.Color}}" data-csrf="{{$.CSRFToken}}">{{icon "edit" "icon--sm"}}编辑</button>
+          <button type="button" class="btn btn--text btn--sm btn--danger-text" data-title-open="delete" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-csrf="{{$.CSRFToken}}">{{icon "delete" "icon--sm"}}删除</button>
         </div>
       </article>
       {{else}}
@@ -39,7 +39,7 @@
         <div class="empty-state__art">{{icon "tag"}}</div>
         <h3 class="empty-state__title">头衔库还是空的</h3>
         <p class="empty-state__text">创建第一个头衔后，就可以授予成员并在全站展示了。</p>
-        <button type="button" class="btn btn--filled" data-title-open="create" data-csrf="{{.CSRFToken}}">{{icon "add" "icon--sm"}}<span>新建头衔</span></button>
+        <button type="button" class="btn btn--filled" data-title-open="create" data-csrf="{{.CSRFToken}}">{{icon "add" "icon--sm"}}新建头衔</button>
       </div>
       {{end}}
     </div>
@@ -85,7 +85,7 @@
       </div>
       <footer class="dialog__foot">
         <button type="button" class="btn btn--text" data-dialog-close>取消</button>
-        <button type="button" class="btn btn--filled" data-title-edit-save>{{icon "check" "icon--sm"}}<span>保存头衔</span></button>
+        <button type="button" class="btn btn--filled" data-title-edit-save>{{icon "check" "icon--sm"}}保存头衔</button>
       </footer>
     </form>
   </dialog>
@@ -100,7 +100,7 @@
       <p>确定要删除头衔 <strong data-title-delete-name></strong> 吗？所有成员的该头衔授予与佩戴状态将一并撤销。</p>
       <footer class="dialog__foot">
         <button type="button" class="btn btn--text" data-dialog-close>取消</button>
-        <button type="button" class="btn btn--danger" data-title-delete-confirm>{{icon "delete" "icon--sm"}}<span>确认删除</span></button>
+        <button type="button" class="btn btn--danger" data-title-delete-confirm>{{icon "delete" "icon--sm"}}确认删除</button>
       </footer>
     </div>
   </dialog>

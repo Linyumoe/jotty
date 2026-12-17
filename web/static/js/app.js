@@ -20,8 +20,41 @@ const isMobile = () => window.matchMedia('(max-width: 599px)').matches;
 const hasHover = () =>
   !!(window.matchMedia && window.matchMedia('(hover: hover) and (min-width: 600px)').matches);
 
+// SPEC v3.12 #39: never emit an <svg> whose sprite symbol does not exist — a
+// dangling <use> still occupies an .icon box and pushes the label off-centre.
+const symbolExists = (name) => !!document.getElementById(`i-${name}`);
 const svgIcon = (name, cls = 'icon') =>
-  `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`;
+  symbolExists(name)
+    ? `<svg class="${cls}" aria-hidden="true" focusable="false"><use href="#i-${name}"></use></svg>`
+    : '';
+
+// Defensive sweep for markup that was rendered before a symbol existed.
+function hideMissingIcons(root = document) {
+  root.querySelectorAll?.('svg use').forEach((use) => {
+    const href = use.getAttribute('href') || use.getAttribute('xlink:href') || '';
+    if (!href.startsWith('#i-')) return;
+    if (!document.getElementById(href.slice(1))) use.closest('svg')?.classList.add('is-missing');
+  });
+}
+
+// SPEC v3.11 #37: a button holds at most one icon plus a single text node —
+// update that text node instead of wrapping the label in a <span>.
+function setBtnText(btn, text) {
+  if (!btn) return;
+  const last = btn.lastChild;
+  if (last && last.nodeType === 3) last.nodeValue = text;
+  else btn.appendChild(document.createTextNode(text));
+}
+
+// Idempotent binding helper: pjax now morphs nodes in place (v3.10), so page
+// modules must not attach a second set of listeners to a node that survived.
+const bindOnce = (node, key) => {
+  if (!node) return false;
+  const k = `jotty${key}`;
+  if (node.dataset[k] === '1') return false;
+  node.dataset[k] = '1';
+  return true;
+};
 
 let uidCounter = 0;
 const uid = (p = 'j') => `${p}-${Date.now().toString(36)}-${(uidCounter++).toString(36)}`;
@@ -405,17 +438,51 @@ function initAvatarMenu() {
   let openTimer = null;
   let closeTimer = null;
 
+  // SPEC v3.13 #42 — one placement rule for every breakpoint: open downwards,
+  // and only flip upwards when the space below the anchor cannot fit the
+  // panel. Never a per-device hard-coded direction.
+  const place = () => {
+    const a = toggle.getBoundingClientRect();
+    const gap = 8;
+    const vw = window.innerWidth || document.documentElement.clientWidth;
+    const vh = window.innerHeight || document.documentElement.clientHeight;
+    const pw = panel.offsetWidth;
+    const ph = panel.offsetHeight;
+    const spaceBelow = vh - a.bottom - gap;
+    const spaceAbove = a.top - gap;
+    let dir = 'down';
+    let top = a.bottom + gap;
+    if (ph > spaceBelow && spaceAbove > spaceBelow) {
+      dir = 'up';
+      top = Math.max(8, a.top - gap - ph);
+    } else if (ph > spaceBelow) {
+      top = Math.max(8, vh - ph - 8);
+    }
+    const left = Math.max(8, Math.min(a.right - pw, vw - pw - 8));
+    panel.dataset.dir = dir;
+    panel.style.top = `${Math.round(top)}px`;
+    panel.style.left = `${Math.round(left)}px`;
+    panel.style.right = 'auto';
+    panel.style.transformOrigin = dir === 'up' ? 'bottom right' : 'top right';
+  };
+  const onReflow = () => { if (!panel.hidden) place(); };
+
   const open = () => {
     if (!panel.hidden) return;
     panel.hidden = false;
     toggle.setAttribute('aria-expanded', 'true');
     $$('.menu__item', panel).forEach((item, i) => item.style.setProperty('--mi', String(i)));
+    place();
+    window.addEventListener('resize', onReflow);
+    window.addEventListener('scroll', onReflow, { passive: true });
     if (openTimer) { clearTimeout(openTimer); openTimer = null; }
   };
   const close = (returnFocus = false) => {
     if (panel.hidden) return;
     panel.hidden = true;
     toggle.setAttribute('aria-expanded', 'false');
+    window.removeEventListener('resize', onReflow);
+    window.removeEventListener('scroll', onReflow);
     if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
     if (returnFocus) toggle.focus();
   };
@@ -453,13 +520,28 @@ function initAvatarMenu() {
     const next = (idx + (e.key === 'ArrowDown' ? 1 : items.length - 1)) % items.length;
     items[next].focus();
   });
-  const railAvatar = $('[data-open-avatar-menu]');
-  if (railAvatar) railAvatar.addEventListener('click', () => {
-    const rect = railAvatar.getBoundingClientRect();
-    open();
-    const first = $('.menu__item', panel);
-    if (first) first.focus();
-    panel.style.transformOrigin = `${Math.round(rect.right)}px ${Math.round(rect.top)}px`;
+}
+
+/* ==========================================================================
+   Home tag filter bar (SPEC v3.12)
+   ========================================================================== */
+function initTagBar() {
+  const bar = $('[data-tag-bar]');
+  if (!bar || !bindOnce(bar, 'TagBar')) return;
+  const row = $('[data-tag-row]', bar);
+  const more = $('[data-tag-expand]', bar);
+  if (!row || !more) return;
+  const sync = () => {
+    const expanded = bar.classList.contains('is-expanded');
+    more.hidden = !expanded && row.scrollWidth <= row.clientWidth + 4;
+  };
+  sync();
+  window.addEventListener('resize', sync);
+  more.addEventListener('click', () => {
+    const expanded = bar.classList.toggle('is-expanded');
+    more.setAttribute('aria-expanded', expanded ? 'true' : 'false');
+    setBtnText(more, expanded ? '收起标签' : '全部标签');
+    if (!expanded) row.scrollLeft = 0;
   });
 }
 
@@ -865,17 +947,19 @@ function setPublishState(btn, state) {
   if (!btn) return;
   btn.classList.remove('is-loading', 'is-success');
   btn.disabled = false;
-  const label = $('[data-publish-label]', btn);
+  const use = $('use', btn);
   if (state === 'loading') {
     btn.classList.add('is-loading');
     btn.disabled = true;
-    if (label) label.textContent = '发布中';
+    setBtnText(btn, '发布中');
   } else if (state === 'success') {
     btn.classList.add('is-success');
     btn.disabled = true;
-    if (label) label.textContent = '已发布';
+    if (use) use.setAttribute('href', '#i-check');
+    setBtnText(btn, '已发布');
   } else {
-    if (label) label.textContent = '发布';
+    if (use) use.setAttribute('href', '#i-send');
+    setBtnText(btn, '发布');
   }
 }
 
@@ -938,7 +1022,7 @@ function buildLocalCard(html, raw, visibility) {
   if (tags.length) {
     const tagBox = el('div', { class: 'note-card__tags' });
     tags.forEach((t) => {
-      tagBox.appendChild(el('a', { class: 'tag-chip', href: '/search?tag=' + encodeURIComponent(t), html: `${svgIcon('tag', 'icon icon--xs')}<span></span>` }));
+      tagBox.appendChild(el('a', { class: 'tag-chip', href: '/?tag=' + encodeURIComponent(t), html: `${svgIcon('tag', 'icon icon--xs')}<span></span>` }));
       tagBox.lastChild.querySelector('span').textContent = t;
     });
     card.appendChild(tagBox);
@@ -962,7 +1046,7 @@ function makeFoldable(card) {
   body.classList.remove('is-foldable', 'is-expanded');
   if (lines > 12 || chars > 600) {
     body.classList.add('is-foldable');
-    const btn = el('button', { type: 'button', class: 'note-card__fold-btn', dataset: { action: 'fold' }, 'aria-expanded': 'false', html: `${svgIcon('expand_more', 'icon icon--sm')}<span>展开全文</span>` });
+    const btn = el('button', { type: 'button', class: 'note-card__fold-btn', dataset: { action: 'fold' }, 'aria-expanded': 'false', html: `${svgIcon('expand_more', 'icon icon--sm')}展开全文` });
     body.appendChild(btn);
   }
 }
@@ -1107,6 +1191,7 @@ function showFlashForDemo() {
 let editorsMqBound = false;
 function initEditors() {
   $$('[data-editor]').forEach((editor) => {
+    if (!bindOnce(editor, 'Editor')) return;
     if (editor.dataset.mode !== 'inline') editor.classList.toggle('is-collapsed', isMobile());
     updateCharCount(editor);
     const ta = $('[data-editor-input]', editor);
@@ -1539,8 +1624,7 @@ function confirmDialog({ title = '确认操作', message = '', confirmText = '�
     const iconName = icon || (danger ? 'warning' : 'info');
     const closeBtn = el('button', { type: 'button', class: 'icon-btn icon-btn--sm', 'aria-label': '关闭', html: svgIcon('close') });
     const cancelBtn = el('button', { type: 'button', class: 'btn btn--text', text: cancelText });
-    const okBtn = el('button', { type: 'button', class: `btn ${danger ? 'btn--danger' : 'btn--filled'}`, html: `${svgIcon(danger ? 'delete' : 'check', 'icon icon--sm')}<span></span>` });
-    okBtn.querySelector('span').textContent = confirmText;
+    const okBtn = el('button', { type: 'button', class: `btn ${danger ? 'btn--danger' : 'btn--filled'}`, html: `${svgIcon(danger ? 'delete' : 'check', 'icon icon--sm')}${confirmText}` });
     const msg = el('p', { class: 'dialog__msg' });
     msg.textContent = message;
     const surface = el('div', { class: `dialog__surface${danger ? ' dialog__surface--danger' : ''}` },
@@ -1581,8 +1665,7 @@ function promptDialog({ title = '输入', message = '', label = '', inputType = 
     const msg = el('p', { class: 'muted-text' });
     msg.textContent = message;
     const cancelBtn = el('button', { type: 'button', class: 'btn btn--text', text: '取消' });
-    const okBtn = el('button', { type: 'button', class: 'btn btn--filled', html: `${svgIcon('check', 'icon icon--sm')}<span></span>` });
-    okBtn.querySelector('span').textContent = confirmText;
+    const okBtn = el('button', { type: 'button', class: 'btn btn--filled', html: `${svgIcon('check', 'icon icon--sm')}${confirmText}` });
     const fieldLabel = el('span', { class: 'field__label' });
     fieldLabel.textContent = label;
     const surface = el('div', { class: 'dialog__surface' },
@@ -1621,7 +1704,7 @@ function showTempPasswordDialog(username, password) {
     const closeBtn = el('button', { type: 'button', class: 'icon-btn icon-btn--sm', 'aria-label': '关闭', html: svgIcon('close') });
     const code = el('code', { class: 'temp-password' });
     code.textContent = password;
-    const copyBtn = el('button', { type: 'button', class: 'btn btn--tonal btn--sm', html: `${svgIcon('copy', 'icon icon--sm')}<span>复制密码</span>` });
+    const copyBtn = el('button', { type: 'button', class: 'btn btn--tonal btn--sm', html: `${svgIcon('copy', 'icon icon--sm')}复制密码` });
     copyBtn.addEventListener('click', async () => {
       const ok = await copyText(password);
       toast(ok ? '临时密码已复制' : '复制失败，请手动选择复制', ok ? 'success' : 'error');
@@ -1709,8 +1792,7 @@ document.addEventListener('click', async (e) => {
     if (!body) return;
     const expanded = body.classList.toggle('is-expanded');
     actionEl.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-    const label = $('span', actionEl);
-    if (label) label.textContent = expanded ? '收起全文' : '展开全文';
+    setBtnText(actionEl, expanded ? '收起全文' : '展开全文');
     return;
   }
 
@@ -2035,6 +2117,7 @@ function hideAllTagSuggest() {
    ========================================================================== */
 function initCompose() {
   $$('[data-rail-compose]').forEach((link) => {
+    if (!bindOnce(link, 'Compose')) return;
     link.addEventListener('click', (e) => {
       const editor = $('[data-editor]');
       if (!editor) return; // navigate home
@@ -2060,6 +2143,7 @@ function initCompose() {
 let heatDocBound = false;
 function initHeatmaps() {
   $$('[data-heatmap] .heatmap').forEach((grid) => {
+    if (!bindOnce(grid, 'Heatmap')) return;
     const cells = $$('.heat-cell', grid);
     cells.forEach((cell, i) => {
       const col = Math.floor(i / 7);
@@ -2133,7 +2217,7 @@ function initHeatmaps() {
    ========================================================================== */
 function initSettings() {
   const wear = $('[data-title-wear]');
-  if (wear) {
+  if (wear && bindOnce(wear, 'TitleWear')) {
     wear.addEventListener('click', (e) => {
       const btn = e.target.closest('.title-option');
       if (!btn || btn.classList.contains('is-active')) return;
@@ -2150,13 +2234,16 @@ function initSettings() {
       toast('演示模式：头衔佩戴仅在本页预览（M4 接入真实保存）', 'info', 2400);
     });
   }
-  $('[data-avatar-upload]')?.addEventListener('click', () => {
+  const avatarUpload = $('[data-avatar-upload]');
+  if (avatarUpload && bindOnce(avatarUpload, 'AvatarUpload')) avatarUpload.addEventListener('click', () => {
     toast('演示模式：自定义头像上传将在 M3 开放', 'info');
   });
-  $('[data-avatar-reset]')?.addEventListener('click', () => {
+  const avatarReset = $('[data-avatar-reset]');
+  if (avatarReset && bindOnce(avatarReset, 'AvatarReset')) avatarReset.addEventListener('click', () => {
     toast('演示模式：头像恢复默认将在 M3 开放', 'info');
   });
-  $('[data-avatar-input]')?.addEventListener('change', (e) => {
+  const avatarInput = $('[data-avatar-input]');
+  if (avatarInput && bindOnce(avatarInput, 'AvatarInput')) avatarInput.addEventListener('change', (e) => {
     if (e.target.files && e.target.files.length) {
       toast('演示模式：已选择图片，上传将在 M3 开放', 'info');
       e.target.value = '';
@@ -2185,7 +2272,7 @@ function submitHiddenForm(formId, values) {
 
 function initAdminMembers() {
   const root = $('[data-members-root]');
-  if (!root) return;
+  if (!root || !bindOnce(root, 'Members')) return;
   const titlesDialog = $('[data-member-titles-dialog]');
   let activeRow = null;
 
@@ -2330,6 +2417,7 @@ function initAdminTitles() {
   const editDialog = document.getElementById('title-edit-dialog');
   const deleteDialog = document.getElementById('title-delete-dialog');
   if (!editDialog && !deleteDialog) { titleCtx = null; return; }
+  if (!bindOnce(editDialog || deleteDialog, 'Titles')) return;
   const editForm = editDialog ? $('[data-title-edit-form]', editDialog) : null;
   const nameInput = editDialog ? $('[data-title-name-input]', editDialog) : null;
   const nameError = editDialog ? $('[data-title-name-error]', editDialog) : null;
@@ -2407,7 +2495,7 @@ function initAdminTitles() {
 
 function initAdminAppearance() {
   const form = $('[data-appearance-form]');
-  if (!form) return;
+  if (!form || !bindOnce(form, 'Appearance')) return;
   const text = $('[data-seed-color-text]', form);
   const picker = $('[data-seed-color-picker]', form);
   const swatches = $$('[data-seed-pick]', form);
@@ -2458,7 +2546,7 @@ function initAdminExport() {
   const openBtn = $('[data-export-open]');
   const dialog = document.getElementById('export-confirm-dialog');
   const form = $('[data-export-form]');
-  if (!openBtn || !dialog || !form) return;
+  if (!openBtn || !dialog || !form || !bindOnce(form, 'Export')) return;
   const ack = $('[data-export-ack]', dialog);
   const confirmBtn = $('[data-export-confirm]', dialog);
   openBtn.addEventListener('click', () => {
@@ -2602,6 +2690,8 @@ function staggerCards() {
   if (reduceMotion()) return;
   $$('.tl-group__notes').forEach((group) => {
     $$('.note-card', group).slice(0, 8).forEach((card, i) => {
+      if (card.dataset.staggered === '1') return; // v3.10: unchanged cards never re-enter
+      card.dataset.staggered = '1';
       card.style.setProperty('--i', String(i));
       card.classList.add('is-entering');
       card.addEventListener('animationend', () => card.classList.remove('is-entering'), { once: true });
@@ -2628,7 +2718,9 @@ function guardForms(onlyRegion = false) {
 }
 
 function init() {
+  hideMissingIcons();
   initTheme();
+  initTagBar();
   initAvatarMenu();
   initTopbar();
   initEditors();
@@ -2694,6 +2786,7 @@ document.addEventListener('jotty:pjax-after', () => {
   initEditors();
   initReactions();
   initCompose();
+  initTagBar();
   initHeatmaps();
   initSettings();
   initAdminMembers();

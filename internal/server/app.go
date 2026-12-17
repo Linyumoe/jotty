@@ -408,7 +408,7 @@ func (a *App) demoMode() bool { return true }
 // --- templates ---
 
 var pageTemplates = []string{
-	"home", "detail", "profile", "search", "discover", "login", "register", "recover",
+	"home", "detail", "profile", "discover", "login", "register", "recover",
 	"settings", "install", "error",
 	"admin_dashboard", "admin_site", "admin_appearance", "admin_storage", "admin_members",
 	"admin_titles", "admin_notes", "admin_export", "admin_logs", "admin_system",
@@ -418,11 +418,7 @@ func (a *App) loadTemplates() error {
 	fm := template.FuncMap{
 		"asset": web.Asset,
 		"icon": func(name string, classes ...string) template.HTML {
-			cls := "icon"
-			if len(classes) > 0 && classes[0] != "" {
-				cls += " " + strings.Join(classes, " ")
-			}
-			return template.HTML(`<svg class="` + cls + `" aria-hidden="true" focusable="false"><use href="#i-` + name + `"></use></svg>`)
+			return iconHTML(name, classes...)
 		},
 		"add": func(vals ...int) int {
 			s := 0

@@ -21,5 +21,6 @@ Thumbs.db
 *.log
 .env
 
-# Workspace metadata
-.workbuddy/
+# Workspace metadata（项目级 jotty-motion 技能随仓库提交，见 SPEC v3.14）
+.workbuddy/*
+!.workbuddy/skills/

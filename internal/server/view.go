@@ -780,11 +780,12 @@ func groupByDate(notes []NoteView, now time.Time, loc *time.Location) []NoteGrou
 	return groups
 }
 
-// tagCount is a tag with a count for the search/discover pages.
+// TagCount is a tag with a count for the home filter bar.
 type TagCount struct {
 	Name   string
 	Count  int
 	Active bool
+	Href   string // v3.12: home filter URL for this tag
 }
 
 // flashFor maps query codes to user-facing messages.

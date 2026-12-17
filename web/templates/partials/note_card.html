@@ -28,7 +28,7 @@
   </header>
   <div class="note-card__body{{if .Foldable}} is-foldable{{end}}" data-note-body>
     <div class="note-card__content markdown-body" data-note-content>{{.ContentHTML}}</div>
-    {{if .Foldable}}<button type="button" class="note-card__fold-btn" data-action="fold" aria-expanded="false">{{icon "expand_more" "icon--sm"}}<span>展开全文</span></button>{{end}}
+    {{if .Foldable}}<button type="button" class="note-card__fold-btn" data-action="fold" aria-expanded="false">{{icon "expand_more" "icon--sm"}}展开全文</button>{{end}}
   </div>
   {{if .Images}}
   <div class="note-card__media note-card__media--n{{.ImageCount}}" data-media>

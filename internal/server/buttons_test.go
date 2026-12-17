@@ -1,0 +1,129 @@
+package server
+
+import (
+	"io/fs"
+	"regexp"
+	"strings"
+	"testing"
+
+	"github.com/Linyumoe/jotty/web"
+)
+
+var (
+	btnRe      = regexp.MustCompile(`(?s)<(button|a)\b[^>]*\bclass="([^"]*)"[^>]*>(.*?)</(button|a)>`)
+	tplAction  = regexp.MustCompile(`\{\{[^}]*\}\}`)
+	zeroWidth  = regexp.MustCompile("[\u200B-\u200D\u2060\uFEFF]")
+	classToken = func(cls, token string) bool {
+		for _, c := range strings.Fields(cls) {
+			if c == token {
+				return true
+			}
+		}
+		return false
+	}
+)
+
+// SPEC v3.11 #37 — a .btn may only hold an optional icon plus a single text
+// node: no <span> wrapper, no leading / trailing whitespace, no zero-width
+// characters, no nested elements.
+func TestButtonContentIsIconPlusSingleTextNode(t *testing.T) {
+	tfs := web.Templates()
+	checked := 0
+	_ = fs.WalkDir(tfs, ".", func(p string, d fs.DirEntry, err error) error {
+		if err != nil || d.IsDir() || !strings.HasSuffix(p, ".html") {
+			return nil
+		}
+		b, err := fs.ReadFile(tfs, p)
+		if err != nil {
+			return nil
+		}
+		src := string(b)
+		for _, m := range btnRe.FindAllStringSubmatch(src, -1) {
+			if m[1] != m[4] || !classToken(m[2], "btn") {
+				continue
+			}
+			inner := m[3]
+			checked++
+			if inner != strings.TrimSpace(inner) {
+				t.Errorf("%s: button has leading/trailing whitespace inside: %q", p, inner)
+			}
+			if strings.Contains(inner, "<span") {
+				t.Errorf("%s: button wraps its label in a <span>: %q", p, inner)
+			}
+			if zeroWidth.MatchString(inner) || strings.Contains(inner, "&nbsp;") {
+				t.Errorf("%s: button contains a zero-width / non-breaking placeholder: %q", p, inner)
+			}
+			// After removing template actions only plain text may remain.
+			if rest := tplAction.ReplaceAllString(inner, ""); strings.Contains(rest, "<") {
+				t.Errorf("%s: button contains an element other than the icon: %q", p, inner)
+			}
+		}
+		return nil
+	})
+	if checked == 0 {
+		t.Fatal("no .btn elements found in templates — the check is not running")
+	}
+}
+
+// SPEC v3.11 #37 — the centring constraints must stay in the stylesheet.
+func TestButtonCentringRules(t *testing.T) {
+	css := readStatic(t, "css/app.css")
+	for _, needle := range []string{
+		"padding-inline-start: var(--btn-pad-inline",
+		"padding-inline-end: var(--btn-pad-inline",
+		".btn > *, .link-btn > * { margin-inline: 0; flex: 0 0 auto; text-indent: 0; }",
+	} {
+		if !strings.Contains(css, needle) {
+			t.Errorf("app.css is missing the button centring rule %q", needle)
+		}
+	}
+}
+
+// SPEC v3.12 #39 — a dangling sprite reference must be removed from layout.
+func TestMissingIconIsHidden(t *testing.T) {
+	css := readStatic(t, "css/app.css")
+	if !strings.Contains(css, ".icon.is-missing") {
+		t.Error("app.css must hide svg.is-missing / .icon.is-missing")
+	}
+}
+
+// SPEC v3.12 #40 + v3.13 #43 — shell guarantees.
+func TestShellHasNoSearchPageAndNoRailAccountEntry(t *testing.T) {
+	tfs := web.Templates()
+	if _, err := fs.Stat(tfs, "search.html"); err == nil {
+		t.Error("the standalone search page template must be gone (v3.12)")
+	}
+	layout := readTemplate(t, "layout.html")
+	for _, banned := range []string{"rail__bottom", "rail__avatar", "data-open-avatar-menu", `href="/search"`} {
+		if strings.Contains(layout, banned) {
+			t.Errorf("layout.html still contains %q", banned)
+		}
+	}
+	if !strings.Contains(layout, `action="/" method="get" role="search"`) {
+		t.Error("the topbar search form must submit to the home timeline")
+	}
+	home := readTemplate(t, "home.html")
+	for _, needle := range []string{"data-tag-bar", "data-tag-row", "filter-status", "清除筛选"} {
+		if !strings.Contains(home, needle) {
+			t.Errorf("home.html is missing %q (v3.12 home filter)", needle)
+		}
+	}
+}
+
+func readTemplate(t *testing.T, name string) string {
+	t.Helper()
+	b, err := fs.ReadFile(web.Templates(), name)
+	if err != nil {
+		t.Fatalf("read template %s: %v", name, err)
+	}
+	return string(b)
+}
+
+func readStatic(t *testing.T, name string) string {
+	t.Helper()
+	b, err := fs.ReadFile(web.Static(), name)
+	if err != nil {
+		t.Fatalf("read static %s: %v", name, err)
+	}
+	return string(b)
+}

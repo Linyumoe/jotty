@@ -1,8 +1,10 @@
 {{define "page"}}
 <div class="discover">
   <header class="page-head">
-    <h1 class="page-title">{{icon "sparkle"}}<span>发现</span></h1>
-    <p class="page-sub">在时间线之外，随机遇见一些被写下来的瞬间。</p>
+    <div class="page-head__title">
+      <h1 class="page-title">{{icon "sparkle"}}<span>发现</span></h1>
+      <p class="page-sub">在时间线之外，随机遇见一些被写下来的瞬间。</p>
+    </div>
   </header>
 
   <section class="surface-card discover-empty" aria-label="发现功能说明">
@@ -10,7 +12,7 @@
       <div class="empty-state__art">{{icon "sparkle"}}</div>
       <h2 class="empty-state__title">发现功能即将开放</h2>
       <p class="empty-state__text">随机漫游与「那年今日」会在后续版本与你见面。现在先去时间线，看看大家最近写下的片段吧。</p>
-      <a class="btn btn--tonal" href="/">{{icon "home" "icon--sm"}}<span>回到时间线</span></a>
+      <a class="btn btn--tonal" href="/">{{icon "home" "icon--sm"}}回到时间线</a>
     </div>
   </section>
 </div>

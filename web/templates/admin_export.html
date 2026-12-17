@@ -1,9 +1,12 @@
 {{define "page"}}
 <div class="admin-page">
   <header class="page-head">
-    <div>
+    <div class="page-head__title">
       <h1 class="page-title">{{icon "download"}}<span>全站导出</span></h1>
       <p class="page-sub">仅站长可用：将全站公开与非公开笔记、用户公开资料、图片变体与头像打包为 ZIP 下载。</p>
+    </div>
+    <div class="page-head__actions">
+      <button type="button" class="btn btn--filled" data-export-open>{{icon "download" "icon--sm"}}生成并下载 ZIP 导出包</button>
     </div>
   </header>
   {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
@@ -39,10 +42,10 @@
         <li>仅站长可执行，需要二次确认；所有导出操作都会记录在操作日志中。</li>
         <li>如需完整可恢复备份（含配置与密钥），请使用 <code>jotty backup</code> 命令。</li>
       </ul>
-      <form action="/admin/export" method="post" data-export-form>
+      <form action="/admin/export" method="post" data-export-form hidden>
         <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
-        <div class="form-actions"><button type="button" class="btn btn--filled" data-export-open>{{icon "download" "icon--sm"}}<span>生成并下载 ZIP 导出包</span></button></div>
       </form>
+      <p class="muted-text">点击页面右上角的「生成并下载 ZIP 导出包」开始导出，二次确认后才会真正生成文件。</p>
       <p class="muted-text">注：当前 M1 里程碑仅展示导出界面与确认流程，真实 ZIP 流式导出将在 M4 接入。</p>
     </section>
   </div>
@@ -57,7 +60,7 @@
       <label class="check-row"><input type="checkbox" data-export-ack><span class="checkbox-box">{{icon "check" "icon--xs"}}</span><span>我已了解导出包包含非公开内容，并会妥善保管</span></label>
       <footer class="dialog__foot">
         <button type="button" class="btn btn--text" data-dialog-close>取消</button>
-        <button type="button" class="btn btn--danger" data-export-confirm disabled>{{icon "download" "icon--sm"}}<span>确认并开始导出</span></button>
+        <button type="button" class="btn btn--danger" data-export-confirm disabled>{{icon "download" "icon--sm"}}确认并开始导出</button>
       </footer>
     </div>
   </dialog>

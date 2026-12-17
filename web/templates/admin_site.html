@@ -16,7 +16,7 @@
       {{icon "warning" "icon--sm"}}
       <div class="access-card__warn-body">
         <div class="access-card__warn-text">{{range .AppURLWarn}}<span>{{.}}</span>{{end}}</div>
-        {{if .SuggestAppURL}}<button type="button" class="btn btn--tonal btn--sm" data-app-url-fix="{{.SuggestAppURL}}">{{icon "lock" "icon--sm"}}<span>改为 {{.SuggestAppURL}}</span></button>{{end}}
+        {{if .SuggestAppURL}}<button type="button" class="btn btn--tonal btn--sm" data-app-url-fix="{{.SuggestAppURL}}">{{icon "lock" "icon--sm"}}改为 {{.SuggestAppURL}}</button>{{end}}
       </div>
     </div>
     {{end}}
@@ -91,7 +91,7 @@
       </div>
     </div>
     <div class="form-actions form-actions--sticky">
-      <button class="btn btn--filled" type="submit">{{icon "check" "icon--sm"}}<span>保存站点设置</span></button>
+      <button class="btn btn--filled" type="submit">{{icon "check" "icon--sm"}}保存站点设置</button>
     </div>
   </form>
 </div>

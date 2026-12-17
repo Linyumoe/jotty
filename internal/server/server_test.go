@@ -192,8 +192,12 @@ func TestAuthCSRFPreviewAndSettings(t *testing.T) {
 	if resp, _ := getPage(t, guest, base+"/admin"); resp.StatusCode != http.StatusFound || !strings.HasPrefix(resp.Header.Get("Location"), "/login") {
 		t.Fatalf("guest /admin = %d location=%q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	if resp, body := getPage(t, guest, base+"/search?q=Jotty"); resp.StatusCode != 200 || !strings.Contains(body, "搜索") {
-		t.Fatalf("guest search = %d", resp.StatusCode)
+	// v3.12: /search is only a compatibility entry that 303s to the home filter.
+	if resp, _ := getPage(t, guest, base+"/search?q=Jotty"); resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?q=Jotty" {
+		t.Fatalf("guest /search = %d location=%q", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if resp, body := getPage(t, guest, base+"/?q=Jotty"); resp.StatusCode != 200 || !strings.Contains(body, "共找到") {
+		t.Fatalf("home search filter = %d", resp.StatusCode)
 	}
 	if resp, _ := getPage(t, guest, base+"/m/1001"); resp.StatusCode != 200 {
 		t.Fatalf("guest should see public demo note 1001, got %d", resp.StatusCode)

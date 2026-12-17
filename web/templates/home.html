@@ -15,6 +15,25 @@
   </div>
   {{end}}
 
+  {{if .Tags}}
+  <nav class="tag-bar" aria-label="标签筛选" data-tag-bar>
+    <div class="tag-bar__row" data-tag-row>
+      <a class="tag-filter{{if eq .Tag ""}} is-active{{end}}" href="{{.AllTagsURL}}">全部标签</a>
+      {{range .Tags}}
+      <a class="tag-filter{{if .Active}} is-active{{end}}" href="{{.Href}}">{{icon "tag" "icon--xs"}}{{.Name}}<span class="tag-filter__count">{{.Count}}</span></a>
+      {{end}}
+    </div>
+    <button type="button" class="tag-bar__more" data-tag-expand aria-expanded="false" hidden>全部标签</button>
+  </nav>
+  {{end}}
+
+  {{if .HasFilter}}
+  <div class="filter-status" data-filter-status>
+    <span class="filter-status__text">{{.FilterText}}</span>
+    <a class="btn btn--text btn--sm" href="{{.ClearURL}}">清除筛选</a>
+  </div>
+  {{end}}
+
   <div class="timeline" id="timeline" data-initial-batch="{{.InitialBatch}}" aria-label="笔记时间线">
     {{range .Groups}}
     <section class="tl-group" data-date-group="{{.Key}}">
@@ -24,6 +43,14 @@
       </div>
     </section>
     {{else}}
+    {{if .HasFilter}}
+    <div class="empty-state">
+      <div class="empty-state__art">{{icon "search"}}</div>
+      <h2 class="empty-state__title">没有找到匹配的笔记</h2>
+      <p class="empty-state__text">换个关键词或标签，或者清除筛选后看看全部内容。</p>
+      <a class="btn btn--tonal" href="{{.ClearURL}}">清除筛选</a>
+    </div>
+    {{else}}
     <div class="empty-state">
       <div class="empty-state__art">{{icon "sparkle"}}</div>
       <h2 class="empty-state__title">写下第一条想法吧</h2>
@@ -31,8 +58,9 @@
       {{if not .Viewer}}<a class="btn btn--filled" href="/login?next=/">去登录</a>{{end}}
     </div>
     {{end}}
+    {{end}}
     <div class="timeline__end" id="timeline-end" hidden>
-      <span class="timeline__end-icon">{{icon "check_circle" "icon--sm"}}</span><span>已经看完了全部 {{.TotalVisible}} 条笔记</span>
+      <span class="timeline__end-icon">{{icon "check_circle" "icon--sm"}}</span><span>已经看完了全部 {{.Total}} 条笔记</span>
     </div>
   </div>
 

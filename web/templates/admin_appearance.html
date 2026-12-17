@@ -42,7 +42,7 @@
         <span class="seed-input-row">
           <input type="color" class="color-picker" value="{{.DefaultSeed}}" aria-label="选择自定义种子色" data-seed-color-picker>
           <input class="text-input{{if index .Errors "default_seed_color"}} is-invalid{{end}}" type="text" name="default_seed_color" value="{{.DefaultSeed}}" maxlength="7" pattern="#[0-9a-fA-F]{6}" required data-seed-color-text placeholder="#6750A4">
-          <button type="button" class="btn btn--outlined btn--sm" data-seed-reset>{{icon "refresh" "icon--sm"}}<span>恢复站点默认</span></button>
+          <button type="button" class="btn btn--outlined btn--sm" data-seed-reset>{{icon "refresh" "icon--sm"}}恢复站点默认</button>
         </span>
         {{if index .Errors "default_seed_color"}}<span class="field__error">{{index .Errors "default_seed_color"}}</span>{{end}}
         <span class="muted-text">预设 12 色 + 任意 HEX，种子色会生成亮/暗两套完整 MD3 色板。</span>
@@ -61,7 +61,7 @@
     </section>
 
     <div class="form-actions form-actions--sticky">
-      <button class="btn btn--filled" type="submit">{{icon "check" "icon--sm"}}<span>保存外观设置</span></button>
+      <button class="btn btn--filled" type="submit">{{icon "check" "icon--sm"}}保存外观设置</button>
     </div>
   </form>
 </div>

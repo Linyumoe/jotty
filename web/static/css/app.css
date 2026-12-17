@@ -2019,10 +2019,9 @@ button, input, select, textarea { max-width: 100%; }
    the real root cause of the 「个人资料」 blank gap
    ========================================================================== */
 
-/* #46 — the only search entry of the site is the home filter bar. */
-.filter-bar { display: flex; align-items: center; min-width: 0; margin: 14px 0 2px; }
-.filter-bar .search--home { flex: 1 1 auto; width: 100%; max-width: 560px; height: 46px; }
-.filter-bar .search__input { font-size: 15px; }
+/* #46 (v3.16) / #50 (v3.17) — the home filter bar is the only search entry
+   of the site. v3.17 turns it into one 44px nowrap row (see end of file). */
+.home .filter-bar { display: flex; align-items: center; min-width: 0; margin: 14px 0 2px; }
 
 /* #45 — floating panels never leave the viewport (≥12px on every side). */
 .avatar-menu__panel {
@@ -2058,4 +2057,50 @@ button, input, select, textarea { max-width: 100%; }
   .editor__publish { flex: 1 1 auto; min-width: 0; width: auto; min-height: 44px; }
   .editor__bar-right .more-wrap { flex: 0 0 auto; }
   .editor__textarea { min-height: 96px; }
+}
+
+/* ==========================================================================
+   v3.17 #50 — home single 44px filter row: search pill | divider | tag chips |
+   更多标签. No full-width search box; no two 「全部标签」 buttons. Expanding the
+   search pill reveals a 200–260px inline input (140–180px on phones) in the
+   SAME row; chips never wrap onto a new row and 360px never overflows. Scoped
+   to .home so profile.html keeps its own wrapping filter-bar.
+   ========================================================================== */
+.home .filter-bar {
+  display: flex; align-items: center; flex-wrap: nowrap; gap: 8px;
+  min-height: 44px; min-width: 0; margin: 14px 0 2px;
+}
+.filter-bar__search { display: flex; align-items: center; flex: 0 0 auto; min-width: 0; }
+.search-pill {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  height: 36px; padding: 0 14px; border-radius: var(--r-full);
+  border: 1px solid var(--md-outline-variant); background: var(--md-surface-container-high);
+  color: var(--md-on-surface-variant); font-size: 13px; font-weight: 600;
+  cursor: pointer; white-space: nowrap; text-indent: 0;
+  transition: background-color var(--dur-micro) var(--ease-standard), color var(--dur-micro) var(--ease-standard);
+}
+.search-pill:hover { background: var(--md-surface-container-highest); color: var(--md-on-surface); }
+.filter-bar__search.is-open .search-pill { display: none; }
+.search--inline {
+  width: 220px; height: 36px; padding: 0 4px 0 12px; flex: 0 0 auto;
+  animation: filter-search-in 120ms var(--ease-decel) both;
+}
+.search--inline .search__input { font-size: 14px; }
+.filter-bar__divider {
+  flex: 0 0 auto; width: 1px; height: 20px;
+  background: var(--md-outline-variant); opacity: 0.7;
+}
+.home .filter-bar .tag-bar { flex: 1 1 auto; min-width: 0; margin: 0; }
+.home .filter-bar .tag-bar__row { padding: 2px 0; }
+.home .filter-bar .tag-bar__more { flex: 0 0 auto; }
+@keyframes filter-search-in { from { opacity: 0; } to { opacity: 1; } }
+
+@media (max-width: 599px) {
+  .home .filter-bar { gap: 6px; }
+  .search-pill { height: 34px; padding: 0 11px; }
+  .search--inline { width: 160px; }
+  .home .filter-bar .tag-bar__more { padding: 6px 9px; font-size: 12px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .search--inline { animation: none; }
 }

@@ -28,10 +28,17 @@ func TestHomeSearchTagFilterAndShell(t *testing.T) {
 	if resp.StatusCode != 200 {
 		t.Fatalf("home = %d", resp.StatusCode)
 	}
-	for _, needle := range []string{"data-tag-bar", "data-tag-row", "tag-filter", "全部标签"} {
+	for _, needle := range []string{"data-tag-bar", "data-tag-row", "tag-filter", "更多标签"} {
 		if !strings.Contains(body, needle) {
-			t.Errorf("home is missing %q (v3.12 tag bar)", needle)
+			t.Errorf("home is missing %q (v3.17 filter row)", needle)
 		}
+	}
+	// v3.17 #50 — the reset chip is 全部; never two 「全部标签」 buttons.
+	if !strings.Contains(body, `>全部</a>`) {
+		t.Error("reset chip must read 全部 (v3.17 #50)")
+	}
+	if n := strings.Count(body, "全部标签"); n != 0 {
+		t.Errorf("home must not render two 「全部标签」 controls, found %d (v3.17 #50)", n)
 	}
 	if strings.Contains(body, "search-page") || strings.Contains(body, "field-search") {
 		t.Error("home must not contain a second in-page search box (v3.12)")

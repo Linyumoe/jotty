@@ -542,14 +542,22 @@ function initAvatarMenu() {
 }
 
 /* ==========================================================================
-   Home tag filter bar (SPEC v3.12)
+   Home single-row filter bar (SPEC v3.17 #50)
+   Search pill | divider | tag chips (single row) | 更多标签. The reset chip is
+   全部 and the right button is 更多标签 — never two 「全部标签」 controls.
    ========================================================================== */
 function initTagBar() {
   const bar = $('[data-tag-bar]');
   if (!bar || !bindOnce(bar, 'TagBar')) return;
   const row = $('[data-tag-row]', bar);
-  const more = $('[data-tag-expand]', bar);
+  const scope = bar.parentElement || document;
+  const more = $('[data-tag-expand]', scope);
   if (!row || !more) return;
+  // Label is the first text node; the chevron <svg> is the last child.
+  const setLabel = (text) => {
+    const n = more.firstChild;
+    if (n && n.nodeType === 3) n.nodeValue = text;
+  };
   const sync = () => {
     const expanded = bar.classList.contains('is-expanded');
     more.hidden = !expanded && row.scrollWidth <= row.clientWidth + 4;
@@ -559,28 +567,69 @@ function initTagBar() {
   more.addEventListener('click', () => {
     const expanded = bar.classList.toggle('is-expanded');
     more.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-    setBtnText(more, expanded ? '收起标签' : '全部标签');
+    setLabel(expanded ? '收起标签 ' : '更多标签 ');
     if (!expanded) row.scrollLeft = 0;
   });
 }
 
 /* ==========================================================================
-   Home filter bar search (SPEC v3.16 #46 — the only search entry on the site)
+   Home filter-bar search (SPEC v3.17 #50 — the only search entry on the site)
+   The 搜索 pill expands an inline input IN THE SAME ROW; Esc / blur-empty
+   collapses it back to the pill. Chips never move to a new row.
    ========================================================================== */
+function openFilterSearch() {
+  const wrap = $('[data-search-wrap]');
+  if (!wrap) return null;
+  wrap.classList.add('is-open');
+  const form = $('[data-search-form]', wrap);
+  const pill = $('[data-search-open]', wrap);
+  const input = $('[data-search-input]', wrap);
+  if (form) form.hidden = false;
+  if (pill) pill.setAttribute('aria-expanded', 'true');
+  if (input) input.focus();
+  return input;
+}
+
+function collapseFilterSearch() {
+  const wrap = $('[data-search-wrap]');
+  if (!wrap) return;
+  const input = $('[data-search-input]', wrap);
+  if (input && input.value) return; // keep an active query visible
+  wrap.classList.remove('is-open');
+  const form = $('[data-search-form]', wrap);
+  const pill = $('[data-search-open]', wrap);
+  if (form) form.hidden = true;
+  if (pill) pill.setAttribute('aria-expanded', 'false');
+}
+
 function initSearch() {
-  $$('[data-search-form]').forEach((form) => {
-    if (!bindOnce(form, 'Search')) return;
-    const input = $('[data-search-input]', form);
-    const clear = $('[data-search-clear]', form);
-    if (!input || !clear) return;
-    const sync = () => { clear.hidden = input.value.length === 0; };
-    input.addEventListener('input', sync);
-    sync();
-    clear.addEventListener('click', () => {
-      input.value = '';
-      sync();
-      input.focus();
-    });
+  const wrap = $('[data-search-wrap]');
+  if (!wrap || !bindOnce(wrap, 'Search')) return;
+  const pill = $('[data-search-open]', wrap);
+  const form = $('[data-search-form]', wrap);
+  const input = $('[data-search-input]', wrap);
+  const clear = $('[data-search-clear]', wrap);
+  if (!pill || !form || !input || !clear) return;
+  // An SSR query renders the input open already.
+  if (input.value) {
+    wrap.classList.add('is-open');
+    pill.setAttribute('aria-expanded', 'true');
+  }
+  const syncClear = () => { clear.hidden = input.value.length === 0; };
+  syncClear();
+  pill.addEventListener('click', () => { openFilterSearch(); });
+  input.addEventListener('input', syncClear);
+  input.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape') { e.preventDefault(); collapseFilterSearch(); pill.focus(); }
+  });
+  wrap.addEventListener('focusout', (e) => {
+    if (e.relatedTarget && wrap.contains(e.relatedTarget)) return;
+    collapseFilterSearch();
+  });
+  clear.addEventListener('click', () => {
+    input.value = '';
+    syncClear();
+    input.focus();
   });
 }
 
@@ -2093,12 +2142,12 @@ function handleGlobalKeys(e) {
     return;
   }
   if (e.key === '/') {
-    // v3.16 #46: the only search input lives in the home filter bar.
-    const input = $('.filter-bar [data-search-input]');
-    if (input && input.offsetParent !== null) {
-      e.preventDefault();
-      input.focus();
-      input.select?.();
+    // v3.17 #50: the only search entry is the filter-bar pill; open it first
+    // (it may be collapsed), then focus the inline input.
+    const wrap = $('[data-search-wrap]');
+    if (wrap && wrap.offsetParent !== null) {
+      const input = openFilterSearch();
+      if (input) { e.preventDefault(); input.select?.(); }
     }
   }
 }

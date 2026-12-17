@@ -109,11 +109,23 @@ func TestShellHasNoSearchPageAndNoRailAccountEntry(t *testing.T) {
 			t.Errorf("home.html is missing %q (v3.12 home filter)", needle)
 		}
 	}
-	// v3.16 #46: the single search entry lives in the home filter bar.
+	// v3.16 #46 / v3.17 #46: the single search entry lives in the home filter bar.
 	for _, needle := range []string{"data-filter-bar", `action="/" method="get" role="search"`, "data-search-form", "data-search-input"} {
 		if !strings.Contains(home, needle) {
-			t.Errorf("home.html is missing the filter-bar search entry %q (v3.16 #46)", needle)
+			t.Errorf("home.html is missing the filter-bar search entry %q", needle)
 		}
+	}
+	// v3.17 #50 — one 44px row: search pill | divider | chips | 更多标签.
+	for _, needle := range []string{"data-search-wrap", "data-search-open", "search-pill", "filter-bar__divider", "data-tag-expand", "更多标签"} {
+		if !strings.Contains(home, needle) {
+			t.Errorf("home.html is missing the v3.17 filter-row piece %q", needle)
+		}
+	}
+	if strings.Contains(home, "search--home") || strings.Contains(home, "search__submit") {
+		t.Error("home.html still renders the removed full-width search box (v3.17 #50)")
+	}
+	if n := strings.Count(home, "全部标签"); n != 0 {
+		t.Errorf("home.html must not contain 「全部标签」, found %d (v3.17 #50)", n)
 	}
 }
 

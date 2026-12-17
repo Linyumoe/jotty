@@ -1,0 +1,52 @@
+{{define "page"}}
+<div class="admin-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">{{icon "history"}}<span>操作日志</span></h1>
+      <p class="page-sub">记录站长在后台的敏感操作（设置变更、成员管理、端口修改等），以及演示模式下的示例记录。</p>
+    </div>
+    <div class="page-head__actions">
+      <button type="button" class="btn btn--tonal btn--sm" data-action="copy" data-url="/admin/logs">{{icon "copy" "icon--sm"}}<span>复制当前页链接</span></button>
+    </div>
+  </header>
+
+  <section class="admin-card surface-card" aria-labelledby="logs-table-title">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="logs-table-title">{{icon "history" "icon--sm"}}<span>最近 {{len .Rows}} 条记录</span></h2>
+      <span class="muted-text">时间按浏览器时区显示</span>
+    </div>
+    <div class="table-wrap">
+      <table class="admin-table admin-table--logs">
+        <thead>
+          <tr>
+            <th scope="col">时间</th>
+            <th scope="col">操作者</th>
+            <th scope="col">动作</th>
+            <th scope="col">详情</th>
+            <th scope="col">来源 IP</th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Rows}}
+          <tr class="log-row{{if .IsDemo}} is-demo{{end}}">
+            <td class="log-row__time"><time datetime="{{.TimeAbs}}" title="{{.TimeAbs}}">{{.TimeText}}</time>{{if .IsDemo}}<span class="badge badge--demo">演示</span>{{end}}</td>
+            <td><span class="log-row__user">{{icon "person" "icon--xs"}}<span>{{.Username}}</span></span></td>
+            <td><code class="log-row__action">{{.Action}}</code></td>
+            <td class="log-row__detail">{{.Detail}}</td>
+            <td><code class="log-row__ip">{{.IP}}</code></td>
+          </tr>
+          {{else}}
+          <tr><td colspan="5">
+            <div class="empty-state empty-state--compact">
+              <div class="empty-state__art">{{icon "history"}}</div>
+              <h3 class="empty-state__title">暂无操作日志</h3>
+              <p class="empty-state__text">在后台保存设置、修改端口或管理成员后，操作记录会出现在这里。</p>
+            </div>
+          </td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+</div>
+{{end}}

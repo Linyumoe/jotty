@@ -1,0 +1,84 @@
+{{define "editor"}}
+<div class="editor{{if eq .Mode "inline"}} editor--inline{{end}}" data-editor data-mode="{{.Mode}}">
+  <button type="button" class="editor__collapsed" data-editor-expand aria-label="展开编辑器">
+    {{template "avatar" .Viewer.Avatar}}
+    <span class="editor__collapsed-text">写点什么…</span>
+    <span class="editor__collapsed-icon">{{icon "edit" "icon--sm"}}</span>
+  </button>
+  <div class="editor__panel">
+    <div class="editor__top">
+      <div class="segmented" data-segmented role="tablist" aria-label="编辑或预览" style="--seg-index:0">
+        <span class="segmented__thumb" aria-hidden="true"></span>
+        <button type="button" class="segmented__item is-active" role="tab" aria-selected="true" data-editor-tab="write">写</button>
+        <button type="button" class="segmented__item" role="tab" aria-selected="false" data-editor-tab="preview">预览</button>
+      </div>
+      <div class="editor__top-right">
+        <span class="editor__draft" data-draft-state></span>
+        <button type="button" class="icon-btn icon-btn--sm editor__collapse" data-editor-collapse aria-label="收起编辑器" title="收起">{{icon "expand_less"}}</button>
+      </div>
+    </div>
+    <div class="editor__stage">
+      <div class="editor__pane editor__pane--write" data-editor-write>
+        <textarea class="editor__textarea" data-editor-input maxlength="10000" rows="2" placeholder="写点什么… 支持 Markdown，输入 # 添加标签" aria-label="笔记正文" spellcheck="false"></textarea>
+      </div>
+      <div class="editor__pane editor__pane--preview markdown-body" data-editor-preview hidden></div>
+    </div>
+    <div class="tag-suggest" data-tag-suggest hidden role="listbox" aria-label="标签建议"></div>
+    <div class="toolbar" role="toolbar" aria-label="格式工具栏" data-toolbar>
+      <button type="button" class="tool-btn" data-fmt="bold" aria-label="加粗" title="加粗 (Ctrl+B)">{{icon "format_bold"}}</button>
+      <button type="button" class="tool-btn" data-fmt="italic" aria-label="斜体" title="斜体 (Ctrl+I)">{{icon "format_italic"}}</button>
+      <button type="button" class="tool-btn" data-fmt="strike" aria-label="删除线" title="删除线">{{icon "format_strikethrough"}}</button>
+      <span class="toolbar__sep" aria-hidden="true"></span>
+      <button type="button" class="tool-btn" data-fmt="heading" aria-label="标题" title="标题（H2 → H3 → 正文）">{{icon "title"}}</button>
+      <button type="button" class="tool-btn" data-fmt="sup" aria-label="上标" title="上标 x²">{{icon "superscript"}}</button>
+      <button type="button" class="tool-btn" data-fmt="sub" aria-label="下标" title="下标 x₂">{{icon "subscript"}}</button>
+      <span class="toolbar__sep" aria-hidden="true"></span>
+      <button type="button" class="tool-btn" data-fmt="quote" aria-label="引用" title="引用">{{icon "format_quote"}}</button>
+      <button type="button" class="tool-btn" data-fmt="code" aria-label="代码" title="行内代码 / 代码块">{{icon "code"}}</button>
+      <button type="button" class="tool-btn" data-fmt="link" aria-label="链接" title="链接">{{icon "link"}}</button>
+      <span class="toolbar__sep" aria-hidden="true"></span>
+      <button type="button" class="tool-btn" data-fmt="ul" aria-label="无序列表" title="无序列表">{{icon "format_list_bulleted"}}</button>
+      <button type="button" class="tool-btn" data-fmt="ol" aria-label="有序列表" title="有序列表">{{icon "format_list_numbered"}}</button>
+      <button type="button" class="tool-btn" data-fmt="task" aria-label="任务清单" title="任务清单">{{icon "checklist"}}</button>
+      <button type="button" class="tool-btn" data-fmt="hr" aria-label="分割线" title="分割线">{{icon "horizontal_rule"}}</button>
+      <button type="button" class="tool-btn" data-fmt="table" aria-label="表格" title="表格">{{icon "table"}}</button>
+    </div>
+    <div class="editor__bar">
+      <div class="editor__bar-left">
+        <div class="vis-picker" data-vis-picker>
+          <button type="button" class="vis-btn" data-vis-btn aria-haspopup="menu" aria-expanded="false" aria-label="可见范围：公开">
+            <span class="vis-btn__icon" data-vis-icon>{{icon "public"}}</span>
+            <span class="vis-btn__label" data-vis-label>公开</span>
+            {{icon "expand_more" "icon--sm"}}
+          </button>
+          <div class="menu vis-menu" data-vis-menu role="menu" hidden>
+            {{range visibilityOptions}}
+            <button type="button" class="menu__item vis-menu__item{{if eq .Value "public"}} is-selected{{end}}" role="menuitemradio" aria-checked="{{if eq .Value "public"}}true{{else}}false{{end}}" data-vis="{{.Value}}" data-icon="{{.Icon}}" data-label="{{.Label}}">
+              <span class="menu__icon">{{icon .Icon}}</span>
+              <span class="menu__text"><span class="menu__title">{{.Label}}</span><span class="menu__desc">{{.Desc}}</span></span>
+              <span class="menu__check">{{icon "check" "icon--sm"}}</span>
+            </button>
+            {{end}}
+          </div>
+        </div>
+      </div>
+      <div class="editor__bar-mid"><span class="editor__count"><span data-char-count>0</span><span class="editor__count-sep">/</span>10000</span></div>
+      <div class="editor__bar-right">
+        <button type="button" class="btn btn--filled editor__publish" data-publish>
+          <span class="btn__spinner" aria-hidden="true"></span>
+          <span class="btn__icon" aria-hidden="true">{{icon "send" "icon--sm"}}</span>
+          <span class="btn__label" data-publish-label>发布</span>
+        </button>
+        <div class="more-wrap">
+          <button type="button" class="icon-btn icon-btn--sm" data-editor-more aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" title="更多">{{icon "more_vert"}}</button>
+          <div class="menu more-menu" data-more-menu role="menu" hidden>
+            <button type="button" class="menu__item" role="menuitem" data-editor-discard>{{icon "delete" "icon--sm"}}<span>丢弃草稿</span></button>
+            <button type="button" class="menu__item" role="menuitem" data-editor-cancel hidden>{{icon "close" "icon--sm"}}<span>取消编辑</span></button>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <input type="hidden" data-editor-visibility value="public">
+</div>
+{{end}}

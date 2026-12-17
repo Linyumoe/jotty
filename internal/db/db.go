@@ -1,0 +1,253 @@
+// Package db opens the SQLite database (pure Go modernc.org/sqlite, WAL) and runs migrations.
+package db
+
+import (
+	"context"
+	"database/sql"
+	"fmt"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	_ "modernc.org/sqlite"
+)
+
+// TimeLayout is the single canonical timestamp format stored in SQLite (UTC, second precision).
+const TimeLayout = "2006-01-02T15:04:05Z"
+
+// Now returns the current UTC time formatted for storage.
+func Now() string { return time.Now().UTC().Format(TimeLayout) }
+
+// FormatTime formats t for storage.
+func FormatTime(t time.Time) string { return t.UTC().Format(TimeLayout) }
+
+// FilePath returns the database path inside a data directory.
+func FilePath(dataDir string) string { return filepath.Join(dataDir, "app.db") }
+
+// Open opens (creating if needed) data/app.db, enables WAL/foreign_keys/busy_timeout
+// and applies pending migrations.
+func Open(dataDir string) (*sql.DB, error) {
+	if err := os.MkdirAll(dataDir, 0o700); err != nil {
+		return nil, fmt.Errorf("创建数据目录失败: %w", err)
+	}
+	_ = os.Chmod(dataDir, 0o700)
+	abs, err := filepath.Abs(FilePath(dataDir))
+	if err != nil {
+		return nil, err
+	}
+	p := filepath.ToSlash(abs)
+	if !strings.HasPrefix(p, "/") {
+		p = "/" + p // Windows drive letter -> file:///C:/...
+	}
+	dsn := "file://" + p + "?_pragma=busy_timeout(5000)&_pragma=journal_mode(WAL)&_pragma=foreign_keys(1)&_pragma=synchronous(NORMAL)&_txlock=immediate"
+	sqlDB, err := sql.Open("sqlite", dsn)
+	if err != nil {
+		return nil, err
+	}
+	sqlDB.SetMaxOpenConns(4)
+	sqlDB.SetMaxIdleConns(4)
+	ctx, cancel := context.WithTimeout(context.Background(), 15*time.Second)
+	defer cancel()
+	if err := sqlDB.PingContext(ctx); err != nil {
+		sqlDB.Close()
+		return nil, fmt.Errorf("打开数据库失败: %w", err)
+	}
+	if err := Migrate(ctx, sqlDB); err != nil {
+		sqlDB.Close()
+		return nil, err
+	}
+	return sqlDB, nil
+}
+
+type migration struct {
+	version    int
+	statements []string
+}
+
+// migrations are forward-only; never edit an applied migration, append a new version instead.
+var migrations = []migration{
+	{version: 1, statements: migrationV1},
+}
+
+// Migrate applies all pending migrations in ascending order, each inside its own transaction.
+func Migrate(ctx context.Context, sqlDB *sql.DB) error {
+	if _, err := sqlDB.ExecContext(ctx, `CREATE TABLE IF NOT EXISTS schema_migrations (
+		version INTEGER PRIMARY KEY,
+		applied_at TEXT NOT NULL
+	)`); err != nil {
+		return fmt.Errorf("初始化迁移表失败: %w", err)
+	}
+	for _, m := range migrations {
+		var exists int
+		if err := sqlDB.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, m.version).Scan(&exists); err != nil {
+			return err
+		}
+		if exists > 0 {
+			continue
+		}
+		tx, err := sqlDB.BeginTx(ctx, nil)
+		if err != nil {
+			return err
+		}
+		// Re-check inside the write transaction (BEGIN IMMEDIATE) for concurrent starts.
+		var again int
+		if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM schema_migrations WHERE version = ?`, m.version).Scan(&again); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if again > 0 {
+			_ = tx.Rollback()
+			continue
+		}
+		for _, stmt := range m.statements {
+			if _, err := tx.ExecContext(ctx, stmt); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("执行迁移 v%d 失败: %w", m.version, err)
+			}
+		}
+		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, m.version, Now()); err != nil {
+			_ = tx.Rollback()
+			return err
+		}
+		if err := tx.Commit(); err != nil {
+			return err
+		}
+	}
+	return nil
+}
+
+// migrationV1 creates the complete schema (all tables, including reserved ones).
+var migrationV1 = []string{
+	`CREATE TABLE titles (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		color TEXT NOT NULL DEFAULT 'auto' CHECK (color IN ('auto','primary','secondary','tertiary','rose','amber','emerald','sky','violet')),
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE users (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		username TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		display_name TEXT NOT NULL DEFAULT '',
+		password_hash TEXT NOT NULL,
+		role TEXT NOT NULL DEFAULT 'user' CHECK (role IN ('owner','user')),
+		status TEXT NOT NULL DEFAULT 'active' CHECK (status IN ('active','disabled')),
+		must_change_password INTEGER NOT NULL DEFAULT 0,
+		storage_quota_bytes INTEGER NULL,
+		avatar_key TEXT NULL,
+		avatar_updated_at TEXT NULL,
+		title_id INTEGER NULL REFERENCES titles(id) ON DELETE SET NULL,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
+		last_login_at TEXT NULL
+	)`,
+	`CREATE TABLE user_titles (
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		title_id INTEGER NOT NULL REFERENCES titles(id) ON DELETE CASCADE,
+		granted_at TEXT NOT NULL,
+		granted_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+		PRIMARY KEY (user_id, title_id)
+	)`,
+	`CREATE INDEX idx_user_titles_title ON user_titles(title_id)`,
+	`CREATE TABLE sessions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		token_hash TEXT NOT NULL UNIQUE,
+		created_at TEXT NOT NULL,
+		last_seen_at TEXT NOT NULL,
+		expires_at TEXT NOT NULL,
+		revoked_at TEXT NULL
+	)`,
+	`CREATE INDEX idx_sessions_user ON sessions(user_id)`,
+	`CREATE INDEX idx_sessions_expires ON sessions(expires_at)`,
+	`CREATE TABLE memos (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		content TEXT NOT NULL,
+		visibility TEXT NOT NULL DEFAULT 'public' CHECK (visibility IN ('public','login','private')),
+		pinned INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL,
+		deleted_at TEXT NULL
+	)`,
+	`CREATE INDEX idx_memos_created ON memos(created_at)`,
+	`CREATE INDEX idx_memos_pinned_created ON memos(pinned, created_at)`,
+	`CREATE INDEX idx_memos_user_created ON memos(user_id, created_at)`,
+	`CREATE INDEX idx_memos_visibility_created ON memos(visibility, created_at)`,
+	`CREATE TABLE memo_images (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		memo_id INTEGER NULL REFERENCES memos(id) ON DELETE CASCADE,
+		storage_scope TEXT NOT NULL DEFAULT 'public' CHECK (storage_scope IN ('public','private')),
+		base_key TEXT NOT NULL UNIQUE,
+		mime TEXT NOT NULL,
+		width INTEGER NOT NULL DEFAULT 0,
+		height INTEGER NOT NULL DEFAULT 0,
+		dominant_color TEXT NOT NULL DEFAULT '',
+		size_bytes INTEGER NOT NULL DEFAULT 0,
+		medium_size_bytes INTEGER NOT NULL DEFAULT 0,
+		thumb_size_bytes INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE INDEX idx_memo_images_memo ON memo_images(memo_id)`,
+	`CREATE INDEX idx_memo_images_user_created ON memo_images(user_id, created_at)`,
+	`CREATE INDEX idx_memo_images_scope ON memo_images(storage_scope)`,
+	`CREATE TABLE reactions (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		memo_id INTEGER NOT NULL REFERENCES memos(id) ON DELETE CASCADE,
+		emoji TEXT NOT NULL,
+		actor_key TEXT NOT NULL,
+		created_at TEXT NOT NULL,
+		UNIQUE (memo_id, emoji, actor_key)
+	)`,
+	`CREATE INDEX idx_reactions_memo ON reactions(memo_id)`,
+	`CREATE TABLE settings (
+		setting_key TEXT PRIMARY KEY,
+		value TEXT NOT NULL DEFAULT '',
+		updated_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE login_attempts (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		ip TEXT NOT NULL,
+		username TEXT NULL,
+		success INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE INDEX idx_login_attempts_ip ON login_attempts(ip, created_at)`,
+	`CREATE TABLE rate_limits (
+		rate_key TEXT PRIMARY KEY,
+		window_start TEXT NOT NULL,
+		count INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE TABLE admin_logs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+		action TEXT NOT NULL,
+		detail TEXT NOT NULL DEFAULT '',
+		ip TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE INDEX idx_admin_logs_created ON admin_logs(created_at)`,
+	// Reserved for M5 (created now so models are stable).
+	`CREATE TABLE api_tokens (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		name TEXT NOT NULL,
+		token_prefix TEXT NOT NULL,
+		token_hash TEXT NOT NULL UNIQUE,
+		last_used_at TEXT NULL,
+		revoked_at TEXT NULL,
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE stats_daily (
+		date TEXT PRIMARY KEY,
+		pv INTEGER NOT NULL DEFAULT 0,
+		uv INTEGER NOT NULL DEFAULT 0
+	)`,
+	`CREATE TABLE stats_uv_hashes (
+		date TEXT NOT NULL,
+		hash TEXT NOT NULL,
+		UNIQUE (date, hash)
+	)`,
+}

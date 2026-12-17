@@ -1,0 +1,57 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    name: Vet, test and cross-build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache: true
+
+      - name: Vet
+        run: go vet ./...
+
+      - name: Test
+        run: go test ./...
+
+      - name: Build linux/amd64
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: amd64
+        run: |
+          mkdir -p dist
+          go build -trimpath -ldflags "-s -w -X main.Version=ci-${GITHUB_SHA::7}" -o dist/jotty-linux-amd64 ./cmd/jotty
+          file dist/jotty-linux-amd64
+
+      - name: Build linux/arm64
+        env:
+          CGO_ENABLED: "0"
+          GOOS: linux
+          GOARCH: arm64
+        run: |
+          go build -trimpath -ldflags "-s -w -X main.Version=ci-${GITHUB_SHA::7}" -o dist/jotty-linux-arm64 ./cmd/jotty
+          file dist/jotty-linux-arm64
+
+      - name: Shell syntax check
+        run: bash -n install.sh
+
+      - name: Upload build artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: jotty-linux-${{ github.sha }}
+          path: dist/jotty-linux-*
+          if-no-files-found: error

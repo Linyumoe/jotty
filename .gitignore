@@ -1,0 +1,22 @@
+# Dependencies / build output
+node_modules/
+.tmp*/
+dist/
+jotty
+jotty.exe
+*.test
+*.out
+
+# Runtime data — never commit configuration, database, uploads or backups
+data/
+*.db
+*.db-wal
+*.db-shm
+*.zip
+backups/
+
+# Local tooling
+.DS_Store
+Thumbs.db
+*.log
+.env

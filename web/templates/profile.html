@@ -1,0 +1,84 @@
+{{define "page"}}
+<div class="profile">
+  <header class="profile-card surface-card">
+    <div class="profile-card__main">
+      {{template "avatar" .Profile.Author.Avatar}}
+      <div class="profile-card__info">
+        <div class="profile-card__name-row">
+          <h1 class="profile-card__name">{{.Profile.Author.DisplayName}}</h1>
+          {{if .Profile.Author.Title}}<span class="title-chip {{titleClass .Profile.Author.Title.Color}}" title="头衔：{{.Profile.Author.Title.Name}}">{{.Profile.Author.Title.Name}}</span>{{end}}
+          {{if .Profile.Author.IsOwner}}<span class="owner-badge" title="站长">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}
+        </div>
+        <div class="profile-card__handle">@{{.Profile.Author.Username}}</div>
+        <div class="profile-card__meta">
+          <span class="meta-pill">{{icon "article" "icon--sm"}}<span>可见笔记 {{.Profile.NoteCount}}</span></span>
+          <span class="meta-pill">{{icon "calendar" "icon--sm"}}<span>加入于 {{.Profile.JoinedText}}</span></span>
+          {{if .Profile.IsSelf}}<a class="btn btn--tonal btn--sm" href="/settings">{{icon "settings" "icon--sm"}}<span>编辑资料</span></a>{{end}}
+        </div>
+      </div>
+    </div>
+  </header>
+
+  <section class="heatmap-card surface-card" aria-labelledby="heatmap-title">
+    <div class="heatmap-card__head">
+      <div>
+        <h2 class="section-title" id="heatmap-title">发布热力图</h2>
+        <p class="heatmap-card__summary">近一年 {{.Heatmap.Total}} 条 · 最长连续 {{.Heatmap.Longest}} 天 · 当前连续 {{.Heatmap.Current}} 天</p>
+      </div>
+      <div class="heatmap-legend" aria-hidden="true">
+        <span>少</span>
+        {{range seq 5}}<i class="heat-cell heat-cell--lv{{.}} heat-cell--static"></i>{{end}}
+        <span>多</span>
+      </div>
+    </div>
+    <div class="heatmap-scroll" data-heatmap>
+      <div class="heatmap" role="grid" aria-label="{{.Profile.Author.DisplayName}} 近 12 个月的发布活动，共 {{.Heatmap.Total}} 条">
+        <div class="heatmap__months" aria-hidden="true">
+          {{range .Heatmap.Months}}<span class="heatmap__month" style="grid-column: {{add .Col 1}} / span 3">{{.Label}}</span>{{end}}
+        </div>
+        <div class="heatmap__body">
+          <div class="heatmap__weekdays" aria-hidden="true"><span>一</span><span></span><span>三</span><span></span><span>五</span><span></span><span>日</span></div>
+          <div class="heatmap__grid">
+            {{range .Heatmap.Cells}}
+              {{if .Future}}
+              <span class="heat-cell heat-cell--future" style="--col:{{.Col}}" aria-hidden="true"></span>
+              {{else if gt .Count 0}}
+              <a class="heat-cell heat-cell--lv{{.Level}}{{if eq $.FilterDate .Date}} is-selected{{end}}" style="--col:{{.Col}}" href="/u/{{$.Username}}?date={{.Date}}" data-heat-date="{{.Date}}" data-count="{{.Count}}" data-heat-tip="{{.Tooltip}}" aria-label="{{.Tooltip}}" role="gridcell" tabindex="{{if eq $.FilterDate .Date}}0{{else}}-1{{end}}"></a>
+              {{else}}
+              <span class="heat-cell heat-cell--lv0{{if eq $.FilterDate .Date}} is-selected{{end}}" style="--col:{{.Col}}" data-heat-date="{{.Date}}" data-count="0" data-heat-tip="{{.Tooltip}}" aria-label="{{.Tooltip}}" role="gridcell"></span>
+              {{end}}
+            {{end}}
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="heatmap-tooltip" data-heat-tooltip hidden role="tooltip"></div>
+  </section>
+
+  <section class="profile-notes" aria-label="笔记列表">
+    {{if .FilterDate}}
+    <div class="filter-bar">
+      <a class="filter-chip" href="/u/{{.Username}}" title="清除日期筛选">
+        {{icon "calendar" "icon--sm"}}<span>{{.FilterLabel}}</span>{{icon "close" "icon--sm"}}
+      </a>
+      <span class="filter-bar__hint">点击日期或胶囊可取消筛选</span>
+    </div>
+    {{end}}
+    <div class="profile-notes__list" id="profile-notes">
+      {{range .Notes}}{{template "note_card" .}}{{else}}
+      <div class="empty-state empty-state--compact">
+        <div class="empty-state__art">{{icon "article"}}</div>
+        {{if .FilterDate}}
+        <h3 class="empty-state__title">这一天还没有发布笔记</h3>
+        <p class="empty-state__text">{{.FilterDate}} 没有可见的笔记，换一天看看吧。</p>
+        <a class="btn btn--tonal" href="/u/{{.Username}}">查看全部笔记</a>
+        {{else}}
+        <h3 class="empty-state__title">还没有发布笔记</h3>
+        <p class="empty-state__text">{{.Profile.Author.DisplayName}} 的可见笔记会出现在这里。</p>
+        {{end}}
+      </div>
+      {{end}}
+    </div>
+  </section>
+</div>
+{{end}}

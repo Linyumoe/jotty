@@ -1,0 +1,14 @@
+{{define "page"}}
+<div class="error-page">
+  <div class="error-card">
+    <div class="error-card__code" aria-hidden="true">{{.Code}}</div>
+    <div class="error-card__art" aria-hidden="true">{{if eq .Code 404}}{{icon "search"}}{{else if eq .Code 403}}{{icon "lock"}}{{else}}{{icon "warning"}}{{end}}</div>
+    <h1 class="error-card__title">{{.Heading}}</h1>
+    <p class="error-card__text">{{.Message}}</p>
+    <div class="error-card__actions">
+      <a class="btn btn--filled" href="/">{{icon "home" "icon--sm"}}<span>回到首页</span></a>
+      {{if eq .Code 403}}<a class="btn btn--tonal" href="/login">{{icon "person" "icon--sm"}}<span>切换账号</span></a>{{end}}
+    </div>
+  </div>
+</div>
+{{end}}

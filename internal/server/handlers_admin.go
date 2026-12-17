@@ -1,0 +1,912 @@
+package server
+
+import (
+	"fmt"
+	"net"
+	"net/http"
+	"os"
+	"regexp"
+	"runtime"
+	"sort"
+	"strconv"
+	"strings"
+	"time"
+
+	"github.com/Linyumoe/jotty/internal/auth"
+	"github.com/Linyumoe/jotty/internal/config"
+	"github.com/Linyumoe/jotty/internal/db"
+	"github.com/Linyumoe/jotty/internal/demo"
+	"github.com/Linyumoe/jotty/internal/store"
+)
+
+func (a *App) adminLog(r *http.Request, action, detail string) {
+	if u := userFromCtx(r); u != nil {
+		if sqlDB := a.DB(); sqlDB != nil {
+			_ = store.InsertAdminLog(r.Context(), sqlDB, u.ID, action, detail, a.clientIP(r))
+		}
+	}
+}
+
+// LogRowView is one row on the logs page.
+type LogRowView struct {
+	TimeText string
+	TimeAbs  string
+	Username string
+	Action   string
+	Detail   string
+	IP       string
+	IsDemo   bool
+}
+
+func (a *App) logRows(r *http.Request, now time.Time, limit int) []LogRowView {
+	loc := a.loc
+	var rows []LogRowView
+	seenSignatures := map[string]bool{}
+	if sqlDB := a.DB(); sqlDB != nil {
+		realLogs, err := store.ListAdminLogs(r.Context(), sqlDB, limit)
+		if err == nil {
+			for _, l := range realLogs {
+				t := parseStoredTime(l.CreatedAt)
+				rows = append(rows, LogRowView{
+					TimeText: relTime(t, now, loc),
+					TimeAbs:  formatAbs(t, loc),
+					Username: l.Username,
+					Action:   l.Action,
+					Detail:   l.Detail,
+					IP:       l.IP,
+				})
+				seenSignatures[l.Action+"|"+l.Detail] = true
+			}
+		}
+	}
+	for _, d := range a.demo.Logs(now) {
+		if seenSignatures[d.Action+"|"+d.Detail] {
+			continue
+		}
+		rows = append(rows, LogRowView{
+			TimeText: relTime(d.CreatedAt, now, loc),
+			TimeAbs:  formatAbs(d.CreatedAt, loc),
+			Username: d.Username,
+			Action:   d.Action,
+			Detail:   d.Detail,
+			IP:       d.IP,
+			IsDemo:   true,
+		})
+	}
+	sort.SliceStable(rows, func(i, j int) bool {
+		// Rows are already formatted; sort by absolute timestamp descending as a good approximation.
+		return rows[i].TimeAbs > rows[j].TimeAbs
+	})
+	if len(rows) > limit {
+		rows = rows[:limit]
+	}
+	return rows
+}
+
+// --- Dashboard ---
+
+// AdminStat is a metric card.
+type AdminStat struct {
+	Label string
+	Value string
+	Hint  string
+	Icon  string
+}
+
+// AdminBar is one bar in the 7-day activity chart.
+type AdminBar struct {
+	Label string
+	Count int
+	Pct   int
+	Today bool
+}
+
+// AdminDashboardPage is the overview page model.
+type AdminDashboardPage struct {
+	PageBase
+	Stats      []AdminStat
+	Bars       []AdminBar
+	MaxBar     int
+	Recent    []NoteView
+	Logs      []LogRowView
+	SiteTitle string
+	UserCount int
+	NoteCount int
+}
+
+func (a *App) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	loc := a.loc
+	viewer := viewerFromCtx(r)
+	notes := a.visibleDemoNotes(viewer, now)
+
+	realUsers, _ := store.ListUsers(r.Context(), a.DB())
+	userCount := len(realUsers) + len(a.demo.Authors)
+	imageCount := 0
+	reactionCount := 0
+	for _, n := range notes {
+		imageCount += n.ImageCount
+		reactionCount += n.ReactionTotal
+	}
+
+	// 7-day activity (visible notes per day in site tz).
+	today := time.Date(now.In(loc).Year(), now.In(loc).Month(), now.In(loc).Day(), 0, 0, 0, 0, loc)
+	dayCounts := map[string]int{}
+	for _, n := range notes {
+		dayCounts[n.CreatedAt.In(loc).Format("2006-01-02")]++
+	}
+	var bars []AdminBar
+	maxCount := 1
+	for i := 6; i >= 0; i-- {
+		d := today.AddDate(0, 0, -i)
+		key := d.Format("2006-01-02")
+		c := dayCounts[key]
+		if c > maxCount {
+			maxCount = c
+		}
+		bars = append(bars, AdminBar{Label: d.Format("1/2"), Count: c, Today: i == 0})
+	}
+	for i := range bars {
+		bars[i].Pct = bars[i].Count * 100 / maxCount
+		if bars[i].Count > 0 && bars[i].Pct < 8 {
+			bars[i].Pct = 8
+		}
+	}
+
+	recent := notes
+	if len(recent) > 5 {
+		recent = recent[:5]
+	}
+	page := &AdminDashboardPage{
+		PageBase:  a.newBase(r, "admin_dashboard", "后台概览", "admin"),
+		SiteTitle: a.Settings()["site_title"],
+		UserCount: userCount,
+		NoteCount: len(notes),
+		Stats: []AdminStat{
+			{Label: "成员", Value: itoa(userCount), Hint: "含演示作者 5 位", Icon: "group"},
+			{Label: "笔记", Value: itoa(len(notes)), Hint: "当前可见范围内", Icon: "article"},
+			{Label: "图片", Value: itoa(imageCount), Hint: "演示插图，不计配额", Icon: "image"},
+			{Label: "表情反应", Value: itoa(reactionCount), Hint: "演示数据统计", Icon: "reaction"},
+		},
+		Bars:      bars,
+		MaxBar:    maxCount,
+		Recent:    recent,
+		Logs:      a.logRows(r, now, 6),
+	}
+	page.PageBase.AdminTab = "overview"
+	a.render(w, r, "admin_dashboard", http.StatusOK, page)
+}
+
+// --- Site settings ---
+
+// AdminSitePage is the site settings form model.
+type AdminSitePage struct {
+	PageBase
+	TitleVal         string
+	Subtitle         string
+	FooterNote       string
+	ICP              string
+	Police           string
+	AppURL           string
+	RegistrationOpen bool
+	AllowAnon        bool
+	AllowIndexing    bool
+	Errors           map[string]string
+}
+
+func (a *App) buildAdminSite(r *http.Request, ok string, errs map[string]string) *AdminSitePage {
+	st := a.Settings()
+	b := a.newBase(r, "admin_site", "站点设置", "admin")
+	b.Flash = flashFor(ok)
+	b.AdminTab = "site"
+	if errs == nil {
+		errs = map[string]string{}
+	}
+	return &AdminSitePage{
+		PageBase:         b,
+		TitleVal:         st["site_title"],
+		Subtitle:         st["site_subtitle"],
+		FooterNote:       st["footer_note"],
+		ICP:              st["icp_number"],
+		Police:           st["police_number"],
+		AppURL:           a.appURL(),
+		RegistrationOpen: store.SettingBool(st, "registration_open"),
+		AllowAnon:        store.SettingBool(st, "allow_anon_reactions"),
+		AllowIndexing:    store.SettingBool(st, "allow_indexing"),
+		Errors:           errs,
+	}
+}
+
+func (a *App) handleAdminSite(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "admin_site", http.StatusOK, a.buildAdminSite(r, r.URL.Query().Get("ok"), nil))
+}
+
+func (a *App) handleAdminSitePost(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	page := a.buildAdminSite(r, "", map[string]string{})
+	page.TitleVal = strings.TrimSpace(r.PostFormValue("site_title"))
+	page.Subtitle = strings.TrimSpace(r.PostFormValue("site_subtitle"))
+	page.FooterNote = strings.TrimSpace(r.PostFormValue("footer_note"))
+	page.ICP = strings.TrimSpace(r.PostFormValue("icp_number"))
+	page.Police = strings.TrimSpace(r.PostFormValue("police_number"))
+	page.AppURL = strings.TrimSpace(r.PostFormValue("app_url"))
+	page.RegistrationOpen = r.PostFormValue("registration_open") == "1"
+	page.AllowAnon = r.PostFormValue("allow_anon_reactions") == "1"
+	page.AllowIndexing = r.PostFormValue("allow_indexing") == "1"
+
+	if n := len([]rune(page.TitleVal)); n < 1 || n > 40 {
+		page.Errors["site_title"] = "站点名称需为 1–40 个字符"
+	}
+	if len([]rune(page.Subtitle)) > 120 {
+		page.Errors["site_subtitle"] = "副标题不能超过 120 个字符"
+	}
+	if len([]rune(page.FooterNote)) > 200 {
+		page.Errors["footer_note"] = "页脚说明不能超过 200 个字符"
+	}
+	if len([]rune(page.ICP)) > 60 {
+		page.Errors["icp_number"] = "ICP 备案号不能超过 60 个字符"
+	}
+	if len([]rune(page.Police)) > 60 {
+		page.Errors["police_number"] = "公安备案号不能超过 60 个字符"
+	}
+	appURL, err := config.ValidateAppURL(page.AppURL)
+	if err != nil {
+		page.Errors["app_url"] = err.Error()
+	} else {
+		page.AppURL = appURL
+	}
+	if len(page.Errors) > 0 {
+		a.render(w, r, "admin_site", http.StatusBadRequest, page)
+		return
+	}
+	if old := a.Config(); old != nil && old.AppURL != appURL {
+		nc := *old
+		nc.AppURL = appURL
+		if err := config.Save(a.dataDir, &nc); err != nil {
+			page.Errors["app_url"] = "写入 config.json 失败，请检查数据目录权限"
+			a.render(w, r, "admin_site", http.StatusInternalServerError, page)
+			return
+		}
+		a.stateMu.Lock()
+		a.cfg = &nc
+		a.stateMu.Unlock()
+	}
+	vals := map[string]string{
+		"site_title":           page.TitleVal,
+		"site_subtitle":        page.Subtitle,
+		"footer_note":          page.FooterNote,
+		"icp_number":           page.ICP,
+		"police_number":        page.Police,
+		"registration_open":    boolBit(page.RegistrationOpen),
+		"allow_anon_reactions": boolBit(page.AllowAnon),
+		"allow_indexing":       boolBit(page.AllowIndexing),
+	}
+	if err := a.updateSettings(r.Context(), vals); err != nil {
+		page.Errors["general"] = "保存失败，请稍后重试"
+		a.render(w, r, "admin_site", http.StatusInternalServerError, page)
+		return
+	}
+	a.adminLog(r, "site.settings", "更新站点设置：站点名称、副标题、页脚与开关")
+	http.Redirect(w, r, "/admin/site?ok=site_saved", http.StatusSeeOther)
+}
+
+func boolBit(b bool) string {
+	if b {
+		return "1"
+	}
+	return "0"
+}
+
+// --- Appearance ---
+
+// AdminAppearancePage is the appearance settings model.
+type AdminAppearancePage struct {
+	PageBase
+	DefaultTheme     string
+	DefaultSeed      string
+	AllowThemeSwitch bool
+	Errors           map[string]string
+}
+
+var hexColorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
+
+func (a *App) buildAdminAppearance(r *http.Request, ok string, errs map[string]string) *AdminAppearancePage {
+	st := a.Settings()
+	b := a.newBase(r, "admin_appearance", "外观设置", "admin")
+	b.Flash = flashFor(ok)
+	b.AdminTab = "appearance"
+	if errs == nil {
+		errs = map[string]string{}
+	}
+	return &AdminAppearancePage{
+		PageBase:         b,
+		DefaultTheme:     st["default_theme"],
+		DefaultSeed:      st["default_seed_color"],
+		AllowThemeSwitch: store.SettingBool(st, "allow_theme_switch"),
+		Errors:           errs,
+	}
+}
+
+func (a *App) handleAdminAppearance(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "admin_appearance", http.StatusOK, a.buildAdminAppearance(r, r.URL.Query().Get("ok"), nil))
+}
+
+func (a *App) handleAdminAppearancePost(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	page := a.buildAdminAppearance(r, "", map[string]string{})
+	page.DefaultTheme = strings.TrimSpace(r.PostFormValue("default_theme"))
+	page.DefaultSeed = strings.ToLower(strings.TrimSpace(r.PostFormValue("default_seed_color")))
+	page.AllowThemeSwitch = r.PostFormValue("allow_theme_switch") == "1"
+	switch page.DefaultTheme {
+	case "light", "dark", "system":
+	default:
+		page.Errors["default_theme"] = "请选择亮色、暗色或跟随系统"
+	}
+	if !hexColorRe.MatchString(page.DefaultSeed) {
+		page.Errors["default_seed_color"] = "种子色必须是 #RRGGBB 格式的十六进制颜色"
+	}
+	if len(page.Errors) > 0 {
+		a.render(w, r, "admin_appearance", http.StatusBadRequest, page)
+		return
+	}
+	vals := map[string]string{
+		"default_theme":      page.DefaultTheme,
+		"default_seed_color": page.DefaultSeed,
+		"allow_theme_switch": boolBit(page.AllowThemeSwitch),
+	}
+	if err := a.updateSettings(r.Context(), vals); err != nil {
+		page.Errors["general"] = "保存失败，请稍后重试"
+		a.render(w, r, "admin_appearance", http.StatusInternalServerError, page)
+		return
+	}
+	a.adminLog(r, "appearance.save", fmt.Sprintf("更新默认外观：%s · %s · 允许访客切换=%s", page.DefaultTheme, page.DefaultSeed, boolBit(page.AllowThemeSwitch)))
+	http.Redirect(w, r, "/admin/appearance?ok=appearance_saved", http.StatusSeeOther)
+}
+
+// --- Storage ---
+
+// AdminStoragePage is the storage/quota settings model.
+type AdminStoragePage struct {
+	PageBase
+	QuotaMB          int
+	MediaPerMin      int
+	MediaPer10Min    int
+	Errors           map[string]string
+	DefaultQuotaText string
+}
+
+func (a *App) buildAdminStorage(r *http.Request, ok string, errs map[string]string) *AdminStoragePage {
+	st := a.Settings()
+	b := a.newBase(r, "admin_storage", "存储设置", "admin")
+	b.Flash = flashFor(ok)
+	b.AdminTab = "storage"
+	if errs == nil {
+		errs = map[string]string{}
+	}
+	qb := store.SettingInt64(st, "default_user_quota_bytes", 209715200)
+	return &AdminStoragePage{
+		PageBase:         b,
+		QuotaMB:          int(qb / (1024 * 1024)),
+		MediaPerMin:      store.SettingInt(st, "media_rate_per_min", 60),
+		MediaPer10Min:    store.SettingInt(st, "media_rate_per_10min", 600),
+		Errors:           errs,
+		DefaultQuotaText: humanBytes(qb),
+	}
+}
+
+func (a *App) handleAdminStorage(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "admin_storage", http.StatusOK, a.buildAdminStorage(r, r.URL.Query().Get("ok"), nil))
+}
+
+func (a *App) handleAdminStoragePost(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	page := a.buildAdminStorage(r, "", map[string]string{})
+	quotaMB, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("quota_mb")))
+	if err != nil || quotaMB < 1 || quotaMB > 102400 {
+		page.Errors["quota_mb"] = "默认配额需为 1–102400 MB 之间的整数"
+	} else {
+		page.QuotaMB = quotaMB
+	}
+	perMin, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("media_rate_per_min")))
+	if err != nil || perMin < 5 || perMin > 10000 {
+		page.Errors["media_rate_per_min"] = "每分钟阈值需为 5–10000 之间的整数"
+	} else {
+		page.MediaPerMin = perMin
+	}
+	per10, err := strconv.Atoi(strings.TrimSpace(r.PostFormValue("media_rate_per_10min")))
+	if err != nil || per10 < 10 || per10 > 100000 {
+		page.Errors["media_rate_per_10min"] = "每 10 分钟阈值需为 10–100000 之间的整数"
+	} else {
+		page.MediaPer10Min = per10
+	}
+	if len(page.Errors) > 0 {
+		a.render(w, r, "admin_storage", http.StatusBadRequest, page)
+		return
+	}
+	vals := map[string]string{
+		"default_user_quota_bytes": strconv.FormatInt(int64(page.QuotaMB)*1024*1024, 10),
+		"media_rate_per_min":       strconv.Itoa(page.MediaPerMin),
+		"media_rate_per_10min":     strconv.Itoa(page.MediaPer10Min),
+	}
+	if err := a.updateSettings(r.Context(), vals); err != nil {
+		page.Errors["general"] = "保存失败，请稍后重试"
+		a.render(w, r, "admin_storage", http.StatusInternalServerError, page)
+		return
+	}
+	a.adminLog(r, "storage.save", fmt.Sprintf("更新存储设置：默认配额 %d MB，媒体限流 %d/分、%d/10 分", page.QuotaMB, page.MediaPerMin, page.MediaPer10Min))
+	http.Redirect(w, r, "/admin/storage?ok=storage_saved", http.StatusSeeOther)
+}
+
+// --- Members ---
+
+// MemberRow is one member in the admin table.
+type MemberRow struct {
+	ID             int64
+	Username       string
+	DisplayName    string
+	Role           string
+	Status         string
+	IsOwner        bool
+	IsDemo         bool
+	IsSelf         bool
+	Avatar         AvatarView
+	Title          *TitleView
+	GrantedCount   int
+	GrantedCSV     string
+	CurrentTitleID int64
+	CreatedText    string
+	MustChange     bool
+	QuotaText      string
+	UsedText       string
+	QuotaPercent   int
+}
+
+// AdminMembersPage is the member management model.
+type AdminMembersPage struct {
+	PageBase
+	Members []MemberRow
+	Titles  []TitleView
+	Query   string
+	Total   int
+}
+
+func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage {
+	now := time.Now()
+	loc := a.loc
+	b := a.newBase(r, "admin_members", "成员管理", "admin")
+	b.Flash = flashFor(ok)
+	b.AdminTab = "members"
+	st := a.Settings()
+	defaultQuota := store.SettingInt64(st, "default_user_quota_bytes", 209715200)
+	viewer := viewerFromCtx(r)
+
+	var titles []TitleView
+	for _, t := range a.demo.Titles {
+		titles = append(titles, TitleView{ID: t.ID, Name: t.Name, Color: t.Color})
+	}
+	ql := strings.ToLower(strings.TrimSpace(q))
+
+	var rows []MemberRow
+	if users, err := store.ListUsers(r.Context(), a.DB()); err == nil {
+		for _, u := range users {
+			row := MemberRow{
+				ID:          u.ID,
+				Username:    u.Username,
+				DisplayName: u.EffectiveDisplayName(),
+				Role:        u.Role,
+				Status:      u.Status,
+				IsOwner:     u.IsOwner(),
+				IsSelf:      viewer != nil && viewer.ID == u.ID,
+				Avatar:      AvatarView{Initial: initialOf(u.EffectiveDisplayName()), Color: demo.AvatarColor(u.Username), Name: u.EffectiveDisplayName()},
+				CreatedText: formatAbs(parseStoredTime(u.CreatedAt), loc),
+				MustChange:  u.MustChangePassword,
+				QuotaPercent: 0,
+				UsedText:    "0 B",
+			}
+			if u.TitleID.Valid {
+				if t, err := store.GetTitleByID(r.Context(), a.DB(), u.TitleID.Int64); err == nil {
+					tv := TitleView{ID: t.ID, Name: t.Name, Color: t.Color}
+					row.Title = &tv
+					row.CurrentTitleID = t.ID
+				}
+			}
+			var ids []string
+			if granted, err := store.ListGrantedTitles(r.Context(), a.DB(), u.ID); err == nil {
+				row.GrantedCount = len(granted)
+				for _, t := range granted {
+					ids = append(ids, strconv.FormatInt(t.ID, 10))
+				}
+			}
+			row.GrantedCSV = strings.Join(ids, ",")
+			if u.IsOwner() {
+				row.QuotaText = "不限"
+			} else if u.StorageQuotaBytes.Valid {
+				row.QuotaText = humanBytes(u.StorageQuotaBytes.Int64)
+			} else {
+				row.QuotaText = humanBytes(defaultQuota)
+			}
+			if !matchesMemberQuery(ql, u.ID, u.Username, row.DisplayName, row.Role) {
+				continue
+			}
+			rows = append(rows, row)
+		}
+	}
+	// Demo authors (render-only).
+	grants := a.demo.DemoGrants()
+	baseCreated := now.AddDate(0, -8, 0)
+	for i, d := range a.demo.Authors {
+		row := MemberRow{
+			ID:          d.ID,
+			Username:    d.Username,
+			DisplayName: d.DisplayName,
+			Role:        d.Role,
+			Status:      "active",
+			IsOwner:     d.Role == "owner",
+			IsDemo:      true,
+			IsSelf:      viewer != nil && strings.EqualFold(viewer.Username, d.Username) && viewer.ID == d.ID,
+			Avatar:      AvatarView{Initial: initialOf(d.DisplayName), Color: demo.AvatarColor(d.Username), Name: d.DisplayName},
+			CreatedText: formatAbs(baseCreated.AddDate(0, 0, -i*23), loc),
+			QuotaText:   humanBytes(defaultQuota),
+			UsedText:    humanBytes(int64(18+i*7) * 1024 * 1024),
+		}
+		if row.IsOwner {
+			row.QuotaText = "不限"
+			row.UsedText = humanBytes(int64(64+i*3) * 1024 * 1024)
+		} else {
+			row.QuotaPercent = (18 + i*7) * 100 / 200
+			if row.QuotaPercent > 100 {
+				row.QuotaPercent = 100
+			}
+		}
+		if d.TitleName != "" {
+			for _, tv := range titles {
+				if strings.EqualFold(tv.Name, d.TitleName) {
+					t := tv
+					row.Title = &t
+					row.CurrentTitleID = tv.ID
+				}
+			}
+		}
+		g := grants[d.ID]
+		row.GrantedCount = len(g)
+		var ids []string
+		for _, gid := range g {
+			ids = append(ids, strconv.FormatInt(gid, 10))
+		}
+		row.GrantedCSV = strings.Join(ids, ",")
+		if !matchesMemberQuery(ql, d.ID, d.Username, d.DisplayName, d.Role) {
+			continue
+		}
+		rows = append(rows, row)
+	}
+	page := &AdminMembersPage{
+		PageBase: b,
+		Members:  rows,
+		Titles:   titles,
+		Query:    q,
+		Total:    len(rows),
+	}
+	return page
+}
+
+func matchesMemberQuery(ql string, id int64, username, display, role string) bool {
+	if ql == "" {
+		return true
+	}
+	hay := strings.ToLower(fmt.Sprintf("%d %s %s %s", id, username, display, role))
+	return strings.Contains(hay, ql)
+}
+
+func (a *App) handleAdminMembers(w http.ResponseWriter, r *http.Request) {
+	page := a.buildAdminMembers(r, r.URL.Query().Get("ok"), r.URL.Query().Get("q"))
+	a.render(w, r, "admin_members", http.StatusOK, page)
+}
+
+// handleAdminMembersAction handles member actions. In M1 the UI is preview-only:
+// every action redirects with a demo-mode notice (M4 wires the real mutations).
+func (a *App) handleAdminMembersAction(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	http.Redirect(w, r, "/admin/members?ok=demo", http.StatusSeeOther)
+}
+
+// --- Titles ---
+
+// TitleRow is a row on the titles admin page.
+type TitleRow struct {
+	ID         int64
+	Name       string
+	Color      string
+	Class      string
+	Holders    int
+	Wearing    int
+	CreatedTxt string
+}
+
+// AdminTitlesPage is the title library model.
+type AdminTitlesPage struct {
+	PageBase
+	Titles  []TitleRow
+	Colors  []TitleColorOption
+	Used    int
+	Limit   int
+}
+
+func (a *App) buildAdminTitles(r *http.Request, ok string) *AdminTitlesPage {
+	now := time.Now()
+	loc := a.loc
+	b := a.newBase(r, "admin_titles", "头衔管理", "admin")
+	b.Flash = flashFor(ok)
+	b.AdminTab = "titles"
+	grants := a.demo.DemoGrants()
+	holders := map[int64]int{}
+	for _, list := range grants {
+		for _, id := range list {
+			holders[id]++
+		}
+	}
+	wearing := map[int64]int{}
+	for _, d := range a.demo.Authors {
+		for _, t := range a.demo.Titles {
+			if strings.EqualFold(t.Name, d.TitleName) {
+				wearing[t.ID]++
+			}
+		}
+	}
+	var rows []TitleRow
+	for i, t := range a.demo.Titles {
+		c := t.Color
+		if !ValidTitleColor(c) {
+			c = "auto"
+		}
+		rows = append(rows, TitleRow{
+			ID:         t.ID,
+			Name:       t.Name,
+			Color:      c,
+			Class:      "title-chip--" + c,
+			Holders:    holders[t.ID],
+			Wearing:    wearing[t.ID],
+			CreatedTxt: formatAbs(now.AddDate(0, -6, -i*9), loc),
+		})
+	}
+	return &AdminTitlesPage{
+		PageBase: b,
+		Titles:   rows,
+		Colors:   TitleColorOptions,
+		Used:     len(rows),
+		Limit:    50,
+	}
+}
+
+func (a *App) handleAdminTitles(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "admin_titles", http.StatusOK, a.buildAdminTitles(r, r.URL.Query().Get("ok")))
+}
+
+func (a *App) handleAdminTitlesAction(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	action := r.PostFormValue("action")
+	code := "titles_saved"
+	if action == "delete" {
+		code = "titles_deleted"
+	}
+	http.Redirect(w, r, "/admin/titles?ok="+code, http.StatusSeeOther)
+}
+
+// --- Content (notes) ---
+
+// AdminNotesPage is the content management model.
+type AdminNotesPage struct {
+	PageBase
+	Notes []NoteView
+	Query string
+	Total int
+}
+
+func (a *App) handleAdminNotes(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	viewer := viewerFromCtx(r)
+	notes := a.visibleDemoNotes(viewer, now)
+	q := strings.TrimSpace(r.URL.Query().Get("q"))
+	ql := strings.ToLower(q)
+	if ql != "" {
+		var filtered []NoteView
+		for _, n := range notes {
+			hay := strings.ToLower(n.Plain + "\n" + n.ContentRaw + "\n" + n.Author.Username + "\n" + n.Author.DisplayName)
+			if strings.Contains(hay, ql) {
+				filtered = append(filtered, n)
+			}
+		}
+		notes = filtered
+	}
+	page := &AdminNotesPage{
+		PageBase: a.newBase(r, "admin_notes", "内容管理", "admin"),
+		Notes:    notes,
+		Query:    q,
+		Total:    len(notes),
+	}
+	page.AdminTab = "notes"
+	a.render(w, r, "admin_notes", http.StatusOK, page)
+}
+
+func (a *App) handleAdminNotesAction(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	http.Redirect(w, r, "/admin/notes?ok=demo", http.StatusSeeOther)
+}
+
+// --- Export ---
+
+// AdminExportPage is the full-site export model.
+type AdminExportPage struct {
+	PageBase
+	NoteCount   int
+	UserCount   int
+	ImageCount  int
+	AvatarCount int
+}
+
+func (a *App) handleAdminExport(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	notes := a.visibleDemoNotes(viewerFromCtx(r), now)
+	images := 0
+	for _, n := range notes {
+		images += n.ImageCount
+	}
+	users, _ := store.ListUsers(r.Context(), a.DB())
+	page := &AdminExportPage{
+		PageBase:    a.newBase(r, "admin_export", "全站导出", "admin"),
+		NoteCount:   len(notes),
+		UserCount:   len(users) + len(a.demo.Authors),
+		ImageCount:  images,
+		AvatarCount: 0,
+	}
+	page.AdminTab = "export"
+	page.Flash = flashFor(r.URL.Query().Get("ok"))
+	a.render(w, r, "admin_export", http.StatusOK, page)
+}
+
+func (a *App) handleAdminExportPost(w http.ResponseWriter, r *http.Request) {
+	// M1 renders the full export UI; real ZIP streaming is implemented in M4.
+	http.Redirect(w, r, "/admin/export?ok=export_ready", http.StatusSeeOther)
+}
+
+// --- Logs ---
+
+// AdminLogsPage is the admin log model.
+type AdminLogsPage struct {
+	PageBase
+	Rows []LogRowView
+}
+
+func (a *App) handleAdminLogs(w http.ResponseWriter, r *http.Request) {
+	now := time.Now()
+	page := &AdminLogsPage{
+		PageBase: a.newBase(r, "admin_logs", "操作日志", "admin"),
+		Rows:     a.logRows(r, now, 60),
+	}
+	page.AdminTab = "logs"
+	a.render(w, r, "admin_logs", http.StatusOK, page)
+}
+
+// --- System ---
+
+// AdminSystemPage is the system/services model.
+type AdminSystemPage struct {
+	PageBase
+	Version       string
+	DataDir       string
+	ConfigPath    string
+	ListenAddr    string
+	ActiveListen  string
+	Uptime        string
+	StartText     string
+	GoVersion     string
+	OSArch        string
+	DBSize        string
+	ListenError   string
+	JustChanged   bool
+	NewAddr       string
+	NewAccessHint string
+	AppURL        string
+}
+
+func (a *App) uptimeText() string {
+	d := time.Since(a.startTime).Truncate(time.Second)
+	h := int(d.Hours())
+	m := int(d.Minutes()) % 60
+	s := int(d.Seconds()) % 60
+	if h > 0 {
+		return fmt.Sprintf("%d 小时 %d 分 %d 秒", h, m, s)
+	}
+	if m > 0 {
+		return fmt.Sprintf("%d 分 %d 秒", m, s)
+	}
+	return fmt.Sprintf("%d 秒", s)
+}
+
+func (a *App) dbSizeText() string {
+	total := int64(0)
+	for _, suffix := range []string{"", "-wal", "-shm"} {
+		if fi, err := os.Stat(db.FilePath(a.dataDir) + suffix); err == nil {
+			total += fi.Size()
+		}
+	}
+	return humanBytes(total)
+}
+
+func (a *App) buildAdminSystem(r *http.Request, ok string) *AdminSystemPage {
+	cfg := a.Config()
+	listen := ""
+	if cfg != nil {
+		listen = cfg.ListenAddr
+	}
+	page := &AdminSystemPage{
+		PageBase:     a.newBase(r, "admin_system", "系统", "admin"),
+		Version:      a.version,
+		DataDir:      a.dataDir,
+		ConfigPath:   config.Path(a.dataDir),
+		ListenAddr:   listen,
+		ActiveListen: a.ActiveListen(),
+		Uptime:       a.uptimeText(),
+		StartText:    formatAbsSec(a.startTime, a.loc),
+		GoVersion:    runtime.Version(),
+		OSArch:       runtime.GOOS + "/" + runtime.GOARCH,
+		DBSize:       a.dbSizeText(),
+		AppURL:       a.appURL(),
+	}
+	page.AdminTab = "system"
+	page.Flash = flashFor(ok)
+	return page
+}
+
+func (a *App) handleAdminSystem(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "admin_system", http.StatusOK, a.buildAdminSystem(r, r.URL.Query().Get("ok")))
+}
+
+func (a *App) newAccessHint(r *http.Request, newAddr string) string {
+	host, port, err := net.SplitHostPort(newAddr)
+	if err != nil {
+		return ""
+	}
+	scheme := "http"
+	if c := a.Config(); c != nil && strings.HasPrefix(c.AppURL, "https://") {
+		scheme = "https"
+	}
+	if host == "0.0.0.0" || host == "::" || host == "" {
+		reqHost := r.Host
+		if h, _, err := net.SplitHostPort(reqHost); err == nil {
+			reqHost = h
+		}
+		host = reqHost
+	}
+	return scheme + "://" + net.JoinHostPort(host, port)
+}
+
+func (a *App) handleAdminSystemListen(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	newAddr := strings.TrimSpace(r.PostFormValue("listen_addr"))
+	page := a.buildAdminSystem(r, "")
+	page.ListenAddr = newAddr // keep user's attempted value in the input
+	if err := config.ValidateListen(newAddr); err != nil {
+		page.ListenError = err.Error()
+		page.Flash = ""
+		a.render(w, r, "admin_system", http.StatusBadRequest, page)
+		return
+	}
+	oldAddr := ""
+	if c := a.Config(); c != nil {
+		oldAddr = c.ListenAddr
+	}
+	if err := a.Rebind(newAddr); err != nil {
+		page.ListenError = err.Error()
+		page.Flash = ""
+		a.render(w, r, "admin_system", http.StatusBadRequest, page)
+		return
+	}
+	a.adminLog(r, "system.listen", fmt.Sprintf("监听地址由 %s 更新为 %s", oldAddr, newAddr))
+	fresh := a.buildAdminSystem(r, "port")
+	fresh.JustChanged = true
+	fresh.NewAddr = newAddr
+	fresh.NewAccessHint = a.newAccessHint(r, newAddr)
+	a.render(w, r, "admin_system", http.StatusOK, fresh)
+}
+
+var _ = auth.HashToken

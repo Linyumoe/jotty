@@ -1,0 +1,126 @@
+{{define "page"}}
+<div class="settings-page">
+  <header class="page-head">
+    <h1 class="page-title">{{icon "settings"}}<span>账户设置</span></h1>
+    <p class="page-sub">管理你的头像、显示名、登录方式与头衔。</p>
+  </header>
+
+  {{if .Force}}<div class="form-alert form-alert--warning">{{icon "warning" "icon--sm"}}<span>管理员重置了你的密码，请立即在下方修改为只有你知道的新密码。</span></div>{{end}}
+  {{if index .Errors "general"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "general"}}</span></div>{{end}}
+
+  <section class="settings-card surface-card" aria-labelledby="set-profile">
+    <h2 class="section-title" id="set-profile">{{icon "person" "icon--sm"}}<span>个人资料</span></h2>
+    <div class="avatar-editor">
+      <div class="avatar-editor__preview" data-avatar-preview>{{template "avatar" .Viewer.Avatar}}</div>
+      <div class="avatar-editor__info">
+        <div class="avatar-editor__name">{{.Viewer.DisplayName}} <span class="muted-text">@{{.Viewer.Username}}</span></div>
+        <p class="muted-text">支持 JPG / PNG / WebP / GIF，最大 5MB，自动居中裁切为正方形并生成 96 / 256 两种尺寸。头像不计入图片配额，未设置时使用显示名首字与稳定色。</p>
+        <div class="avatar-editor__actions">
+          <input type="file" id="avatar-file-input" accept="image/jpeg,image/png,image/webp,image/gif" hidden data-avatar-input>
+          <button type="button" class="btn btn--tonal btn--sm" data-avatar-upload>{{icon "upload" "icon--sm"}}<span>上传头像</span></button>
+          <button type="button" class="btn btn--text btn--sm" data-avatar-reset>{{icon "refresh" "icon--sm"}}<span>恢复默认</span></button>
+        </div>
+      </div>
+    </div>
+
+    <div class="meta-grid">
+      <div class="meta-tile"><span class="meta-tile__label">账号 ID</span><span class="meta-tile__value">#{{.Viewer.ID}}</span></div>
+      <div class="meta-tile"><span class="meta-tile__label">角色</span><span class="meta-tile__value">{{if .Viewer.IsOwner}}站长（owner）{{else}}成员（user）{{end}}</span></div>
+      <div class="meta-tile"><span class="meta-tile__label">注册时间</span><span class="meta-tile__value">{{.Viewer.CreatedText}}</span></div>
+      <div class="meta-tile meta-tile--wide">
+        <span class="meta-tile__label">图片空间</span>
+        <span class="meta-tile__value">{{.UsedText}} / {{.QuotaText}}{{if lt .QuotaBytes 0}}<span class="muted-text">（站长不限空间）</span>{{else}}<span class="muted-text">（已使用 {{.QuotaPercent}}%）</span>{{end}}</span>
+        <div class="quota-bar" role="progressbar" aria-valuenow="{{.QuotaPercent}}" aria-valuemin="0" aria-valuemax="100" aria-label="图片空间使用"><span class="quota-bar__fill" style="width: {{.QuotaPercent}}%"></span></div>
+      </div>
+    </div>
+
+    <form class="form form--inline" action="/settings/profile" method="post" novalidate>
+      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      <label class="field field--grow">
+        <span class="field__label">显示名 <em>1–40 字符，留空则使用用户名</em></span>
+        <input class="text-input{{if index .Errors "display_name"}} is-invalid{{end}}" type="text" name="display_name" value="{{if index .Values "display_name"}}{{index .Values "display_name"}}{{else}}{{.Viewer.DisplayName}}{{end}}" maxlength="40" placeholder="{{.Viewer.Username}}">
+        {{if index .Errors "display_name"}}<span class="field__error">{{index .Errors "display_name"}}</span>{{end}}
+      </label>
+      <button class="btn btn--filled" type="submit">保存显示名</button>
+    </form>
+  </section>
+
+  <section class="settings-card surface-card" aria-labelledby="set-username">
+    <h2 class="section-title" id="set-username">{{icon "key" "icon--sm"}}<span>用户名</span></h2>
+    <p class="muted-text">用户名用于登录与主页地址 <code>/u/{{.Viewer.Username}}</code>。修改需要验证当前密码，修改后当前会话保留。</p>
+    <form class="form" action="/settings/username" method="post" novalidate>
+      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      <div class="form-row">
+        <label class="field field--grow">
+          <span class="field__label">新用户名 <em>2–20 字符，中英文 / 数字 / _ / -</em></span>
+          <input class="text-input{{if index .Errors "new_username"}} is-invalid{{end}}" type="text" name="new_username" value="{{index .Values "username"}}" autocomplete="username" maxlength="20" required placeholder="{{.Viewer.Username}}">
+          {{if index .Errors "new_username"}}<span class="field__error">{{index .Errors "new_username"}}</span>{{end}}
+        </label>
+        <label class="field field--grow">
+          <span class="field__label">当前密码</span>
+          <input class="text-input{{if index .Errors "username_current_password"}} is-invalid{{end}}" type="password" name="current_password" autocomplete="current-password" required maxlength="72" placeholder="验证身份">
+          {{if index .Errors "username_current_password"}}<span class="field__error">{{index .Errors "username_current_password"}}</span>{{end}}
+        </label>
+      </div>
+      <div class="form-actions"><button class="btn btn--tonal" type="submit">{{icon "edit" "icon--sm"}}<span>修改用户名</span></button></div>
+    </form>
+  </section>
+
+  <section class="settings-card surface-card" aria-labelledby="set-password">
+    <h2 class="section-title" id="set-password">{{icon "lock" "icon--sm"}}<span>修改密码</span></h2>
+    <p class="muted-text">修改成功后，除当前设备外的其他登录会话会被全部退出。</p>
+    {{if index .Errors "password"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "password"}}</span></div>{{end}}
+    <form class="form" action="/settings/password" method="post" novalidate>
+      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      <div class="form-row">
+        <label class="field field--grow">
+          <span class="field__label">当前密码</span>
+          <input class="text-input{{if index .Errors "password_current_password"}} is-invalid{{end}}" type="password" name="current_password" autocomplete="current-password" required maxlength="72">
+          {{if index .Errors "password_current_password"}}<span class="field__error">{{index .Errors "password_current_password"}}</span>{{end}}
+        </label>
+        <label class="field field--grow">
+          <span class="field__label">新密码 <em>8–72 字符</em></span>
+          <input class="text-input{{if index .Errors "new_password"}} is-invalid{{end}}" type="password" name="new_password" autocomplete="new-password" required maxlength="72">
+          {{if index .Errors "new_password"}}<span class="field__error">{{index .Errors "new_password"}}</span>{{end}}
+        </label>
+        <label class="field field--grow">
+          <span class="field__label">确认新密码</span>
+          <input class="text-input{{if index .Errors "password_confirm"}} is-invalid{{end}}" type="password" name="password_confirm" autocomplete="new-password" required maxlength="72">
+          {{if index .Errors "password_confirm"}}<span class="field__error">{{index .Errors "password_confirm"}}</span>{{end}}
+        </label>
+      </div>
+      <div class="form-actions"><button class="btn btn--filled" type="submit">{{icon "lock" "icon--sm"}}<span>更新密码</span></button></div>
+    </form>
+  </section>
+
+  <section class="settings-card surface-card" aria-labelledby="set-title">
+    <h2 class="section-title" id="set-title">{{icon "tag" "icon--sm"}}<span>我的头衔</span></h2>
+    <p class="muted-text">头衔仅作展示，不代表任何权限。只能从站长已授予的头衔中单选佩戴，点选即保存。</p>
+    {{if .GrantedTitles}}
+    <div class="title-wear" data-title-wear data-csrf="{{.CSRFToken}}">
+      <button type="button" class="title-option{{if eq .CurrentTitleID 0}} is-active{{end}}" data-title-id="0" data-title-name="">
+        <span class="title-option__none">不显示头衔</span>{{icon "check" "icon--sm" "title-option__check"}}
+      </button>
+      {{range .GrantedTitles}}
+      <button type="button" class="title-option{{if eq $.CurrentTitleID .ID}} is-active{{end}}" data-title-id="{{.ID}}" data-title-name="{{.Name}}">
+        <span class="title-chip {{titleClass .Color}}">{{.Name}}</span>{{icon "check" "icon--sm" "title-option__check"}}
+      </button>
+      {{end}}
+    </div>
+    <p class="muted-text title-wear__hint">当前佩戴：<span data-current-title>{{if .Viewer.Title}}{{.Viewer.Title.Name}}{{else}}不显示{{end}}</span> · 头衔切换限流 20 次/小时</p>
+    {{else}}
+    <div class="empty-state empty-state--compact">
+      <div class="empty-state__art">{{icon "tag"}}</div>
+      <h3 class="empty-state__title">暂未获得头衔</h3>
+      <p class="empty-state__text">等待站长为你授予头衔后，就可以在这里选择佩戴。</p>
+    </div>
+    {{end}}
+  </section>
+
+  <section class="settings-card surface-card settings-card--future" aria-labelledby="set-tokens">
+    <h2 class="section-title" id="set-tokens">{{icon "key" "icon--sm"}}<span>API 令牌</span><span class="soon-badge">M5 开放</span></h2>
+    <p class="muted-text">用于通过 <code>POST /api/v1/memos</code> 发布笔记（60 次/小时）。令牌仅显示一次且只保存哈希，当前版本暂未开放创建。</p>
+    <button type="button" class="btn btn--outlined" disabled>{{icon "key" "icon--sm"}}<span>创建令牌（敬请期待）</span></button>
+  </section>
+</div>
+{{end}}

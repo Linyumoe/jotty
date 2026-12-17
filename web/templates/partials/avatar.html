@@ -1,0 +1,1 @@
+{{define "avatar"}}<span class="avatar avatar--{{.Size}}{{if .URL}} avatar--img{{end}}" style="--avatar-color: {{.Color}}" aria-hidden="true">{{if .URL}}<img class="avatar__img" src="{{.URL}}" alt="" width="48" height="48" loading="lazy" decoding="async">{{end}}<span class="avatar__initial">{{.Initial}}</span></span>{{end}}

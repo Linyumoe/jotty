@@ -1,0 +1,36 @@
+{{define "page"}}
+<div class="admin-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">{{icon "article"}}<span>内容管理</span></h1>
+      <p class="page-sub">仅展示当前可见范围内的笔记（不含他人「仅自己」）。站长可删除任意可见笔记。</p>
+    </div>
+    <form class="admin-search" action="/admin/notes" method="get" role="search">
+      <span class="search__icon" aria-hidden="true">{{icon "search" "icon--sm"}}</span>
+      <input class="text-input text-input--sm" type="text" name="q" value="{{.Query}}" placeholder="按用户名或关键词筛选" aria-label="筛选笔记" maxlength="100">
+      <button class="btn btn--tonal btn--sm" type="submit">筛选</button>
+      {{if .Query}}<a class="btn btn--text btn--sm" href="/admin/notes">清除</a>{{end}}
+    </form>
+  </header>
+  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+
+  <div class="info-strip">{{icon "info" "icon--sm"}}<span>共 {{.Total}} 条{{if .Query}}（关键词：{{.Query}}）{{end}}。他人「仅自己」的笔记永远不会出现在这里；删除操作即时永久生效并清理关联图片文件（本里程碑为演示反馈）。</span></div>
+
+  <div class="admin-notes-list" data-admin-notes>
+    {{range .Notes}}{{template "note_card" .}}{{else}}
+    <div class="empty-state">
+      <div class="empty-state__art">{{icon "article"}}</div>
+      <h3 class="empty-state__title">{{if .Query}}没有匹配的笔记{{else}}还没有笔记{{end}}</h3>
+      <p class="empty-state__text">{{if .Query}}换个关键词试试，或者清除筛选查看全部内容。{{else}}成员发布笔记后会显示在这里。{{end}}</p>
+      {{if .Query}}<a class="btn btn--tonal" href="/admin/notes">清除筛选</a>{{end}}
+    </div>
+    {{end}}
+  </div>
+
+  <form id="admin-note-action-form" action="/admin/notes/action" method="post" hidden>
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <input type="hidden" name="action" value="">
+    <input type="hidden" name="note_id" value="">
+  </form>
+</div>
+{{end}}

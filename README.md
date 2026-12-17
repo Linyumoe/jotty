@@ -1,0 +1,299 @@
+# Jotty（小记）· 碎片笔记站
+
+Jotty 是一个可以自己托管的碎片笔记站：Go 单二进制、内嵌 SQLite（纯 Go，WAL，无 cgo）、服务端渲染 + 原生 JS 的 Material Design 3 界面，支持动态取色与完整的浅色 / 深色主题。
+
+> 当前里程碑：**M1**。全站 UI、演示数据集、安装向导、`jotty init`、登录会话、账户设置（显示名 / 用户名 / 密码）、后台系统页运行时改端口、`install.sh` 一键脚本与 CI/Release 均已交付。笔记发布、图片上传、真实成员管理等写入功能在界面上提供完整交互与视觉反馈（演示模式提示），将在 M2–M4 逐步接线持久化；详见文末 [M1 范围](#m1-范围与路线图)。
+
+---
+
+## 功能特性
+
+- **时间线 / 归档**：按日期分组的卡片流、置顶、当日新笔记、折叠展开、图片网格、表情反应、标签，桌面 / 平板 / 手机三端响应式适配。
+- **内联编辑器**：首页顶部直接写笔记；Markdown（粗体、斜体、删除线、上标 `^x^`、下标 `~x~`、代码、引用、列表、任务列表、表格、链接）；格式工具栏 + 快捷键（`N` 新笔记、`/` 搜索、`Ctrl/Cmd+B/I/Enter`）；实时预览（`POST /api/preview`，服务端渲染 + 白名单清洗）。
+- **三档可见性**：公开 / 仅登录 / 仅自己；不可见内容在时间线、详情、搜索、用户主页、热力图、RSS 中一律按不可见处理，访问返回 404 不泄露存在性。
+- **详情页、用户主页与热力图**：近 12 个月发帖热力图、`?date=YYYY-MM-DD` 筛选、头像与头衔展示。
+- **搜索与发现**：按正文、标签、作者搜索；标签云聚合；严格按可见性过滤。
+- **动态取色（Material Color Utilities）**：基于种子色生成完整 MD3 色板，支持 12 个预设色与自定义种子色、浅色 / 深色 / 跟随系统、圆形揭幕过渡动画（支持 `prefers-reduced-motion` 降级）。按 SPEC 采用 `SchemeExpressive`（2025 spec）生成配色。
+- **账户与安全**：argon2id 密码哈希；随机会话令牌（库内存 SHA-256）、`HttpOnly` + `SameSite=Lax` Cookie；CSRF 防护（会话 HMAC 令牌 + 匿名双提交 Cookie + `Origin`/`Sec-Fetch-Site` 校验）；CSP nonce 与安全响应头；登录失败限流与锁定；注册 / 限流记录。
+- **安装向导与 CLI**：未安装时访问任意页面进入 `/install` 创建站长账号；`jotty init` 等价无头初始化；`jotty passwd / backup / restore / version`。
+- **后台管理**：概览、站点设置、外观设置（默认主题 / 种子色）、存储与限流设置、成员管理、头衔库、内容管理、全站导出、操作日志、系统信息与**运行时修改监听端口**（新端口绑定成功并持久化后才切换，失败回滚）。
+- **一键脚本 `install.sh`**：随机端口（20000–29999）、随机用户名（`jotty_xxxx`）、随机 16 位密码；systemd 托管；彩色菜单完成更新 / 卸载 / 状态 / 重置密码 / 启停 / 备份恢复 / 改端口 / 防火墙 / 更新脚本 / 关于。
+
+---
+
+## 快速开始
+
+### 方式一：一键脚本安装（推荐，Linux + systemd）
+
+要求：Linux（amd64 / arm64）、root、systemd、`curl` 或 `wget`、`sha256sum`。
+
+```bash
+curl -fsSL https://raw.githubusercontent.com/Linyumoe/jotty/main/install.sh | sudo bash
+```
+
+脚本会：
+
+1. 从 GitHub Releases 下载对应架构的 `jotty-linux-<arch>`，用 `SHA256SUMS` 校验；
+2. 创建 `jotty` 系统用户（nologin）；
+3. 随机生成端口、`jotty_xxxx` 用户名与 16 位密码，执行 `jotty init` 写入 `/opt/jotty/data`（目录权限 `0700`）；
+4. 写入并启动 `/etc/systemd/system/jotty.service`，等待 `/__health` 返回 `jotty-health-ok`；
+5. 如检测到活跃的 ufw / firewalld，自动放行对应端口；
+6. 将自身安装为 `/usr/local/bin/jotty`，并打印访问地址、用户名与密码（同时写入 `/opt/jotty/install-info.txt`，权限 `0600`）；
+7. 提示按云厂商安全组放行端口。
+
+安装完成后，在任意目录执行：
+
+```bash
+sudo jotty        # 打开管理菜单
+```
+
+菜单项：
+
+| 编号 | 功能 |
+| --- | --- |
+| 1 | 安装 / 初始化 |
+| 2 | 更新（自动备份 → 替换 → 健康检查，失败自动回滚） |
+| 3 | 卸载（需手动输入 `delete` 才执行，删除 `/opt/jotty` 全部数据与命令） |
+| 4 | 查看运行状态 |
+| 5 | 查看登录信息 / 重置密码（按 `r`） |
+| 6 / 7 / 8 | 启动 / 停止 / 重启 |
+| 9 | 备份（`jotty backup`，默认输出到 `/opt/jotty/backups/`） |
+| 10 | 恢复（`jotty restore`，停服务 → 校验还原 → 启动 → 健康检查） |
+| 11 | 修改端口（更新 `config.json` → 重启 → 失败回滚） |
+| 12 | 防火墙放行提示 / 操作 |
+| 13 | 更新管理脚本本身 |
+| 14 | 修复 systemd 服务 |
+| 15 | 关于 |
+| 0 | 退出 |
+
+也可直接使用子命令（无需交互）：
+
+```bash
+sudo jotty install | update | uninstall | status | info | start | stop | restart \
+     | port | backup | restore | firewall | update-script | repair | about | menu | help
+```
+
+### 方式二：手动二进制 + systemd + 反向代理
+
+适合已有 Nginx / Caddy 的主机或希望自己控制目录结构的场景。
+
+```bash
+# 1. 下载并校验（以 amd64 为例，arm64 替换为 jotty-linux-arm64）
+sudo mkdir -p /opt/jotty/data
+cd /tmp
+curl -fLO https://github.com/Linyumoe/jotty/releases/latest/download/jotty-linux-amd64
+curl -fLO https://github.com/Linyumoe/jotty/releases/latest/download/SHA256SUMS
+sha256sum -c SHA256SUMS --ignore-missing
+sudo install -m 0755 jotty-linux-amd64 /opt/jotty/jotty
+
+# 2. 创建运行用户并初始化（示例：公网地址 https://notes.example.com）
+sudo useradd --system --no-create-home --shell /usr/sbin/nologin jotty
+sudo chown -R jotty:jotty /opt/jotty
+sudo -u jotty /opt/jotty/jotty init \
+  --data-dir /opt/jotty/data \
+  --listen 127.0.0.1:28080 \
+  --site-url https://notes.example.com \
+  --username yourname --password 'your-strong-password' --display-name '站长'
+```
+
+> `jotty init` 会写入 `data/config.json`（`0600`）、创建 SQLite 数据库与全部表、建立 owner 账号。若不加 `--site-url`，默认使用 `http://127.0.0.1:8080` 风格的本机地址；监听默认 `127.0.0.1:8080`。可通过 `jotty init --help` 查看参数。
+
+使用仓库附带的 `jotty.service`（按需修改 `ExecStart` 中的 `--data-dir`：
+
+```ini
+[Service]
+User=jotty
+Group=jotty
+WorkingDirectory=/opt/jotty
+ExecStart=/opt/jotty/jotty serve --data-dir /opt/jotty/data
+```
+
+```bash
+sudo cp jotty.service /etc/systemd/system/jotty.service
+sudo systemctl daemon-reload
+sudo systemctl enable --now jotty
+curl http://127.0.0.1:28080/__health   # => jotty-health-ok
+```
+
+#### Caddy 反代示例
+
+```caddyfile
+notes.example.com {
+    encode zstd gzip
+    reverse_proxy 127.0.0.1:28080
+    request_body {
+        max_size 16MB
+    }
+}
+```
+
+#### Nginx 反代示例
+
+```nginx
+server {
+    listen 443 ssl http2;
+    server_name notes.example.com;
+    # ssl_certificate / ssl_certificate_key ...
+    client_max_body_size 16m;
+
+    location / {
+        proxy_pass http://127.0.0.1:28080;
+        proxy_set_header Host $host;
+        proxy_set_header X-Forwarded-For $proxy_add_x_forwarded_for;
+        proxy_set_header X-Forwarded-Proto $scheme;
+        proxy_http_version 1.1;
+    }
+}
+```
+
+反代后请把 `data/config.json` 中的 `app_url` 改为对外 `https://` 地址（或后台「站点设置」里修改），并确认 `trusted_proxies` 包含反代所在地址（默认含 `127.0.0.1`、`::1`）。
+
+### 方式三：1Panel / 宝塔面板
+
+1. 在面板中创建站点或「进程守护」项目：
+   - 启动命令：`/opt/jotty/jotty serve --data-dir /opt/jotty/data`
+   - 运行目录：`/opt/jotty`
+2. 先执行一次初始化（例如 `sudo -u jotty /opt/jotty/jotty init --data-dir /opt/jotty/data --listen 127.0.0.1:28080 --site-url https://notes.example.com --username yourname --password '...'`），或启动后打开站点按安装向导创建 owner。
+3. 在站点配置反向代理到 `127.0.0.1:28080`，上传限制设为 `≥ 16m`，透传 `Host` / `X-Forwarded-For` / `X-Forwarded-Proto`。
+4. 申请 Let's Encrypt 证书并开启强制 HTTPS。
+
+> **安装抢注警告**：网页安装向导没有额外口令保护。若以公网可达方式启动且尚未初始化，请第一时间打开站点完成安装，或直接使用 `jotty init` / 一键脚本初始化。若被他人抢注，可停止服务并删除 `data/` 后重新初始化。
+
+---
+
+## 日常管理
+
+### 命令行
+
+```text
+jotty serve   [--data-dir ./data] [--listen 127.0.0.1:8080]   启动站点（默认子命令）
+jotty init    --data-dir <dir> --username <name> --password <pw> \
+              [--listen 0.0.0.0:28080] [--site-url http://host:port] [--display-name <name>]
+jotty passwd  --data-dir <dir> --username <name> --password <new-pw>
+jotty backup  --data-dir <dir> --out /path/outside/data.zip
+jotty restore --data-dir <dir> --from /path/backup.zip
+jotty version
+```
+
+- `passwd` 会重置指定用户密码、要求下次登录强制改密，并吊销其全部会话。
+- `backup` 使用 SQLite `VACUUM INTO` 生成一致性快照，连同 `config.json`、`uploads/`、`private_uploads/`、`avatars/` 打包为 ZIP；输出路径**必须位于数据目录之外**。
+- `restore` 会校验 ZIP 条目（拒绝路径穿越与非法条目）与 SQLite 文件头，原子替换数据目录内容，失败自动回滚；**请先停止服务再执行**。
+
+### 所有者忘记密码
+
+在 `data/config.json` 中把 `recovery_token` 填为一个 ≥ 24 位的自定口令（默认空 = 禁用该入口），然后访问 `/owner/recover`，凭口令重置 owner 密码（限流 5 次/小时）。**用完后请立即清空 `recovery_token`。**
+
+服务器本机可用 `jotty passwd --username <owner> --password <新密码>` 直接重置，或在管理菜单选 5 后按 `r`。
+
+### 备份与恢复
+
+- 后台页面：`/admin/export` 可导出全站数据 ZIP（含非公开内容，需二次确认）。
+- 服务器备份：`sudo jotty backup`（或菜单 9），恢复用 `sudo jotty restore`（或菜单 10，会先停服务）。
+- 更新前脚本会自动备份到 `/opt/jotty/backups/`。
+
+### 配额与限流（默认值）
+
+- 普通用户存储配额 200 MB（全部变体字节之和，不含头像）；owner 不限。后台成员管理可覆盖单人配额。
+- 发帖 ≤ 20 条/小时/用户，上传 ≤ 40 张/小时/用户，头像 ≤ 10 次/小时，头衔切换 ≤ 20 次/小时。
+- 媒体与头像请求共用 60 次/分、600 次/10 分/IP 的限流。
+- 登录失败 5 次/IP 锁定 15 分钟；注册 3 次/小时/IP；反应 30 次/分。
+- 所有阈值均可在后台「存储与限流」页调整。
+
+---
+
+## 配置与数据目录
+
+默认数据目录为 `./data`（脚本安装为 `/opt/jotty/data`）：
+
+```text
+data/
+├── config.json          # 0600：监听地址、app_url、session_secret、recovery_token、trusted_proxies、timezone 等
+├── app.db               # SQLite（WAL）：users / tokens / titles / user_titles / sessions / memos / memo_images /
+│                        # reactions / settings / login_attempts / rate_limits / admin_logs 等
+├── uploads/             # 公开图片
+├── private_uploads/     # 非公开图片
+└── avatars/             # 自定义头像
+```
+
+- 备份数据目录时请连同 `config.json` 一起保存；不要把数据目录提交到版本库（`.gitignore` 已忽略 `data/`、`*.db`、`*.zip` 等）。
+- `session_secret` 泄露等同于会话伪造风险，`config.json` 权限必须保持 `0600`。
+
+---
+
+## 安全与隐私提示
+
+- **公开笔记与图片对所有访客可见，请勿发布敏感信息。**「仅登录」对任何已登录用户可见；「仅自己」只有作者本人可见（owner 也无权查看或删除他人的「仅自己」笔记）。
+- **头像、显示名、用户名、头衔**属于公开资料；头衔纯装饰、不代表任何权限，请勿创建「官方 / 管理员 / 站长」等易混淆头衔。
+- 媒体与头像通过受控路由提供，不可站外直链；私有媒体未授权一律 404。
+- 请通过 HTTPS 对外提供服务（Caddy 自动证书或面板 SSL），并在云厂商安全组中仅放行 80/443 或你的自定义端口。
+- 若使用网页安装向导，请参考上文「安装抢注」提示尽快完成初始化。
+- **动态取色能力边界**：网页无法读取手机壁纸或系统的 Material You 调色板，只能自动跟随系统明暗模式；如需壁纸取色，请在「外观设置」中选择种子色（12 个预设或自定义）。
+- 默认输出 `robots: noindex`，可在后台「站点设置」开启索引；页脚可配置备案号与说明。
+
+---
+
+## 开发与测试
+
+要求 Go ≥ 1.22（`go.mod` 中使用当前工具链版本）。前端无需构建步骤即可运行；只有修改动态取色 vendor 或全量色板 token 时才需要 Node 脚本：
+
+```bash
+# 语法检查与测试
+go vet ./...
+go test ./...
+
+# 本地运行
+go build -o jotty ./cmd/jotty
+./jotty init --data-dir ./data --listen 127.0.0.1:28080 \
+  --site-url http://127.0.0.1:28080 --username admin --password 'Passw0rd!234' --display-name '站长'
+./jotty serve --data-dir ./data
+
+# 重新生成动态取色色板（可选）
+# npm i --no-save @material/material-color-utilities esbuild
+# node scripts/gen-tokens.mjs    # 更新 web/static/css/tokens.css
+# esbuild scripts/mcu-entry.js --bundle --format=iife --global-name=JottyMCU \
+#   --minify --outfile=web/static/js/vendor/mcu.js
+```
+
+仓库结构：
+
+```text
+cmd/jotty/             CLI 入口（serve / init / passwd / backup / restore / version）
+internal/auth/         argon2id、输入校验、会话与 CSRF 令牌
+internal/config/       data/config.json 读写与校验
+internal/db/           SQLite 打开、PRAGMA、迁移建表
+internal/store/        用户、会话、设置、限流、日志等数据访问
+internal/ops/          安装、改密、备份、恢复
+internal/markdown/     Markdown 渲染与 XSS 清洗
+internal/demo/         内置演示数据集与演示图片/笔记
+internal/server/       HTTP 路由、页面模型、后台与 API 处理
+web/                   embed 的模板、CSS、JS、演示资源
+scripts/               动态取色构建脚本
+install.sh             一键安装 / 管理脚本
+jotty.service          systemd 单元示例
+.github/workflows/     CI（vet / test / 交叉编译）与 Release（双架构产物）
+```
+
+### CI / Release
+
+- 推送到 `main` 或提交 PR：运行 `go vet ./...`、`go test ./...`、交叉编译 linux amd64/arm64，并检查 `install.sh` 语法。
+- 推送 `v*` 标签：构建并发布 GitHub Release，产物包含 `jotty-linux-amd64`、`jotty-linux-arm64`、`SHA256SUMS`、`jotty.service`、`install.sh`。
+
+---
+
+## M1 范围与路线图
+
+**M1 已真实可用**：网页安装向导、`jotty init` / `passwd` / `backup` / `restore` / `version`、安装脚本、登录 / 登出 / 会话、注册、账户设置修改显示名 / 用户名 / 密码、后台系统页运行时改监听端口（失败回滚）、站点 / 外观 / 存储设置落库生效、后台只读页面与演示交互。
+
+**M1 演示数据渲染（后续里程碑接线）**：内置 5 位作者 / 29 条笔记 / 5 条虚拟访客笔记（含置顶、仅登录、仅自己、那年今日、演示 SVG 图片）用于完整浏览全站 UI；发帖、上传图片、表情反应、成员管理操作（禁用 / 删除 / 重置密码 / 配额 / 授予头衔）、头衔库增删改在 M1 中为界面交互与「演示模式」提示，不落库；后台导出为预览交互。
+
+**M2–M4**：真实笔记 CRUD 与图片处理（WebP 三档、配额、私有媒体隔离）、头像上传与头衔持久化、RSS / 热力图真实数据、全站导出 ZIP、安全加固与验收。
+
+---
+
+## 常见问题
+
+- **访问显示安装向导 / 想重新安装**：停止服务后删除 `data/` 目录再启动即可重新初始化。
+- **后台改了端口后连不上**：新地址已即时生效并写入 `config.json`；请确认云安全组 / 防火墙放行新端口。若新端口绑定失败，旧端口会保持可用并在页面提示。
+- **执行 `jotty` 没反应 / command not found**：`install.sh` 会安装到 `/usr/local/bin/jotty`；若使用手动部署，请用绝对路径运行或自行创建软链接。
+- **备份失败提示路径在数据目录内**：请把 `--out` 指向数据目录之外的位置，例如 `/opt/jotty/backups/backup-$(date +%Y%m%d-%H%M%S).zip`。
+- **从旧版本更新**：`sudo jotty update`（或菜单 2）会自动备份、替换二进制、重启并做健康检查，失败自动回滚到旧二进制。

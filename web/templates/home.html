@@ -1,0 +1,51 @@
+{{define "page"}}
+<section class="home" aria-label="首页时间线">
+  {{if .Viewer}}
+  <div id="editor" class="home__editor">{{template "editor" (dict "Mode" "home" "Viewer" .Viewer)}}</div>
+  {{else}}
+  <div id="editor" class="editor-guest surface-card">
+    <div class="editor-guest__text">
+      <span class="editor-guest__icon">{{icon "edit"}}</span>
+      <span>登录后即可发布笔记，把此刻的想法留在这里。</span>
+    </div>
+    <div class="editor-guest__actions">
+      <a class="btn btn--filled btn--sm" href="/login?next=/">登录</a>
+      {{if .Site.RegistrationOpen}}<a class="btn btn--tonal btn--sm" href="/register">注册</a>{{end}}
+    </div>
+  </div>
+  {{end}}
+
+  <div class="timeline" id="timeline" data-initial-batch="{{.InitialBatch}}" aria-label="笔记时间线">
+    {{range .Groups}}
+    <section class="tl-group" data-date-group="{{.Key}}">
+      <h2 class="tl-group__head"><span class="tl-group__label">{{.Label}}</span><span class="tl-group__weekday">{{.Weekday}}</span></h2>
+      <div class="tl-group__notes">
+        {{range .Notes}}{{template "note_card" .}}{{end}}
+      </div>
+    </section>
+    {{else}}
+    <div class="empty-state">
+      <div class="empty-state__art">{{icon "sparkle"}}</div>
+      <h2 class="empty-state__title">写下第一条想法吧</h2>
+      <p class="empty-state__text">这里还很安静。登录后就可以在顶部直接记录此刻的念头。</p>
+      {{if not .Viewer}}<a class="btn btn--filled" href="/login?next=/">去登录</a>{{end}}
+    </div>
+    {{end}}
+    <div class="timeline__end" id="timeline-end" hidden>
+      <span class="timeline__end-icon">{{icon "check_circle" "icon--sm"}}</span><span>已经看完了全部 {{.TotalVisible}} 条笔记</span>
+    </div>
+  </div>
+
+  <template id="skeleton-card-template">
+    <div class="note-card note-card--skeleton" aria-hidden="true">
+      <div class="note-card__head">
+        <div class="skeleton skeleton--avatar"></div>
+        <div class="skeleton-rows"><div class="skeleton skeleton--line skeleton--w40"></div><div class="skeleton skeleton--line skeleton--w20"></div></div>
+      </div>
+      <div class="skeleton skeleton--line skeleton--w90"></div>
+      <div class="skeleton skeleton--line skeleton--w75"></div>
+      <div class="skeleton skeleton--line skeleton--w50"></div>
+    </div>
+  </template>
+</section>
+{{end}}

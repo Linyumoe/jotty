@@ -1,0 +1,97 @@
+{{define "layout"}}
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-seed="#6750A4">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>安装 Jotty 小记</title>
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="theme-color" content="#fff7fd" id="theme-color-meta">
+  <link rel="icon" href="{{asset "favicon.svg"}}" type="image/svg+xml">
+  <link rel="stylesheet" href="{{asset "css/tokens.css"}}">
+  <link rel="stylesheet" href="{{asset "css/app.css"}}">
+  <script nonce="{{.Nonce}}">
+  (function () {
+    var d = document.documentElement;
+    var dark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    d.setAttribute('data-theme', dark ? 'dark' : 'light');
+    d.classList.add('js');
+  })();
+  </script>
+</head>
+<body class="page-install">
+{{template "icons_sprite"}}
+<main class="install">
+  <section class="install__intro" aria-label="产品介绍">
+    <div class="install__brand">
+      <span class="brand-mark brand-mark--xl" aria-hidden="true">J</span>
+      <div>
+        <div class="install__logo-name">Jotty <span>小记</span></div>
+        <div class="install__logo-sub">自托管的碎片笔记站</div>
+      </div>
+    </div>
+    <h1 class="install__headline">把零碎的念头，<br>收进自己的小站。</h1>
+    <p class="install__lead">一个安静的角落：写下、收藏、回看。所有数据都留在你自己的服务器上。</p>
+    <ul class="install__features">
+      <li><span class="install__feature-icon">{{icon "dns"}}</span><span><strong>单二进制 Go 服务</strong><em>无运行时依赖，SQLite 单文件数据库</em></span></li>
+      <li><span class="install__feature-icon">{{icon "image"}}</span><span><strong>图片本地存储</strong><em>WebP 三档变体，受控路由输出</em></span></li>
+      <li><span class="install__feature-icon">{{icon "palette"}}</span><span><strong>Material Design 3</strong><em>动态取色、明暗主题与流畅动效</em></span></li>
+      <li><span class="install__feature-icon">{{icon "shield"}}</span><span><strong>权限清晰</strong><em>公开 / 仅登录 / 仅自己，404 不泄露存在性</em></span></li>
+    </ul>
+    <p class="install__foot">安装向导只会执行一次，完成后本页面将自动失效。</p>
+  </section>
+
+  <section class="install__panel" aria-labelledby="install-title">
+    <div class="install-card">
+      <div class="install-card__head">
+        <span class="eyebrow">{{icon "sparkle" "icon--xs"}}<span>首次使用 · 安装向导</span></span>
+        <h2 class="install-card__title" id="install-title">创建你的站点</h2>
+        <p class="install-card__sub">填写站点地址与站长（owner）账号，几十秒内完成初始化。</p>
+      </div>
+      {{if .General}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{.General}}</span></div>{{end}}
+      <form class="form" action="/install" method="post" novalidate id="install-form">
+        <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+        <label class="field">
+          <span class="field__label">站点地址 <em>用于生成笔记永久链接与 RSS</em></span>
+          <input class="text-input{{if index .Errors "site_url"}} is-invalid{{end}}" type="url" name="site_url" value="{{.SiteURL}}" required placeholder="http://203.0.113.10:20000" autocomplete="url" inputmode="url">
+          {{if index .Errors "site_url"}}<span class="field__error">{{index .Errors "site_url"}}</span>{{end}}
+        </label>
+        <div class="form-row">
+          <label class="field field--grow">
+            <span class="field__label">管理员用户名 <em>2–20 字符</em></span>
+            <input class="text-input{{if index .Errors "username"}} is-invalid{{end}}" type="text" name="username" value="{{.Username}}" required maxlength="20" placeholder="例如：linyu" autocomplete="username" autofocus>
+            {{if index .Errors "username"}}<span class="field__error">{{index .Errors "username"}}</span>{{end}}
+          </label>
+          <label class="field field--grow">
+            <span class="field__label">显示名 <em>可选，留空使用用户名</em></span>
+            <input class="text-input{{if index .Errors "display_name"}} is-invalid{{end}}" type="text" name="display_name" value="{{.DisplayName}}" maxlength="40" placeholder="别人看到的名字">
+            {{if index .Errors "display_name"}}<span class="field__error">{{index .Errors "display_name"}}</span>{{end}}
+          </label>
+        </div>
+        <div class="form-row">
+          <label class="field field--grow">
+            <span class="field__label">密码 <em>8–72 字符</em></span>
+            <input class="text-input{{if index .Errors "password"}} is-invalid{{end}}" type="password" name="password" required maxlength="72" placeholder="至少 8 个字符" autocomplete="new-password">
+            {{if index .Errors "password"}}<span class="field__error">{{index .Errors "password"}}</span>{{end}}
+          </label>
+          <label class="field field--grow">
+            <span class="field__label">确认密码</span>
+            <input class="text-input{{if index .Errors "password_confirm"}} is-invalid{{end}}" type="password" name="password_confirm" required maxlength="72" placeholder="再输入一次" autocomplete="new-password">
+            {{if index .Errors "password_confirm"}}<span class="field__error">{{index .Errors "password_confirm"}}</span>{{end}}
+          </label>
+        </div>
+        <button class="btn btn--filled btn--full btn--lg" type="submit">
+          <span>完成安装并进入站点</span>{{icon "arrow_forward" "icon--sm"}}
+        </button>
+      </form>
+      <div class="install-card__note">
+        <span>{{icon "info" "icon--sm"}}</span>
+        <p>安装会创建 <code>data/config.json</code>（0600）、SQLite 数据库并写入初始 owner 账号。安装完成后可用该账号登录；没有邮箱验证，请妥善保管密码。</p>
+      </div>
+    </div>
+    <p class="install__version">Jotty {{.Version}} · © {{.Year}} · 数据保存在服务器本地</p>
+  </section>
+</main>
+</body>
+</html>
+{{end}}

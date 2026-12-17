@@ -1,0 +1,44 @@
+{{define "page"}}
+<div class="auth-page">
+  <div class="auth-card surface-card">
+    <div class="auth-card__brand">
+      <span class="brand-mark brand-mark--lg" aria-hidden="true">J</span>
+      <h1 class="auth-card__title">{{if .Closed}}暂停注册{{else}}创建账号{{end}}</h1>
+      <p class="auth-card__sub">{{if .Closed}}站长暂时关闭了新用户注册。{{else}}加入 {{.Site.Title}}，拥有自己的碎片笔记空间。{{end}}</p>
+    </div>
+    {{if .Closed}}
+    <div class="form-alert form-alert--info">{{icon "info" "icon--sm"}}<span>当前暂停注册，已有账号仍可正常登录。</span></div>
+    <a class="btn btn--filled btn--full" href="/login"><span>去登录</span>{{icon "arrow_forward" "icon--sm"}}</a>
+    {{else}}
+    {{if .Error}}<div class="form-alert form-alert--error form-alert--shake" role="alert">{{icon "error" "icon--sm"}}<span>{{.Error}}</span></div>{{end}}
+    <div class="form-alert form-alert--info">{{icon "info" "icon--sm"}}<span>{{.Notice}}</span></div>
+    <form class="form" action="/register" method="post" novalidate>
+      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      <input type="hidden" name="next" value="{{.Next}}">
+      <label class="field">
+        <span class="field__label">用户名 <em>2–20 字符，中英文 / 数字 / _ / -</em></span>
+        <input class="text-input{{if index .Errors "username"}} is-invalid{{end}}" type="text" name="username" value="{{.Username}}" autocomplete="username" required maxlength="20" placeholder="例如：xiaoman">
+        {{if index .Errors "username"}}<span class="field__error">{{index .Errors "username"}}</span>{{end}}
+      </label>
+      <label class="field">
+        <span class="field__label">显示名 <em>可选，1–40 字符，留空使用用户名</em></span>
+        <input class="text-input{{if index .Errors "display_name"}} is-invalid{{end}}" type="text" name="display_name" value="{{.Display}}" maxlength="40" placeholder="别人看到的名字">
+        {{if index .Errors "display_name"}}<span class="field__error">{{index .Errors "display_name"}}</span>{{end}}
+      </label>
+      <label class="field">
+        <span class="field__label">密码 <em>8–72 字符</em></span>
+        <input class="text-input{{if index .Errors "password"}} is-invalid{{end}}" type="password" name="password" autocomplete="new-password" required maxlength="72" placeholder="至少 8 个字符">
+        {{if index .Errors "password"}}<span class="field__error">{{index .Errors "password"}}</span>{{end}}
+      </label>
+      <label class="field">
+        <span class="field__label">确认密码</span>
+        <input class="text-input{{if index .Errors "password_confirm"}} is-invalid{{end}}" type="password" name="password_confirm" autocomplete="new-password" required maxlength="72" placeholder="再输入一次">
+        {{if index .Errors "password_confirm"}}<span class="field__error">{{index .Errors "password_confirm"}}</span>{{end}}
+      </label>
+      <button class="btn btn--filled btn--full" type="submit"><span>注册并登录</span>{{icon "arrow_forward" "icon--sm"}}</button>
+    </form>
+    <div class="auth-card__foot"><p>已有账号？<a class="link" href="/login">直接登录</a></p></div>
+    {{end}}
+  </div>
+</div>
+{{end}}

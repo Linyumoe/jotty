@@ -1,0 +1,23 @@
+{{define "admin_nav"}}
+<div class="admin-head">
+  <div class="admin-head__title">
+    <span class="admin-head__icon">{{icon "admin_panel_settings"}}</span>
+    <div>
+      <h1 class="admin-head__heading">管理后台</h1>
+      <p class="admin-head__sub">仅站长可见 · 操作会记录在日志中</p>
+    </div>
+  </div>
+  <nav class="admin-tabs" aria-label="后台导航">
+    <a class="admin-tab{{if eq .AdminTab "overview"}} is-active{{end}}" href="/admin">{{icon "dashboard" "icon--sm"}}<span>概览</span></a>
+    <a class="admin-tab{{if eq .AdminTab "site"}} is-active{{end}}" href="/admin/site">{{icon "settings" "icon--sm"}}<span>站点</span></a>
+    <a class="admin-tab{{if eq .AdminTab "appearance"}} is-active{{end}}" href="/admin/appearance">{{icon "palette" "icon--sm"}}<span>外观</span></a>
+    <a class="admin-tab{{if eq .AdminTab "storage"}} is-active{{end}}" href="/admin/storage">{{icon "storage" "icon--sm"}}<span>存储</span></a>
+    <a class="admin-tab{{if eq .AdminTab "members"}} is-active{{end}}" href="/admin/members">{{icon "group" "icon--sm"}}<span>成员</span></a>
+    <a class="admin-tab{{if eq .AdminTab "titles"}} is-active{{end}}" href="/admin/titles">{{icon "tag" "icon--sm"}}<span>头衔</span></a>
+    <a class="admin-tab{{if eq .AdminTab "notes"}} is-active{{end}}" href="/admin/notes">{{icon "article" "icon--sm"}}<span>内容</span></a>
+    <a class="admin-tab{{if eq .AdminTab "export"}} is-active{{end}}" href="/admin/export">{{icon "download" "icon--sm"}}<span>导出</span></a>
+    <a class="admin-tab{{if eq .AdminTab "logs"}} is-active{{end}}" href="/admin/logs">{{icon "history" "icon--sm"}}<span>日志</span></a>
+    <a class="admin-tab{{if eq .AdminTab "system"}} is-active{{end}}" href="/admin/system">{{icon "dns" "icon--sm"}}<span>系统</span></a>
+  </nav>
+</div>
+{{end}}

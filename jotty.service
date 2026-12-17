@@ -1,0 +1,23 @@
+[Unit]
+Description=Jotty (小记) — self-hosted memo site
+Documentation=https://github.com/Linyumoe/jotty
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=jotty
+Group=jotty
+WorkingDirectory=/opt/jotty
+ExecStart=/opt/jotty/jotty serve --data-dir /opt/jotty/data
+Restart=always
+RestartSec=3
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=full
+ProtectHome=true
+ReadWritePaths=/opt/jotty/data
+
+[Install]
+WantedBy=multi-user.target

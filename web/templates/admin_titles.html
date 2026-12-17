@@ -1,0 +1,116 @@
+{{define "page"}}
+<div class="admin-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">{{icon "tag"}}<span>头衔管理</span></h1>
+      <p class="page-sub">维护全站头衔库并授予成员。头衔仅作展示，不代表任何权限，请勿使用易误导的名称。</p>
+    </div>
+    <div class="page-head__actions">
+      <button type="button" class="btn btn--filled btn--sm" data-title-open="create" data-csrf="{{.CSRFToken}}"{{if ge .Used .Limit}} disabled title="已达到 50 个上限"{{end}}>{{icon "add" "icon--sm"}}<span>新建头衔</span></button>
+    </div>
+  </header>
+  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+
+  <div class="info-strip">{{icon "info" "icon--sm"}}<span>名称 1–12 字符（不能含尖括号、控制字符或零宽字符），全站上限 {{.Limit}} 个，当前已用 {{.Used}} 个；颜色从 9 种预设映射中单选，不接收任意 CSS 值。</span></div>
+
+  <section class="admin-card surface-card" aria-labelledby="titles-list">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="titles-list">{{icon "tag" "icon--sm"}}<span>头衔库</span><span class="count-pill">{{.Used}} / {{.Limit}}</span></h2>
+    </div>
+    <div class="title-admin-grid">
+      {{range .Titles}}
+      <article class="title-admin-card" data-title-card data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-title-color="{{.Color}}">
+        <div class="title-admin-card__preview">
+          <span class="title-chip {{.Class}} title-chip--lg">{{.Name}}</span>
+        </div>
+        <div class="title-admin-card__meta">
+          <span class="title-admin-card__stat" title="已授予人数">{{icon "group" "icon--xs"}}<span>{{.Holders}} 人持有</span></span>
+          <span class="title-admin-card__stat" title="正在佩戴人数">{{icon "person" "icon--xs"}}<span>{{.Wearing}} 人佩戴</span></span>
+          <span class="title-admin-card__stat" title="颜色">{{icon "palette" "icon--xs"}}<span>{{.Color}}</span></span>
+          <span class="title-admin-card__stat title-admin-card__stat--muted">{{icon "calendar" "icon--xs"}}<span>创建于 {{.CreatedTxt}}</span></span>
+        </div>
+        <div class="title-admin-card__actions">
+          <button type="button" class="btn btn--text btn--sm" data-title-open="edit" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-title-color="{{.Color}}" data-csrf="{{$.CSRFToken}}">{{icon "edit" "icon--sm"}}<span>编辑</span></button>
+          <button type="button" class="btn btn--text btn--sm btn--danger-text" data-title-open="delete" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-csrf="{{$.CSRFToken}}">{{icon "delete" "icon--sm"}}<span>删除</span></button>
+        </div>
+      </article>
+      {{else}}
+      <div class="empty-state">
+        <div class="empty-state__art">{{icon "tag"}}</div>
+        <h3 class="empty-state__title">头衔库还是空的</h3>
+        <p class="empty-state__text">创建第一个头衔后，就可以授予成员并在全站展示了。</p>
+        <button type="button" class="btn btn--filled" data-title-open="create" data-csrf="{{.CSRFToken}}">{{icon "add" "icon--sm"}}<span>新建头衔</span></button>
+      </div>
+      {{end}}
+    </div>
+  </section>
+
+  <section class="admin-card surface-card">
+    <h2 class="section-title">{{icon "info" "icon--sm"}}<span>头衔规则</span></h2>
+    <ul class="info-list">
+      <li>展示顺序：显示名 → 头衔胶囊 → 站长标识 → @用户名。顶栏头像芯片不显示头衔。</li>
+      <li>RSS 与搜索索引不包含头衔；头衔不影响任何权限判断。</li>
+      <li>删除头衔会同时撤销所有授予并清除佩戴状态，成员不受其他影响。</li>
+      <li>建议避免「官方」「管理员」「站长」「客服」等可能被误认为身份的命名。</li>
+    </ul>
+  </section>
+
+  <!-- 新建 / 编辑对话框 -->
+  <dialog class="dialog" id="title-edit-dialog" aria-labelledby="title-edit-heading">
+    <form method="dialog" class="dialog__surface" data-title-edit-form>
+      <header class="dialog__head">
+        <h2 class="dialog__title" id="title-edit-heading">{{icon "tag" "icon--sm"}}<span data-title-edit-title>新建头衔</span></h2>
+        <button type="button" class="icon-btn icon-btn--sm" data-dialog-close aria-label="关闭">{{icon "close"}}</button>
+      </header>
+      <label class="field">
+        <span class="field__label">头衔名称 <em>1–12 字符</em></span>
+        <input class="text-input" type="text" maxlength="12" required placeholder="例如：早鸟、夜猫子" data-title-name-input>
+        <span class="field__error" data-title-name-error hidden></span>
+      </label>
+      <fieldset class="fieldset">
+        <legend class="field__label">胶囊颜色</legend>
+        <div class="title-color-grid" role="radiogroup" aria-label="头衔颜色">
+          {{range .Colors}}
+          <label class="title-color-option">
+            <input type="radio" name="title_color" value="{{.Key}}" data-title-color-input>
+            <span class="title-chip {{titleClass .Key}} title-color-option__chip">示例</span>
+            <span class="title-color-option__label">{{.Label}}</span>
+          </label>
+          {{end}}
+        </div>
+      </fieldset>
+      <div class="dialog__preview">
+        <span class="muted-text">预览</span>
+        <span class="title-chip title-chip--auto" data-title-preview>头衔</span>
+      </div>
+      <footer class="dialog__foot">
+        <button type="button" class="btn btn--text" data-dialog-close>取消</button>
+        <button type="button" class="btn btn--filled" data-title-edit-save>{{icon "check" "icon--sm"}}<span>保存头衔</span></button>
+      </footer>
+    </form>
+  </dialog>
+
+  <!-- 删除确认 -->
+  <dialog class="dialog" id="title-delete-dialog" aria-labelledby="title-delete-heading">
+    <div class="dialog__surface dialog__surface--danger">
+      <header class="dialog__head">
+        <h2 class="dialog__title" id="title-delete-heading">{{icon "warning" "icon--sm"}}<span>删除头衔</span></h2>
+        <button type="button" class="icon-btn icon-btn--sm" data-dialog-close aria-label="关闭">{{icon "close"}}</button>
+      </header>
+      <p>确定要删除头衔 <strong data-title-delete-name></strong> 吗？所有成员的该头衔授予与佩戴状态将一并撤销。</p>
+      <footer class="dialog__foot">
+        <button type="button" class="btn btn--text" data-dialog-close>取消</button>
+        <button type="button" class="btn btn--danger" data-title-delete-confirm>{{icon "delete" "icon--sm"}}<span>确认删除</span></button>
+      </footer>
+    </div>
+  </dialog>
+
+  <form id="title-action-form" action="/admin/titles/action" method="post" hidden>
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <input type="hidden" name="action" value="">
+    <input type="hidden" name="id" value="">
+    <input type="hidden" name="name" value="">
+    <input type="hidden" name="color" value="">
+  </form>
+</div>
+{{end}}

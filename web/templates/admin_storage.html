@@ -1,0 +1,56 @@
+{{define "page"}}
+<div class="admin-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">{{icon "storage"}}<span>存储设置</span></h1>
+      <p class="page-sub">普通用户的默认图片空间配额，以及媒体与头像路由的 IP 限流阈值。</p>
+    </div>
+  </header>
+  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{if index .Errors "general"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "general"}}</span></div>{{end}}
+
+  <form class="form admin-form" action="/admin/storage" method="post" novalidate>
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <div class="admin-cols">
+      <section class="admin-card surface-card" aria-labelledby="st-quota">
+        <div class="admin-card__head">
+          <h2 class="section-title" id="st-quota">{{icon "folder" "icon--sm"}}<span>默认用户配额</span></h2>
+        </div>
+        <label class="field">
+          <span class="field__label">普通用户默认配额（MB） <em>1–102400</em></span>
+          <span class="input-suffix">
+            <input class="text-input{{if index .Errors "quota_mb"}} is-invalid{{end}}" type="number" name="quota_mb" value="{{.QuotaMB}}" min="1" max="102400" step="1" required>
+            <span class="input-suffix__text">MB</span>
+          </span>
+          {{if index .Errors "quota_mb"}}<span class="field__error">{{index .Errors "quota_mb"}}</span>{{end}}
+          <span class="muted-text">当前默认配额：{{.DefaultQuotaText}}。配额按全部图片变体字节之和计算（含待发布，不含头像）；站长账号不限空间；成员可单独覆盖或恢复默认。</span>
+        </label>
+        <div class="info-strip">{{icon "info" "icon--sm"}}<span>上传前预检 + 写入后事务内复核，超出配额会被拒绝；纯文字笔记不受配额影响。</span></div>
+      </section>
+
+      <section class="admin-card surface-card" aria-labelledby="st-rate">
+        <div class="admin-card__head">
+          <h2 class="section-title" id="st-rate">{{icon "shield" "icon--sm"}}<span>媒体限流阈值</span></h2>
+        </div>
+        <p class="muted-text">媒体（<code>/media/*</code>）与头像（<code>/avatar/*</code>）共用同一组按客户端 IP 计数的限流窗口，超限返回 429 与 <code>Retry-After</code>。</p>
+        <div class="form-row">
+          <label class="field field--grow">
+            <span class="field__label">每分钟请求数 <em>5–10000</em></span>
+            <input class="text-input{{if index .Errors "media_rate_per_min"}} is-invalid{{end}}" type="number" name="media_rate_per_min" value="{{.MediaPerMin}}" min="5" max="10000" step="1" required>
+            {{if index .Errors "media_rate_per_min"}}<span class="field__error">{{index .Errors "media_rate_per_min"}}</span>{{end}}
+          </label>
+          <label class="field field--grow">
+            <span class="field__label">每 10 分钟请求数 <em>10–100000</em></span>
+            <input class="text-input{{if index .Errors "media_rate_per_10min"}} is-invalid{{end}}" type="number" name="media_rate_per_10min" value="{{.MediaPer10Min}}" min="10" max="100000" step="1" required>
+            {{if index .Errors "media_rate_per_10min"}}<span class="field__error">{{index .Errors "media_rate_per_10min"}}</span>{{end}}
+          </label>
+        </div>
+        <div class="info-strip">{{icon "info" "icon--sm"}}<span>默认 60 次/分、600 次/10 分。阈值过低可能导致正常浏览时图片加载失败，建议不低于默认值。</span></div>
+      </section>
+    </div>
+    <div class="form-actions form-actions--sticky">
+      <button class="btn btn--filled" type="submit">{{icon "check" "icon--sm"}}<span>保存存储设置</span></button>
+    </div>
+  </form>
+</div>
+{{end}}

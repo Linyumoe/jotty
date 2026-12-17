@@ -1,0 +1,141 @@
+{{define "page"}}
+<div class="admin-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">{{icon "group"}}<span>成员管理</span></h1>
+      <p class="page-sub">管理成员状态、密码、图片配额与头衔授予。站长自身不可被禁用或删除。</p>
+    </div>
+    <form class="admin-search" action="/admin/members" method="get" role="search">
+      <span class="search__icon" aria-hidden="true">{{icon "search" "icon--sm"}}</span>
+      <input class="text-input text-input--sm" type="text" name="q" value="{{.Query}}" placeholder="搜索 ID / 用户名 / 显示名 / 角色" aria-label="搜索成员" maxlength="60">
+      <button class="btn btn--tonal btn--sm" type="submit">搜索</button>
+      {{if .Query}}<a class="btn btn--text btn--sm" href="/admin/members">清除</a>{{end}}
+    </form>
+  </header>
+  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+
+  <section class="admin-card surface-card" aria-labelledby="members-list">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="members-list">{{icon "group" "icon--sm"}}<span>成员列表</span></h2>
+      <span class="muted-text">共 {{.Total}} 位{{if .Query}}（筛选：{{.Query}}）{{end}} · 演示作者仅作渲染展示</span>
+    </div>
+    <div class="table-wrap">
+      <table class="admin-table" data-members-table>
+        <thead>
+          <tr>
+            <th scope="col">成员</th>
+            <th scope="col">角色 / 状态</th>
+            <th scope="col">当前头衔</th>
+            <th scope="col">头衔授予</th>
+            <th scope="col">空间使用</th>
+            <th scope="col">注册时间</th>
+            <th scope="col"><span class="sr-only">操作</span></th>
+          </tr>
+        </thead>
+        <tbody>
+          {{range .Members}}
+          <tr class="member-row{{if .IsSelf}} is-self{{end}}" data-member-row data-user-id="{{.ID}}" data-username="{{.Username}}" data-display="{{.DisplayName}}" data-role="{{.Role}}" data-status="{{.Status}}" data-owner="{{if .IsOwner}}1{{else}}0{{end}}" data-self="{{if .IsSelf}}1{{else}}0{{end}}" data-demo="{{if .IsDemo}}1{{else}}0{{end}}" data-granted="{{.GrantedCSV}}" data-title-id="{{.CurrentTitleID}}" data-csrf="{{$.CSRFToken}}">
+            <td>
+              <div class="member-cell">
+                {{template "avatar" .Avatar}}
+                <div class="member-cell__text">
+                  <div class="member-cell__name">{{.DisplayName}}{{if .IsOwner}}<span class="owner-badge">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}{{if .MustChange}}<span class="badge badge--warn" title="下次登录需要修改密码">需改密</span>{{end}}{{if .IsSelf}}<span class="badge">当前账号</span>{{end}}</div>
+                  <div class="member-cell__sub">@{{.Username}} · ID #{{.ID}}</div>
+                </div>
+              </div>
+            </td>
+            <td>
+              <span class="badge {{if .IsOwner}}badge--primary{{else}}badge--neutral{{end}}">{{if .IsOwner}}owner{{else}}user{{end}}</span>
+              <span class="badge {{if eq .Status "active"}}badge--ok{{else}}badge--danger{{end}}">{{if eq .Status "active"}}正常{{else}}已禁用{{end}}</span>
+            </td>
+            <td>
+              {{if .Title}}<span class="title-chip {{titleClass .Title.Color}}">{{.Title.Name}}</span>{{else}}<span class="muted-text">未佩戴</span>{{end}}
+            </td>
+            <td><span class="badge badge--neutral" title="已授予头衔数">{{.GrantedCount}} 个</span></td>
+            <td>
+              {{if .IsOwner}}
+              <span class="quota-cell"><span class="quota-cell__text">{{.UsedText}} / 不限</span></span>
+              {{else}}
+              <span class="quota-cell">
+                <span class="quota-cell__text">{{.UsedText}} / {{.QuotaText}}</span>
+                <span class="quota-bar quota-bar--sm" role="progressbar" aria-valuenow="{{.QuotaPercent}}" aria-valuemin="0" aria-valuemax="100" aria-label="空间使用"><span class="quota-bar__fill" style="width: {{.QuotaPercent}}%"></span></span>
+              </span>
+              {{end}}
+            </td>
+            <td><span class="muted-text">{{.CreatedText}}</span></td>
+            <td>
+              <div class="member-actions">
+                <!-- 配额 -->
+                <button type="button" class="icon-btn icon-btn--sm" data-member-action="quota" aria-label="调整配额" data-tooltip="调整配额"{{if .IsOwner}} disabled title="站长不限空间"{{end}}>{{icon "tune"}}</button>
+                <!-- 头衔 -->
+                <button type="button" class="icon-btn icon-btn--sm" data-member-action="titles" aria-label="管理头衔" data-tooltip="管理头衔"{{if and .IsOwner .IsSelf}} disabled title="不可修改站长自身"{{end}}>{{icon "tag"}}</button>
+                <!-- 重置密码 -->
+                <button type="button" class="icon-btn icon-btn--sm" data-member-action="reset-password" aria-label="重置密码" data-tooltip="重置密码"{{if .IsOwner}} disabled title="请使用账户设置或恢复页修改站长密码"{{end}}>{{icon "key"}}</button>
+                <!-- 启用/禁用 -->
+                <button type="button" class="icon-btn icon-btn--sm" data-member-action="toggle-status" aria-label="{{if eq .Status "active"}}禁用{{else}}启用{{end}}" data-tooltip="{{if eq .Status "active"}}禁用{{else}}启用{{end}}"{{if or .IsOwner .IsSelf}} disabled{{end}}>{{if eq .Status "active"}}{{icon "lock"}}{{else}}{{icon "check_circle"}}{{end}}</button>
+                <!-- 删除 -->
+                <button type="button" class="icon-btn icon-btn--sm icon-btn--danger" data-member-action="delete" aria-label="删除成员" data-tooltip="删除成员"{{if or .IsOwner .IsSelf}} disabled title="不可删除站长或自己"{{end}}>{{icon "delete"}}</button>
+              </div>
+            </td>
+          </tr>
+          {{else}}
+          <tr><td colspan="7"><div class="empty-state empty-state--compact"><div class="empty-state__art">{{icon "group"}}</div><h3 class="empty-state__title">没有匹配的成员</h3><p class="empty-state__text">换个关键词再试试，或清除筛选查看全部成员。</p></div></td></tr>
+          {{end}}
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <!-- 隐藏的成员动作表单：JS 填充后提交到 /admin/members/action（M1 演示模式返回提示） -->
+  <form id="member-action-form" action="/admin/members/action" method="post" hidden>
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    <input type="hidden" name="action" value="">
+    <input type="hidden" name="user_id" value="">
+    <input type="hidden" name="granted" value="">
+    <input type="hidden" name="quota_mb" value="">
+  </form>
+
+  <div class="admin-card surface-card">
+    <h2 class="section-title">{{icon "info" "icon--sm"}}<span>成员管理说明</span></h2>
+    <ul class="info-list">
+      <li><strong>禁用</strong>：立即吊销该成员全部会话并阻止登录，数据保留。</li>
+      <li><strong>重置密码</strong>：生成一次性随机临时密码并强制下次登录修改；仅展示一次。</li>
+      <li><strong>删除成员</strong>：二次确认后级联删除其笔记、图片文件、头像目录、表情反应、头衔授予记录与会话，不可恢复。</li>
+      <li><strong>头衔</strong>：只作展示不代表任何权限；头衔库共 {{len .Titles}} 个。</li>
+    </ul>
+  </div>
+
+  <!-- 头衔授予对话框 -->
+  <dialog class="dialog" id="member-titles-dialog" data-member-titles-dialog aria-labelledby="member-titles-title">
+    <form method="dialog" class="dialog__surface" data-member-titles-form>
+      <header class="dialog__head">
+        <h2 class="dialog__title" id="member-titles-title">{{icon "tag" "icon--sm"}}<span>管理头衔</span></h2>
+        <button type="button" class="icon-btn icon-btn--sm" data-dialog-close aria-label="关闭">{{icon "close"}}</button>
+      </header>
+      <p class="muted-text dialog__sub">为 <strong data-member-titles-name></strong> 勾选已授予的头衔；勾选「当前佩戴」决定其在全站显示的头衔。</p>
+      <div class="title-grant-list" data-title-grant-list>
+        {{range .Titles}}
+        <div class="title-grant-row" data-title-row data-title-id="{{.ID}}">
+          <label class="title-grant-row__check"><input type="checkbox" data-title-grant value="{{.ID}}"><span class="checkbox-box">{{icon "check" "icon--xs"}}</span></label>
+          <span class="title-chip {{.Class}}">{{.Name}}</span>
+          <span class="title-grant-row__meta"><span class="muted-text">颜色：{{.Color}}</span></span>
+          <label class="title-grant-row__wear"><input type="radio" name="member-wear-title" value="{{.ID}}" data-title-wear-pick><span>当前佩戴</span></label>
+        </div>
+        {{else}}
+        <p class="muted-text">头衔库为空，请先到「头衔管理」创建头衔。</p>
+        {{end}}
+      </div>
+      <div class="title-grant-none">
+        <label class="title-grant-row title-grant-row--none">
+          <span class="title-grant-row__check"><input type="radio" name="member-wear-title" value="0" data-title-wear-pick checked><span class="checkbox-box checkbox-box--radio">{{icon "check" "icon--xs"}}</span></span>
+          <span>不佩戴头衔</span>
+        </label>
+      </div>
+      <footer class="dialog__foot">
+        <button type="button" class="btn btn--text" data-dialog-close>取消</button>
+        <button type="button" class="btn btn--filled" data-member-titles-save>{{icon "check" "icon--sm"}}<span>保存授予</span></button>
+      </footer>
+    </form>
+  </dialog>
+</div>
+{{end}}

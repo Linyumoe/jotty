@@ -1,0 +1,68 @@
+{{define "page"}}
+<div class="admin-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">{{icon "palette"}}<span>外观设置</span></h1>
+      <p class="page-sub">设置新访客默认看到的主题、种子色与访客能否手动切换。</p>
+    </div>
+  </header>
+  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{if index .Errors "general"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "general"}}</span></div>{{end}}
+
+  <form class="form admin-form" action="/admin/appearance" method="post" novalidate data-appearance-form>
+    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+
+    <section class="admin-card surface-card" aria-labelledby="app-theme">
+      <div class="admin-card__head">
+        <h2 class="section-title" id="app-theme">{{icon "light_mode" "icon--sm"}}<span>默认主题模式</span></h2>
+      </div>
+      <div class="choice-grid" role="radiogroup" aria-label="默认主题模式">
+        <label class="choice-card"><input type="radio" name="default_theme" value="light"{{if eq .DefaultTheme "light"}} checked{{end}}><span class="choice-card__icon">{{icon "light_mode"}}</span><span class="choice-card__label">亮色</span></label>
+        <label class="choice-card"><input type="radio" name="default_theme" value="dark"{{if eq .DefaultTheme "dark"}} checked{{end}}><span class="choice-card__icon">{{icon "dark_mode"}}</span><span class="choice-card__label">暗色</span></label>
+        <label class="choice-card"><input type="radio" name="default_theme" value="system"{{if eq .DefaultTheme "system"}} checked{{end}}><span class="choice-card__icon">{{icon "brightness_auto"}}</span><span class="choice-card__label">跟随系统</span></label>
+      </div>
+      {{if index .Errors "default_theme"}}<span class="field__error">{{index .Errors "default_theme"}}</span>{{end}}
+      <p class="muted-text">网页无法读取手机壁纸或系统 Material You 调色板，只能自动跟随系统明暗。</p>
+    </section>
+
+    <section class="admin-card surface-card" aria-labelledby="app-seed">
+      <div class="admin-card__head">
+        <h2 class="section-title" id="app-seed">{{icon "palette" "icon--sm"}}<span>默认种子色</span></h2>
+      </div>
+      <div class="seed-grid" role="radiogroup" aria-label="预设种子色">
+        {{range presets}}
+        <button type="button" class="seed-swatch{{if eq (lower $.DefaultSeed) (lower .Hex)}} is-active{{end}}" data-seed-pick="{{.Hex}}" role="radio" aria-checked="{{if eq (lower $.DefaultSeed) (lower .Hex)}}true{{else}}false{{end}}" aria-label="预设色 {{.Name}} {{.Hex}}" title="{{.Name}} {{.Hex}}">
+          <span class="seed-swatch__dot" style="--swatch: {{.Hex}}"></span>
+          <span class="seed-swatch__name">{{.Name}}</span>
+        </button>
+        {{end}}
+      </div>
+      <label class="field field--seed">
+        <span class="field__label">自定义种子色 <em>#RRGGBB</em></span>
+        <span class="seed-input-row">
+          <input type="color" class="color-picker" value="{{.DefaultSeed}}" aria-label="选择自定义种子色" data-seed-color-picker>
+          <input class="text-input{{if index .Errors "default_seed_color"}} is-invalid{{end}}" type="text" name="default_seed_color" value="{{.DefaultSeed}}" maxlength="7" pattern="#[0-9a-fA-F]{6}" required data-seed-color-text placeholder="#6750A4">
+          <button type="button" class="btn btn--outlined btn--sm" data-seed-reset>{{icon "refresh" "icon--sm"}}<span>恢复站点默认</span></button>
+        </span>
+        {{if index .Errors "default_seed_color"}}<span class="field__error">{{index .Errors "default_seed_color"}}</span>{{end}}
+        <span class="muted-text">预设 12 色 + 任意 HEX，种子色会生成亮/暗两套完整 MD3 色板。</span>
+      </label>
+    </section>
+
+    <section class="admin-card surface-card" aria-labelledby="app-switch">
+      <div class="admin-card__head">
+        <h2 class="section-title" id="app-switch">{{icon "tune" "icon--sm"}}<span>访客切换</span></h2>
+      </div>
+      <label class="switch-row">
+        <span class="switch-row__text"><span class="switch-row__title">允许访客手动切换主题与配色</span><span class="switch-row__desc">关闭后所有访客只使用上面的站点默认值，顶栏主题入口隐藏。</span></span>
+        <span class="switch"><input type="checkbox" name="allow_theme_switch" value="1"{{if .AllowThemeSwitch}} checked{{end}}><span class="switch__track"><span class="switch__thumb"></span></span></span>
+      </label>
+      <p class="muted-text">优先级：访客手动选择（若允许）&gt; 后台默认 &gt; <code>#6750A4</code>。</p>
+    </section>
+
+    <div class="form-actions form-actions--sticky">
+      <button class="btn btn--filled" type="submit">{{icon "check" "icon--sm"}}<span>保存外观设置</span></button>
+    </div>
+  </form>
+</div>
+{{end}}

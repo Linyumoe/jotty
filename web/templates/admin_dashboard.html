@@ -1,0 +1,84 @@
+{{define "page"}}
+<div class="admin-page admin-dashboard">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">{{icon "dashboard"}}<span>后台概览</span></h1>
+      <p class="page-sub">欢迎回来，{{.SiteTitle}} 的站长。这里是站点当前状态的快照。</p>
+    </div>
+    <div class="page-head__actions">
+      <a class="btn btn--tonal btn--sm" href="/">{{icon "home" "icon--sm"}}<span>回到前台</span></a>
+      <a class="btn btn--outlined btn--sm" href="/admin/system">{{icon "dns" "icon--sm"}}<span>系统信息</span></a>
+    </div>
+  </header>
+  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+
+  <section class="stat-grid" aria-label="站点统计">
+    {{range .Stats}}
+    <div class="stat-card surface-card">
+      <span class="stat-card__icon">{{icon .Icon}}</span>
+      <div class="stat-card__body">
+        <span class="stat-card__label">{{.Label}}</span>
+        <span class="stat-card__value">{{.Value}}</span>
+        <span class="stat-card__hint">{{.Hint}}</span>
+      </div>
+    </div>
+    {{end}}
+  </section>
+
+  <div class="admin-cols">
+    <section class="admin-card surface-card" aria-labelledby="dash-activity">
+      <div class="admin-card__head">
+        <h2 class="section-title" id="dash-activity">{{icon "article" "icon--sm"}}<span>近 7 天发布</span></h2>
+        <span class="muted-text">当前可见范围内的笔记</span>
+      </div>
+      <div class="bar-chart" data-bar-chart role="img" aria-label="近 7 天发布数量柱状图">
+        {{range .Bars}}
+        <div class="bar-chart__col{{if .Today}} is-today{{end}}" data-bar>
+          <span class="bar-chart__value">{{.Count}}</span>
+          <span class="bar-chart__track"><span class="bar-chart__fill" data-pct="{{.Pct}}" style="height: {{.Pct}}%"></span></span>
+          <span class="bar-chart__label">{{.Label}}</span>
+        </div>
+        {{end}}
+      </div>
+      <p class="muted-text bar-chart__foot">共 {{.NoteCount}} 条笔记 · 成员 {{.UserCount}} 位 · 演示数据与真实数据一并统计</p>
+    </section>
+
+    <section class="admin-card surface-card" aria-labelledby="dash-logs">
+      <div class="admin-card__head">
+        <h2 class="section-title" id="dash-logs">{{icon "history" "icon--sm"}}<span>最近操作</span></h2>
+        <a class="link-btn" href="/admin/logs">全部日志{{icon "arrow_forward" "icon--xs"}}</a>
+      </div>
+      <ul class="log-mini">
+        {{range .Logs}}
+        <li class="log-mini__row">
+          <span class="log-mini__dot" aria-hidden="true"></span>
+          <div class="log-mini__body">
+            <div class="log-mini__line"><span class="log-mini__user">{{.Username}}</span><span class="log-mini__action">{{.Action}}</span></div>
+            <div class="log-mini__detail">{{.Detail}}</div>
+          </div>
+          <time class="log-mini__time" title="{{.TimeAbs}}">{{.TimeText}}</time>
+        </li>
+        {{else}}
+        <li class="muted-text">暂无操作记录。</li>
+        {{end}}
+      </ul>
+    </section>
+  </div>
+
+  <section class="admin-card surface-card" aria-labelledby="dash-recent">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="dash-recent">{{icon "article" "icon--sm"}}<span>最新笔记</span></h2>
+      <a class="link-btn" href="/admin/notes">内容管理{{icon "arrow_forward" "icon--xs"}}</a>
+    </div>
+    <div class="admin-notes-list">
+      {{range .Recent}}{{template "note_card" .}}{{else}}
+      <div class="empty-state empty-state--compact">
+        <div class="empty-state__art">{{icon "article"}}</div>
+        <h3 class="empty-state__title">还没有笔记</h3>
+        <p class="empty-state__text">登录后就可以在首页发布第一条笔记。</p>
+      </div>
+      {{end}}
+    </div>
+  </section>
+</div>
+{{end}}

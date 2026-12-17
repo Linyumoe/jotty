@@ -1,0 +1,21 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="900" viewBox="0 0 1200 900">
+<defs>
+  <filter id="grain"><feTurbulence type="fractalNoise" baseFrequency="0.9" numOctaves="2" stitchTiles="stitch"/><feColorMatrix type="saturate" values="0"/><feComponentTransfer><feFuncA type="linear" slope="0.06"/></feComponentTransfer></filter>
+  <radialGradient id="bg" cx=".5" cy=".4" r=".8"><stop offset="0" stop-color="#f4e2ca"/><stop offset="1" stop-color="#c99a6b"/></radialGradient>
+  <radialGradient id="crema" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#e9c49a"/><stop offset=".55" stop-color="#b77e4b"/><stop offset="1" stop-color="#5d3418"/></radialGradient>
+  <linearGradient id="cup" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fffaf2"/><stop offset="1" stop-color="#e2d2bd"/></linearGradient>
+</defs>
+<rect width="1200" height="900" fill="url(#bg)"/>
+<ellipse cx="560" cy="520" rx="360" ry="330" fill="#8f5e3a" opacity=".18"/>
+<circle cx="560" cy="470" r="290" fill="url(#cup)"/>
+<circle cx="560" cy="470" r="236" fill="#d8c3a8"/>
+<circle cx="560" cy="470" r="214" fill="url(#crema)"/>
+<g fill="none" stroke="#f5dfc2" stroke-linecap="round" opacity=".85">
+  <path d="M420 470 C 470 400 620 410 650 470 C 680 530 560 560 500 520 C 450 486 500 440 560 446" stroke-width="16"/>
+  <path d="M470 500 C 520 530 610 520 630 470" stroke-width="9" opacity=".6"/>
+</g>
+<g transform="translate(880 620) rotate(-24)"><rect x="0" y="0" width="300" height="26" rx="13" fill="#d9dde2"/><rect x="0" y="0" width="300" height="10" rx="5" fill="#f3f5f7" opacity=".8"/><ellipse cx="304" cy="13" rx="26" ry="20" fill="#cfd4da"/></g>
+<g fill="#4a2a17"><ellipse cx="190" cy="690" rx="30" ry="20" transform="rotate(-25 190 690)"/><ellipse cx="250" cy="760" rx="30" ry="20" transform="rotate(20 250 760)"/><ellipse cx="150" cy="780" rx="28" ry="18" transform="rotate(40 150 780)"/></g>
+<g fill="#fff" opacity=".35"><path d="M760 250 q40 -50 80 0 q-40 30 -80 0z"/><path d="M840 320 q28 -36 56 0 q-28 22 -56 0z"/></g>
+<rect width="1200" height="900" filter="url(#grain)" opacity=".7"/>
+</svg>

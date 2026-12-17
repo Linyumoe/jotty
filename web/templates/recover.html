@@ -1,0 +1,34 @@
+{{define "page"}}
+<div class="auth-page">
+  <div class="auth-card surface-card">
+    <div class="auth-card__brand">
+      <span class="brand-mark brand-mark--lg" aria-hidden="true">J</span>
+      <h1 class="auth-card__title">恢复所有者密码</h1>
+      <p class="auth-card__sub">仅当 config.json 中填写了 recovery_token 时可用。</p>
+    </div>
+    {{if .Done}}
+    <div class="form-alert form-alert--success">{{icon "check_circle" "icon--sm"}}<span>所有者密码已重置，全部旧会话已失效。请使用新密码登录，并尽快清空 config.json 中的 recovery_token。</span></div>
+    <a class="btn btn--filled btn--full" href="/login"><span>前往登录</span>{{icon "arrow_forward" "icon--sm"}}</a>
+    {{else}}
+    {{if .Error}}<div class="form-alert form-alert--error form-alert--shake" role="alert">{{icon "error" "icon--sm"}}<span>{{.Error}}</span></div>{{end}}
+    <form class="form" action="/owner/recover" method="post" novalidate>
+      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      <label class="field">
+        <span class="field__label">恢复口令</span>
+        <input class="text-input" type="password" name="recovery_token" autocomplete="off" required placeholder="config.json 中的 recovery_token">
+      </label>
+      <label class="field">
+        <span class="field__label">新密码 <em>8–72 字符</em></span>
+        <input class="text-input" type="password" name="password" autocomplete="new-password" required maxlength="72">
+      </label>
+      <label class="field">
+        <span class="field__label">确认新密码</span>
+        <input class="text-input" type="password" name="password_confirm" autocomplete="new-password" required maxlength="72">
+      </label>
+      <button class="btn btn--filled btn--full" type="submit"><span>重置密码</span>{{icon "shield" "icon--sm"}}</button>
+    </form>
+    <div class="auth-card__foot"><p class="muted-text">每 IP 每小时最多尝试 5 次；重置成功后请立即从 config.json 清空 recovery_token 并重启服务。</p></div>
+    {{end}}
+  </div>
+</div>
+{{end}}

@@ -1,0 +1,57 @@
+{{define "note_card"}}
+<article class="note-card{{if .Pinned}} is-pinned{{end}}" id="note-{{.ID}}" data-note-id="{{.ID}}" data-created="{{.TimeISO}}" data-visibility="{{.Visibility}}" data-pinned="{{if .Pinned}}1{{else}}0{{end}}" data-owned="{{if .IsOwn}}1{{else}}0{{end}}" data-detail-url="{{.DetailURL}}" data-raw="{{.ContentRaw}}" data-action-count="{{.ActionCount}}">
+  <header class="note-card__head">
+    <div class="note-card__author">
+      <a class="note-card__avatar-link" href="{{.Author.ProfileURL}}" aria-label="查看 {{.Author.DisplayName}} 的主页">
+        {{template "avatar" .Author.Avatar}}
+      </a>
+      <div class="note-card__meta">
+        <div class="note-card__meta-line">
+          <a class="note-card__name" href="{{.Author.ProfileURL}}">{{.Author.DisplayName}}</a>
+          {{if .Author.Title}}<span class="title-chip {{titleClass .Author.Title.Color}}" title="头衔：{{.Author.Title.Name}}" aria-label="头衔：{{.Author.Title.Name}}">{{.Author.Title.Name}}</span>{{end}}
+          {{if .Author.IsOwner}}<span class="owner-badge" title="站长" aria-label="站长">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}
+          <span class="note-card__handle">@{{.Author.Username}}</span>
+        </div>
+        <div class="note-card__meta-line note-card__meta-line--sub">
+          <a class="note-card__time" href="{{.DetailURL}}" title="{{.TimeAbs}}"><time datetime="{{.TimeISO}}">{{.TimeText}}</time></a>
+          {{if .VisibilityLabel}}<span class="vis-tag vis-tag--{{.Visibility}}" title="{{.VisibilityLabel}}">{{icon .VisibilityIcon "icon--xs"}}<span>{{.VisibilityLabel}}</span></span>{{end}}
+          {{if .Pinned}}<span class="pin-tag">{{icon "pin_fill" "icon--xs"}}<span>已置顶</span></span>{{end}}
+        </div>
+      </div>
+    </div>
+    <div class="note-card__actions" role="group" aria-label="笔记操作">
+      {{if .CanCopy}}<button type="button" class="icon-btn icon-btn--sm" data-action="copy" data-url="{{.DetailURL}}" aria-label="复制链接" data-tooltip="复制链接"><span class="icon-swap">{{icon "link"}}{{icon "check" "icon--check"}}</span></button>{{end}}
+      {{if .CanEdit}}<button type="button" class="icon-btn icon-btn--sm" data-action="edit" aria-label="编辑" data-tooltip="编辑">{{icon "edit"}}</button>{{end}}
+      {{if .CanPin}}<button type="button" class="icon-btn icon-btn--sm{{if .Pinned}} is-active{{end}}" data-action="pin" aria-label="{{.PinnedLabel}}" data-tooltip="{{.PinnedLabel}}" aria-pressed="{{if .Pinned}}true{{else}}false{{end}}"><span class="pin-ico">{{if .Pinned}}{{icon "pin_fill"}}{{else}}{{icon "pin"}}{{end}}</span></button>{{end}}
+      {{if .CanDelete}}<button type="button" class="icon-btn icon-btn--sm icon-btn--danger" data-action="delete" aria-label="删除" data-tooltip="删除">{{icon "delete"}}</button>{{end}}
+    </div>
+  </header>
+  <div class="note-card__body{{if .Foldable}} is-foldable{{end}}" data-note-body>
+    <div class="note-card__content markdown-body" data-note-content>{{.ContentHTML}}</div>
+    {{if .Foldable}}<button type="button" class="note-card__fold-btn" data-action="fold" aria-expanded="false">{{icon "expand_more" "icon--sm"}}<span>展开全文</span></button>{{end}}
+  </div>
+  {{if .Images}}
+  <div class="note-card__media note-card__media--n{{.ImageCount}}" data-media>
+    {{range $i, $img := .Images}}
+    <button type="button" class="media-tile" style="--tile-color: {{$img.Color}}; aspect-ratio: {{$img.Width}} / {{$img.Height}};" data-lightbox data-src="{{$img.FullURL}}" data-alt="{{$img.Alt}}" data-index="{{$i}}" aria-label="查看大图：{{$img.Alt}}">
+      <img src="{{$img.URL}}" alt="{{$img.Alt}}" width="{{$img.Width}}" height="{{$img.Height}}" loading="lazy" decoding="async">
+      <span class="media-tile__zoom" aria-hidden="true">{{icon "zoom_in" "icon--sm"}}</span>
+    </button>
+    {{end}}
+  </div>
+  {{end}}
+  {{if .Tags}}
+  <div class="note-card__tags">
+    {{range .Tags}}<a class="tag-chip" href="/search?tag={{.}}">{{icon "tag" "icon--xs"}}{{.}}</a>{{end}}
+  </div>
+  {{end}}
+  <footer class="note-card__foot">
+    <div class="reactions" data-reactions>
+      {{range .Reactions}}
+      <button type="button" class="reaction-pill" data-emoji="{{.Emoji}}" data-count="{{.Count}}" aria-pressed="{{if .Active}}true{{else}}false{{end}}" aria-label="{{.Emoji}} {{.Count}} 个反应"><span class="reaction-pill__emoji">{{.Emoji}}</span><span class="reaction-pill__count">{{.Count}}</span></button>
+      {{end}}
+      <button type="button" class="reaction-add" data-action="add-reaction" aria-label="添加表情反应" title="添加表情反应">{{icon "add_reaction"}}</button>
+    </div>
+  </footer>
+</article>
+{{end}}

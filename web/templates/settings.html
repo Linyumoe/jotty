@@ -13,7 +13,12 @@
     <div class="avatar-editor">
       <div class="avatar-editor__preview" data-avatar-preview>{{template "avatar" .Viewer.Avatar}}</div>
       <div class="avatar-editor__info">
-        <div class="avatar-editor__name">{{.Viewer.DisplayName}} <span class="muted-text">@{{.Viewer.Username}}</span></div>
+        <div class="avatar-editor__name identity-line">
+          <span class="identity-line__display">{{.Viewer.DisplayName}}</span>
+          {{if .Viewer.Title}}<span class="title-chip {{titleClass .Viewer.Title.Color}}" title="头衔：{{.Viewer.Title.Name}}">{{.Viewer.Title.Name}}</span>{{end}}
+          {{if .Viewer.IsOwner}}<span class="owner-badge" title="站长"><span>站长</span></span>{{end}}
+          {{if ne .Viewer.DisplayName .Viewer.Username}}<span class="muted-text identity-line__handle">@{{.Viewer.Username}}</span>{{end}}
+        </div>
         <p class="muted-text">支持 JPG / PNG / WebP / GIF，最大 5MB，自动居中裁切为正方形并生成 96 / 256 两种尺寸。头像不计入图片配额，未设置时使用显示名首字与稳定色。</p>
         <div class="avatar-editor__actions">
           <input type="file" id="avatar-file-input" accept="image/jpeg,image/png,image/webp,image/gif" hidden data-avatar-input>
@@ -30,7 +35,7 @@
       <div class="meta-tile meta-tile--wide">
         <span class="meta-tile__label">图片空间</span>
         <span class="meta-tile__value">{{.UsedText}} / {{.QuotaText}}{{if lt .QuotaBytes 0}}<span class="muted-text">（站长不限空间）</span>{{else}}<span class="muted-text">（已使用 {{.QuotaPercent}}%）</span>{{end}}</span>
-        <div class="quota-bar" role="progressbar" aria-valuenow="{{.QuotaPercent}}" aria-valuemin="0" aria-valuemax="100" aria-label="图片空间使用"><span class="quota-bar__fill" style="width: {{.QuotaPercent}}%"></span></div>
+        {{if ge .QuotaBytes 0}}<div class="quota-bar" role="progressbar" aria-valuenow="{{.QuotaPercent}}" aria-valuemin="0" aria-valuemax="100" aria-label="图片空间使用"><span class="quota-bar__fill" style="width: {{.QuotaPercent}}%"></span></div>{{end}}
       </div>
     </div>
 

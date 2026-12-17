@@ -41,7 +41,7 @@
       </ul>
       <form action="/admin/export" method="post" data-export-form>
         <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
-        <button type="button" class="btn btn--filled btn--full" data-export-open>{{icon "download" "icon--sm"}}<span>生成并下载 ZIP 导出包</span></button>
+        <div class="form-actions"><button type="button" class="btn btn--filled" data-export-open>{{icon "download" "icon--sm"}}<span>生成并下载 ZIP 导出包</span></button></div>
       </form>
       <p class="muted-text">注：当前 M1 里程碑仅展示导出界面与确认流程，真实 ZIP 流式导出将在 M4 接入。</p>
     </section>

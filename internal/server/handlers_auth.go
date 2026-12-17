@@ -412,8 +412,13 @@ func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]stri
 			page.QuotaPercent = 0
 		} else {
 			page.QuotaText = humanBytes(viewer.QuotaBytes)
-			if viewer.QuotaBytes > 0 {
-				page.QuotaPercent = int(viewer.QuotaUsedBytes * 100 / viewer.QuotaBytes)
+			if viewer.QuotaBytes > 0 && viewer.QuotaUsedBytes > 0 {
+				// Fill width = min(used / quota, 100%); 0 bytes stays at 0 (SPEC 3.2 v3.6).
+				pct := int(viewer.QuotaUsedBytes * 100 / viewer.QuotaBytes)
+				if pct > 100 {
+					pct = 100
+				}
+				page.QuotaPercent = pct
 			}
 		}
 		// Titles available to wear (M1 demo data preview; real title management lands in M4).

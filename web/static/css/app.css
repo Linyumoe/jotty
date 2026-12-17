@@ -158,9 +158,7 @@ code, pre, kbd { font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, 
 .brand { display: inline-flex; align-items: center; gap: 9px; color: var(--md-on-surface); text-decoration: none; min-width: 0; }
 .brand:hover { text-decoration: none; }
 .brand__name { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
-.topbar__search { flex: 1; max-width: 440px; margin: 0 auto; }
 .topbar__actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-shrink: 0; margin-left: auto; }
-.topbar__search-toggle { display: none; }
 
 .search {
   position: relative; display: flex; align-items: center; gap: 4px; height: 42px;
@@ -188,14 +186,6 @@ code, pre, kbd { font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, 
 .search__submit { background: var(--md-primary); color: var(--md-on-primary); width: 34px; height: 34px; }
 .search__submit:hover { background: color-mix(in srgb, var(--md-primary) 86%, var(--md-on-primary)); color: var(--md-on-primary); }
 .search__submit:active { transform: scale(0.94); }
-
-.mobile-search {
-  position: absolute; left: 0; right: 0; top: 100%; z-index: 36; display: flex; align-items: center; gap: 6px;
-  padding: 8px 12px 12px; background: var(--md-surface-container); border-bottom: 1px solid color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
-  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.12);
-  animation: search-drop var(--dur-standard) var(--ease-decel) both;
-}
-.mobile-search .search { flex: 1; max-width: none; margin: 0; }
 
 /* ---------- Avatar menu ---------- */
 .avatar-menu { position: relative; }
@@ -1315,10 +1305,6 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   from { opacity: 0; transform: translateY(8px) scale(0.9); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
-@keyframes search-drop {
-  from { opacity: 0; transform: translateY(-12px); }
-  to { opacity: 1; transform: translateY(0); }
-}
 @keyframes dialog-in {
   from { opacity: 0; transform: scale(0.92); }
   to { opacity: 1; transform: scale(1); }
@@ -1413,7 +1399,6 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   .install__foot { margin-top: 20px; }
   .install__panel { padding: 24px 20px 36px; }
   .editor__collapse { display: inline-flex; }
-  .topbar__search { max-width: 320px; }
 }
 
 /* ---------- Responsive: mobile < 600 ---------- */
@@ -1424,8 +1409,6 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   .topbar { min-height: 58px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); gap: 8px; }
   .brand-mark { width: 34px; height: 34px; border-radius: 11px; font-size: 17px; }
   .brand__name { font-size: 16px; max-width: 38vw; }
-  .topbar__search { display: none; }
-  .topbar__search-toggle { display: inline-flex; }
   .topbar__actions { gap: 2px; }
   .topbar__theme { width: 38px; height: 38px; }
   .topbar__login { padding: 0 8px; }
@@ -1553,7 +1536,7 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.01ms !important; }
   html.theme-vt::view-transition-new(root) { animation-name: vt-fade-in !important; animation-duration: 0.01ms !important; clip-path: none !important; }
   .note-card.is-entering { animation: fade-in 120ms linear both !important; }
-  .toast, .dialog[open], .menu, .avatar-menu__panel, .reaction-picker, .mobile-search { animation: fade-in 100ms linear both !important; }
+  .toast, .dialog[open], .menu, .avatar-menu__panel, .reaction-picker { animation: fade-in 100ms linear both !important; }
 }
 
 /* ---------- Print ---------- */
@@ -2030,3 +2013,49 @@ button, input, select, textarea { max-width: 100%; }
 .form > .form-actions, .admin-form > .form-actions,
 .admin-card .form-actions, .form-actions--sticky { margin-top: 0; }
 .form-actions--sticky { position: sticky; bottom: 0; }
+
+/* ==========================================================================
+   v3.16 — no topbar search, viewport-clamped overlays, mobile editor bar and
+   the real root cause of the 「个人资料」 blank gap
+   ========================================================================== */
+
+/* #46 — the only search entry of the site is the home filter bar. */
+.filter-bar { display: flex; align-items: center; min-width: 0; margin: 14px 0 2px; }
+.filter-bar .search--home { flex: 1 1 auto; width: 100%; max-width: 560px; height: 46px; }
+.filter-bar .search__input { font-size: 15px; }
+
+/* #45 — floating panels never leave the viewport (≥12px on every side). */
+.avatar-menu__panel {
+  width: min(100vw - 24px, 320px);
+  max-height: calc(100dvh - 24px);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.vis-menu, .more-menu, .reaction-picker { max-width: min(100vw - 24px, 320px); }
+
+/* #49 — root cause of the blank gap under 「显示名」: inside a COLUMN flex
+   container a flex-basis is a HEIGHT, so `.form--inline .field { flex: 1 1 240px }`
+   stretched the field to 240px tall on phones and pushed 「保存显示名」 down.
+   A field must never stretch vertically; the button stays the next sibling,
+   16px below the last field. */
+.form:not(.form--inline) > .field { flex: 0 0 auto; }
+@media (max-width: 599px) {
+  .form--inline { flex-direction: column; align-items: stretch; gap: 16px; }
+  .form--inline .field { flex: 0 0 auto; }
+  .form--inline > .btn { width: 100%; max-width: none; min-height: 46px; margin-top: 0; }
+}
+
+/* #48 — mobile editor: 可见性胶囊 | 发布 (fills the middle) | 更多 flush right.
+   No blank block on the right, symmetric 16px side padding, compact textarea
+   and a 12px rhythm between stage / toolbar / action row. */
+@media (max-width: 599px) {
+  .editor { padding: 12px 16px 16px; }
+  .editor__panel { gap: 12px; }
+  .editor__bar { flex-wrap: nowrap; align-items: center; gap: 12px; padding-top: 12px; }
+  .editor__bar-left { flex: 0 0 auto; }
+  .editor__bar-mid { display: none; }
+  .editor__bar-right { flex: 1 1 auto; min-width: 0; display: flex; align-items: center; gap: 12px; }
+  .editor__publish { flex: 1 1 auto; min-width: 0; width: auto; min-height: 44px; }
+  .editor__bar-right .more-wrap { flex: 0 0 auto; }
+  .editor__textarea { min-height: 96px; }
+}

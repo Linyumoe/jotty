@@ -82,16 +82,12 @@
           <span class="brand__name">{{.Site.Title}}</span>
         </a>
       </div>
-      <form class="topbar__search search" action="/" method="get" role="search" data-search-form>
-        <input class="search__input" type="text" name="q" value="{{.SearchQuery}}" placeholder="搜索笔记、标签或作者…" aria-label="搜索笔记" autocomplete="off" maxlength="100" data-search-input>
-        <button class="search__clear" type="button" aria-label="清除搜索" data-search-clear{{if not .SearchQuery}} hidden{{end}}>{{icon "close" "icon--sm"}}</button>
-        <button class="search__submit" type="submit" aria-label="搜索">{{icon "search"}}</button>
-      </form>
+      {{/* v3.16 #46: the topbar carries no search box and no search button on
+           any breakpoint — the only search input lives in the home filter bar. */}}
       <div class="topbar__actions">
         {{if .Site.AllowThemeSwitch}}
         <button type="button" class="icon-btn topbar__theme" data-theme-toggle aria-label="外观与主题" aria-haspopup="dialog" aria-expanded="false" title="主题与取色">{{icon "palette"}}</button>
         {{end}}
-        <button type="button" class="icon-btn topbar__search-toggle" data-mobile-search-open aria-label="打开搜索" aria-expanded="false" title="搜索">{{icon "search"}}</button>
         {{if .Viewer}}
         <div class="avatar-menu" data-avatar-menu>
           <button type="button" class="avatar-chip" data-avatar-toggle aria-haspopup="menu" aria-expanded="false" aria-label="账户菜单：{{.Viewer.DisplayName}}">
@@ -119,14 +115,6 @@
         <a class="btn btn--text btn--sm topbar__login" href="/login?next={{.CurrentPath}}">登录</a>
         {{if .Site.RegistrationOpen}}<a class="btn btn--tonal btn--sm topbar__register" href="/register">注册</a>{{end}}
         {{end}}
-      </div>
-      <div class="mobile-search" data-mobile-search hidden>
-        <button type="button" class="icon-btn icon-btn--sm" data-mobile-search-close aria-label="关闭搜索">{{icon "arrow_back"}}</button>
-        <form class="search search--mobile" action="/" method="get" role="search" data-search-form>
-          <input class="search__input" type="text" name="q" placeholder="搜索笔记、标签或作者…" aria-label="搜索笔记" autocomplete="off" maxlength="100" data-search-input>
-          <button class="search__clear" type="button" aria-label="清除搜索" data-search-clear hidden>{{icon "close" "icon--sm"}}</button>
-          <button class="search__submit" type="submit" aria-label="搜索">{{icon "search"}}</button>
-        </form>
       </div>
       <div class="pjax-progress" data-pjax-progress hidden aria-hidden="true"><span class="pjax-progress__bar"></span></div>
     </header>

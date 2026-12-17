@@ -163,13 +163,6 @@
       if (m && m.hasAttribute('aria-current')) a.setAttribute('aria-current', m.getAttribute('aria-current'));
       else a.removeAttribute('aria-current');
     });
-    var ni = $('.topbar__search [data-search-input]', newDoc);
-    var oi = $('.topbar__search [data-search-input]');
-    if (ni && oi && document.activeElement !== oi) {
-      oi.value = ni.value;
-      var oc = $('.topbar__search [data-search-clear]');
-      if (oc) oc.hidden = !ni.value;
-    }
     document.title = newDoc.title;
     var bootOld = document.getElementById('jotty-boot');
     var bootNew = newDoc.getElementById('jotty-boot');
@@ -182,8 +175,6 @@
     if (panel) panel.hidden = true;
     var tog = $('[data-avatar-toggle]');
     if (tog) tog.setAttribute('aria-expanded', 'false');
-    var drawer = $('[data-mobile-search]');
-    if (drawer) drawer.hidden = true;
     document.dispatchEvent(new CustomEvent('jotty:pjax-before-swap', { bubbles: true }));
   }
 

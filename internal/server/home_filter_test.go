@@ -43,6 +43,20 @@ func TestHomeSearchTagFilterAndShell(t *testing.T) {
 		t.Error("navigation must not link to the standalone search page (v3.12)")
 	}
 
+	// v3.16 #46 — no search box / button in the topbar; the home filter bar is
+	// the one and only search entry of the site.
+	for _, banned := range []string{"topbar__search", "topbar__search-toggle", "data-mobile-search"} {
+		if strings.Contains(body, banned) {
+			t.Errorf("home must not render %q in the topbar (v3.16 #46)", banned)
+		}
+	}
+	if !strings.Contains(body, "data-filter-bar") {
+		t.Error("home must render the filter bar that owns the search input (v3.16 #46)")
+	}
+	if n := strings.Count(body, "data-search-form"); n != 1 {
+		t.Errorf("home must render exactly one search form, got %d (v3.16 #46)", n)
+	}
+
 	// Tag chips link to the home filter and actually filter the timeline.
 	m := tagHrefRe.FindStringSubmatch(body)
 	if m == nil {

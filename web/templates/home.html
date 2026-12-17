@@ -15,6 +15,17 @@
   </div>
   {{end}}
 
+  {{/* v3.16 #46: the one and only search entry of the whole site. The topbar
+       no longer renders a search box or a search button. */}}
+  <div class="filter-bar" data-filter-bar>
+    <form class="search search--home" action="/" method="get" role="search" data-search-form>
+      <input class="search__input" type="text" name="q" value="{{.Query}}" placeholder="搜索笔记、标签或作者…" aria-label="搜索笔记" autocomplete="off" maxlength="100" data-search-input>
+      {{if .Tag}}<input type="hidden" name="tag" value="{{.Tag}}">{{end}}
+      <button class="search__clear" type="button" aria-label="清除搜索" data-search-clear{{if not .Query}} hidden{{end}}>{{icon "close" "icon--sm"}}</button>
+      <button class="search__submit" type="submit" aria-label="搜索">{{icon "search"}}</button>
+    </form>
+  </div>
+
   {{if .Tags}}
   <nav class="tag-bar" aria-label="标签筛选" data-tag-bar>
     <div class="tag-bar__row" data-tag-row>

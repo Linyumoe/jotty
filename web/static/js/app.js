@@ -412,6 +412,10 @@ function buildThemeDialog() {
 
   dialog.addEventListener('click', (e) => { if (e.target === dialog) dialog.close(); });
   dialog.addEventListener('close', () => { if (dialog._opener) { try { dialog._opener.focus(); } catch (e) {} dialog._opener = null; } });
+  // v3.16 #47 — a <dialog> must be connected before showModal(), otherwise the
+  // browser throws InvalidStateError and the palette button silently does
+  // nothing. This was the "dead button" root cause.
+  if (!dialog.isConnected) document.body.appendChild(dialog);
   syncDialog();
   return { dialog, syncDialog };
 }
@@ -421,9 +425,21 @@ function openThemeDialog(origin) {
   themeDialog.syncDialog();
   if (!themeDialog.dialog.open) {
     themeDialog.dialog._opener = origin || null;
-    themeDialog.dialog.showModal();
+    try {
+      themeDialog.dialog.showModal();
+    } catch (e) {
+      // Never leave a dead button: fall back to a non-modal open.
+      themeDialog.dialog.setAttribute('open', '');
+    }
     const active = $('.segmented__item.is-active', themeDialog.dialog);
     if (active) active.focus();
+  }
+  if (origin) origin.setAttribute('aria-expanded', 'true');
+  if (!themeDialog.dialog._jottyBound) {
+    themeDialog.dialog._jottyBound = true;
+    themeDialog.dialog.addEventListener('close', () => {
+      if (themeDialog.dialog._opener) themeDialog.dialog._opener.setAttribute('aria-expanded', 'false');
+    });
   }
 }
 
@@ -441,9 +457,13 @@ function initAvatarMenu() {
   // SPEC v3.13 #42 — one placement rule for every breakpoint: open downwards,
   // and only flip upwards when the space below the anchor cannot fit the
   // panel. Never a per-device hard-coded direction.
+  // SPEC v3.16 #45 — the panel is clamped inside the viewport on both axes and
+  // keeps ≥12px to every edge, so it is never clipped and never creates a
+  // document-level horizontal scrollbar.
   const place = () => {
     const a = toggle.getBoundingClientRect();
     const gap = 8;
+    const M = 12;
     const vw = window.innerWidth || document.documentElement.clientWidth;
     const vh = window.innerHeight || document.documentElement.clientHeight;
     const pw = panel.offsetWidth;
@@ -454,11 +474,10 @@ function initAvatarMenu() {
     let top = a.bottom + gap;
     if (ph > spaceBelow && spaceAbove > spaceBelow) {
       dir = 'up';
-      top = Math.max(8, a.top - gap - ph);
-    } else if (ph > spaceBelow) {
-      top = Math.max(8, vh - ph - 8);
+      top = a.top - gap - ph;
     }
-    const left = Math.max(8, Math.min(a.right - pw, vw - pw - 8));
+    top = Math.min(Math.max(M, top), Math.max(M, vh - ph - M));
+    const left = Math.min(Math.max(M, a.right - pw), Math.max(M, vw - pw - M));
     panel.dataset.dir = dir;
     panel.style.top = `${Math.round(top)}px`;
     panel.style.left = `${Math.round(left)}px`;
@@ -546,7 +565,27 @@ function initTagBar() {
 }
 
 /* ==========================================================================
-   Mobile search + topbar scroll + back to top
+   Home filter bar search (SPEC v3.16 #46 — the only search entry on the site)
+   ========================================================================== */
+function initSearch() {
+  $$('[data-search-form]').forEach((form) => {
+    if (!bindOnce(form, 'Search')) return;
+    const input = $('[data-search-input]', form);
+    const clear = $('[data-search-clear]', form);
+    if (!input || !clear) return;
+    const sync = () => { clear.hidden = input.value.length === 0; };
+    input.addEventListener('input', sync);
+    sync();
+    clear.addEventListener('click', () => {
+      input.value = '';
+      sync();
+      input.focus();
+    });
+  });
+}
+
+/* ==========================================================================
+   Topbar scroll + back to top
    ========================================================================== */
 function initTopbar() {
   const topbar = $('[data-topbar]');
@@ -565,43 +604,6 @@ function initTopbar() {
   update();
   if (fabTop) fabTop.addEventListener('click', () => {
     window.scrollTo({ top: 0, behavior: reduceMotion() ? 'auto' : 'smooth' });
-  });
-
-  // Search clear buttons
-  $$('[data-search-form]').forEach((form) => {
-    const input = $('[data-search-input]', form);
-    const clear = $('[data-search-clear]', form);
-    if (!input || !clear) return;
-    const sync = () => { clear.hidden = input.value.length === 0; };
-    input.addEventListener('input', sync);
-    sync();
-    clear.addEventListener('click', () => {
-      input.value = '';
-      sync();
-      input.focus();
-    });
-  });
-
-  // Mobile search drawer
-  const drawer = $('[data-mobile-search]');
-  const openBtn = $('[data-mobile-search-open]');
-  const closeBtn = $('[data-mobile-search-close]');
-  const openDrawer = () => {
-    if (!drawer) return;
-    drawer.hidden = false;
-    if (openBtn) openBtn.setAttribute('aria-expanded', 'true');
-    const input = $('[data-search-input]', drawer);
-    if (input) input.focus();
-  };
-  const closeDrawer = () => {
-    if (!drawer || drawer.hidden) return;
-    drawer.hidden = true;
-    if (openBtn) { openBtn.setAttribute('aria-expanded', 'false'); openBtn.focus(); }
-  };
-  if (openBtn) openBtn.addEventListener('click', () => { if (drawer && drawer.hidden) openDrawer(); else closeDrawer(); });
-  if (closeBtn) closeBtn.addEventListener('click', closeDrawer);
-  document.addEventListener('keydown', (e) => {
-    if (e.key === 'Escape' && drawer && !drawer.hidden) closeDrawer();
   });
 }
 
@@ -2091,15 +2093,8 @@ function handleGlobalKeys(e) {
     return;
   }
   if (e.key === '/') {
-    const drawer = $('[data-mobile-search]');
-    if (isMobile() && drawer && drawer.hidden) {
-      e.preventDefault();
-      drawer.hidden = false;
-      $('[data-mobile-search-open]')?.setAttribute('aria-expanded', 'true');
-      $('[data-search-input]', drawer)?.focus();
-      return;
-    }
-    const input = $('.topbar__search [data-search-input]');
+    // v3.16 #46: the only search input lives in the home filter bar.
+    const input = $('.filter-bar [data-search-input]');
     if (input && input.offsetParent !== null) {
       e.preventDefault();
       input.focus();
@@ -2721,6 +2716,7 @@ function init() {
   hideMissingIcons();
   initTheme();
   initTagBar();
+  initSearch();
   initAvatarMenu();
   initTopbar();
   initEditors();
@@ -2787,6 +2783,7 @@ document.addEventListener('jotty:pjax-after', () => {
   initReactions();
   initCompose();
   initTagBar();
+  initSearch();
   initHeatmaps();
   initSettings();
   initAdminMembers();

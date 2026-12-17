@@ -87,25 +87,32 @@ func TestMissingIconIsHidden(t *testing.T) {
 	}
 }
 
-// SPEC v3.12 #40 + v3.13 #43 — shell guarantees.
+// SPEC v3.12 #40 + v3.13 #43 + v3.16 #46 — shell guarantees.
 func TestShellHasNoSearchPageAndNoRailAccountEntry(t *testing.T) {
 	tfs := web.Templates()
 	if _, err := fs.Stat(tfs, "search.html"); err == nil {
 		t.Error("the standalone search page template must be gone (v3.12)")
 	}
 	layout := readTemplate(t, "layout.html")
-	for _, banned := range []string{"rail__bottom", "rail__avatar", "data-open-avatar-menu", `href="/search"`} {
+	for _, banned := range []string{
+		"rail__bottom", "rail__avatar", "data-open-avatar-menu", `href="/search"`,
+		// v3.16 #46: no search box and no search button in the topbar at all.
+		"data-search-form", "data-search-input", "data-mobile-search", "topbar__search", "topbar__search-toggle",
+	} {
 		if strings.Contains(layout, banned) {
 			t.Errorf("layout.html still contains %q", banned)
 		}
-	}
-	if !strings.Contains(layout, `action="/" method="get" role="search"`) {
-		t.Error("the topbar search form must submit to the home timeline")
 	}
 	home := readTemplate(t, "home.html")
 	for _, needle := range []string{"data-tag-bar", "data-tag-row", "filter-status", "清除筛选"} {
 		if !strings.Contains(home, needle) {
 			t.Errorf("home.html is missing %q (v3.12 home filter)", needle)
+		}
+	}
+	// v3.16 #46: the single search entry lives in the home filter bar.
+	for _, needle := range []string{"data-filter-bar", `action="/" method="get" role="search"`, "data-search-form", "data-search-input"} {
+		if !strings.Contains(home, needle) {
+			t.Errorf("home.html is missing the filter-bar search entry %q (v3.16 #46)", needle)
 		}
 	}
 }

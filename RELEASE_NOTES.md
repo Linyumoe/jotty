@@ -1,3 +1,26 @@
+# Jotty v0.20.2（表情反应修复：不再误报演示模式、取消反应即时持久化）
+
+本版只修复真机反馈的两个表情反应问题；数据库结构无变化，升级无需手动迁移。
+
+## 修复
+
+- **误报「演示模式」**：给真实笔记添加或取消表情反应时仍弹出「演示模式：表情反应仅在本页预览，不会写入数据库」，但实际后端早已通过 `POST /memo/{id}/react` 持久化。现在 `reactionToastOnce(card)` 先调用 `isRealNote(card)` 判断，真实笔记直接跳过提示；演示提示只会出现在未安装预览 / 本地演示卡片上。
+- **取消最后一个反应刷新后「复活」**：`toggleReactionPill()` 把计数减到 0 时先移除胶囊并 `return`，漏掉了 `persistReaction(pill, false)`，服务端记录未删除，刷新后该反应又出现。现在在分支判断前先调用 `persistReaction(pill, false)`（此时胶囊仍挂在卡片上，`closest('.note-card')` 可定位真实笔记），再执行 180ms 缩退 / 移除。
+- 影响范围：仅 `web/static/js/app.js` 表情反应前端逻辑；后端接口、CSRF、限流与数据表不变。
+
+## 验证
+
+- 真实 Chromium（Playwright，1440×900，本地实例）：取消 👍 → 胶囊立即消失且无任何 Toast；刷新后仍不存在。从选择器添加 ❤️ → 无 Toast，胶囊计数 1、`aria-pressed="true"`；刷新后仍在。再次取消并刷新后消失。全程无「演示模式」提示。
+- `go vet ./...`、`go test ./...`（新增 `internal/server/v0202_test.go`）、`node --check web/static/js/app.js web/static/js/pjax.js`、`bash -n install.sh`、linux amd64 / arm64 交叉编译全部通过。
+- 真机手测见 README「服务器手测清单（v0.20.2）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.20.2`。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.20.1（灯箱滚动锁修复：桌面侧边栏不再被顶出屏幕）
 
 本版只修复一个真机反馈的灯箱问题；数据库结构无变化，升级无需手动迁移。

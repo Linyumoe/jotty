@@ -2171,8 +2171,11 @@ function reactionGuestAllowed() {
   return boot.allowAnonReactions !== false;
 }
 
-function reactionToastOnce() {
-  if (demoReactionToastShown) return;
+function reactionToastOnce(card) {
+  // v0.20.2: only uninstalled preview / local demo cards are preview-only;
+  // real notes persist through POST /memo/{id}/react and must never be told
+  // they reacted in demo mode.
+  if (isRealNote(card) || demoReactionToastShown) return;
   demoReactionToastShown = true;
   toast('演示模式：表情反应仅在本页预览，不会写入数据库', 'info', 2600);
 }
@@ -2225,6 +2228,10 @@ function toggleReactionPill(pill) {
   let count = parseInt(pill.dataset.count || '0', 10) || 0;
   if (active) {
     count = Math.max(0, count - 1);
+    // v0.20.2: persist BEFORE any removal — removing the last pill used to
+    // return early without calling the API, so the reaction came back after
+    // a reload. persistReaction needs the pill still attached to its card.
+    persistReaction(pill, false);
     if (count === 0) {
       if (!reduceMotion()) {
         pill.style.transition = 'transform 180ms ease, opacity 180ms ease';
@@ -2234,18 +2241,17 @@ function toggleReactionPill(pill) {
       } else {
         pill.remove();
       }
-      reactionToastOnce();
+      reactionToastOnce(pill.closest('.note-card'));
       return;
     }
     setPillState(pill, false, count);
-    persistReaction(pill, false);
   } else {
     count += 1;
     setPillState(pill, true, count);
     persistReaction(pill, true);
   }
   animateReactionPill(pill);
-  reactionToastOnce();
+  reactionToastOnce(pill.closest('.note-card'));
 }
 
 let openReactionPicker = null;
@@ -2322,7 +2328,7 @@ function handlePickReaction(reactions, emoji) {
   if (addBtn) reactions.insertBefore(pill, addBtn);
   else reactions.appendChild(pill);
   animateReactionPill(pill);
-  reactionToastOnce();
+  reactionToastOnce(pill.closest('.note-card'));
   persistReaction(pill, true);
 }
 

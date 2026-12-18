@@ -567,6 +567,10 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 			IsOwner:     base.Viewer.IsOwner,
 			AvatarURL:   base.Viewer.Avatar.URL,
 		}
+		if base.Viewer.Title != nil {
+			boot.Viewer.TitleName = base.Viewer.Title.Name
+			boot.Viewer.TitleColor = base.Viewer.Title.Color
+		}
 	}
 
 	// v3.18–v3.21: sidebar data is shell-level and available on every front

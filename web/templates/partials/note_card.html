@@ -20,7 +20,9 @@
         <div class="note-card__meta-line note-card__meta-line--sub">
           <a class="note-card__time" href="{{.DetailURL}}" title="{{.TimeAbs}}"><time datetime="{{.TimeISO}}">{{.TimeText}}</time></a>
           {{if .VisibilityLabel}}<span class="vis-tag vis-tag--{{.Visibility}}" title="{{.VisibilityLabel}}">{{icon .VisibilityIcon "icon--xs"}}<span>{{.VisibilityLabel}}</span></span>{{end}}
-          {{if .Pinned}}<a class="pin-tag pin-tag--marker" href="{{.DetailURL}}" title="已置顶" aria-label="已置顶，打开笔记">{{icon "pin_fill" "icon--xs"}}<span>置顶</span></a>{{end}}
+          {{/* Always rendered; hidden until pinned so the JS pin toggle can
+               show the marker live without a reload (v0.20.0). */}}
+          <a class="pin-tag pin-tag--marker" href="{{.DetailURL}}" title="已置顶" aria-label="已置顶，打开笔记"{{if not .Pinned}} hidden{{end}}>{{icon "pin_fill" "icon--xs"}}<span>置顶</span></a>
         </div>
       </div>
     </div>

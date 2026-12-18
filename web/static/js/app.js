@@ -1343,25 +1343,36 @@ function buildLocalCard(html, raw, visibility, images) {
   const timeISO = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
   const card = el('article', {
     class: 'note-card is-entering is-pinned-false', id: uid('note'), dataset: {
-      noteId: uid('local'), visibility, pinned: '0', owned: '1', raw, actionCount: '4',
+      noteId: uid('local'), visibility, pinned: '0', owned: '1', raw, actionCount: '4', detailUrl: '',
     },
   });
   card.style.setProperty('--i', '0');
 
+  // Mirror the SSR avatar partial exactly, including the custom avatar image:
+  // a freshly published card must not fall back to the initial until reload.
   const avatar = el('span', {
-    class: 'avatar avatar--sm', style: `--avatar-color: ${v.color || '#6750A4'}`, 'aria-hidden': 'true',
-  }, el('span', { class: 'avatar__initial', text: v.initial || '?' }));
+    class: 'avatar avatar--sm' + (v.avatarUrl ? ' avatar--img' : ''),
+    style: `--avatar-color: ${v.color || '#6750A4'}`, 'aria-hidden': 'true',
+  },
+    v.avatarUrl ? el('img', {
+      class: 'avatar__img', src: v.avatarUrl, alt: '', width: '48', height: '48', loading: 'lazy', decoding: 'async',
+    }) : null,
+    el('span', { class: 'avatar__initial', text: v.initial || '?' })
+  );
 
   // v3.27 #57: TWO-LINE head (same shape as SSR cards). Line 1 = name +
-  // owner badge + @handle; line 2 = time + visibility. Right = one ⋮ only.
+  // title/owner badge + @handle; line 2 = time + visibility + pin. Right = one ⋮.
+  const titleChip = v.titleName ? titleChipNode({ name: v.titleName, color: v.titleColor }) : null;
   const nameLine = el('div', { class: 'note-card__meta-line note-card__meta-line--name' },
     el('a', { class: 'note-card__name', href: '/u/' + encodeURIComponent(v.username || ''), text: v.displayName || v.username || '' }),
-    v.isOwner ? el('span', { class: 'owner-badge', html: `${svgIcon('admin_panel_settings', 'icon icon--xs')}<span>站长</span>` }) : null,
+    titleChip,
+    v.isOwner ? el('span', { class: 'owner-badge', title: '站长', 'aria-label': '站长', html: `${svgIcon('admin_panel_settings', 'icon icon--xs')}<span>站长</span>` }) : null,
     el('span', { class: 'note-card__handle', text: '@' + (v.username || '') })
   );
   const subLine = el('div', { class: 'note-card__meta-line note-card__meta-line--sub' },
     el('a', { class: 'note-card__time', href: '#', title: now.toLocaleString() }, el('time', { datetime: timeISO, text: '刚刚' })),
-    el('span', { class: `vis-tag vis-tag--${visibility}`, html: `${svgIcon(vis.icon, 'icon icon--xs')}<span>${vis.label}</span>` })
+    el('span', { class: `vis-tag vis-tag--${visibility}`, html: `${svgIcon(vis.icon, 'icon icon--xs')}<span>${vis.label}</span>` }),
+    el('a', { class: 'pin-tag pin-tag--marker', href: '#', title: '已置顶', 'aria-label': '已置顶，打开笔记', hidden: true, html: `${svgIcon('pin_fill', 'icon icon--xs')}<span>置顶</span>` })
   );
   const moreId = 'note-menu-' + card.id;
   const menu = el('div', { class: 'menu note-card__menu', id: moreId, dataset: { noteMenu: '' }, role: 'menu', hidden: true },
@@ -1372,7 +1383,7 @@ function buildLocalCard(html, raw, visibility, images) {
   );
   const head = el('header', { class: 'note-card__head' },
     el('div', { class: 'note-card__author' },
-      el('span', { class: 'note-card__avatar-link' }, avatar),
+      el('a', { class: 'note-card__avatar-link', href: '/u/' + encodeURIComponent(v.username || ''), 'aria-label': `查看 ${v.displayName || v.username || ''} 的主页` }, avatar),
       el('div', { class: 'note-card__meta' }, nameLine, subLine)
     ),
     el('div', { class: 'note-card__actions' },
@@ -1390,16 +1401,7 @@ function buildLocalCard(html, raw, visibility, images) {
   // M3: media sits between the body and tags, matching the SSR card order.
   if (images && images.length) card.appendChild(buildCardMedia(images));
 
-  const tags = extractTags(raw);
-  if (tags.length) {
-    const tagBox = el('div', { class: 'note-card__tags' });
-    tags.forEach((t) => {
-      tagBox.appendChild(el('a', { class: 'tag-chip', href: '/?tag=' + encodeURIComponent(t), html: `${svgIcon('tag', 'icon icon--xs')}<span></span>` }));
-      tagBox.lastChild.querySelector('span').textContent = t;
-    });
-    card.appendChild(tagBox);
-  }
-
+  syncCardTags(card, raw);
   const reactions = el('div', { class: 'reactions', dataset: { reactions: '' } },
     el('button', { type: 'button', class: 'reaction-add', dataset: { action: 'add-reaction' }, 'aria-label': '添加表情反应', title: '添加表情反应', html: svgIcon('add_reaction') })
   );
@@ -1420,6 +1422,40 @@ function makeFoldable(card) {
     body.classList.add('is-foldable');
     const btn = el('button', { type: 'button', class: 'note-card__fold-btn', dataset: { action: 'fold' }, 'aria-expanded': 'false', html: `${svgIcon('expand_more', 'icon icon--sm')}展开全文` });
     body.appendChild(btn);
+  }
+}
+
+function syncCardTags(card, raw) {
+  if (!card) return;
+  const tags = extractTags(raw);
+  let box = $('.note-card__tags', card);
+  if (!tags.length) {
+    if (box) box.remove();
+    return;
+  }
+  if (!box) {
+    box = el('div', { class: 'note-card__tags' });
+    const foot = $('.note-card__foot', card);
+    if (foot) card.insertBefore(box, foot);
+    else card.appendChild(box);
+  }
+  box.textContent = '';
+  tags.forEach((t) => {
+    const link = el('a', { class: 'tag-chip', href: '/search?tag=' + encodeURIComponent(t), html: `${svgIcon('tag', 'icon icon--xs')}<span></span>` });
+    link.querySelector('span').textContent = t;
+    box.appendChild(link);
+  });
+}
+
+function setCardVisibility(card, visibility) {
+  if (!card) return;
+  const vis = visMeta[visibility] || visMeta.public;
+  card.dataset.visibility = visibility;
+  const tag = $('.vis-tag', card);
+  if (tag) {
+    tag.className = `vis-tag vis-tag--${visibility}`;
+    tag.title = vis.label;
+    tag.innerHTML = `${svgIcon(vis.icon, 'icon icon--xs')}<span>${vis.label}</span>`;
   }
 }
 
@@ -1525,7 +1561,10 @@ async function publishEditor(editor) {
       card.dataset.raw = content;
       const timeEl = $('.note-card__time time', card);
       if (timeEl) { timeEl.textContent = '刚刚'; timeEl.setAttribute('datetime', new Date().toISOString()); }
-      if (saved) card.dataset.visibility = st.vis || 'public';
+      // Keep the card's visibility badge and tag chips in sync with the edit
+      // immediately (previously only the data attribute changed until reload).
+      setCardVisibility(card, st.vis || 'public');
+      syncCardTags(card, content);
       makeFoldable(card);
       setPublishState(btn, 'success');
       await new Promise((resolve) => setTimeout(resolve, reduceMotion() ? 80 : 560));
@@ -1552,8 +1591,13 @@ async function publishEditor(editor) {
     if (saved && saved.id) {
       card.dataset.noteId = String(saved.id);
       card.id = 'note-' + saved.id;
+      card.dataset.detailUrl = '/m/' + saved.id;
       const ta = $('.note-card__time', card);
       if (ta) { ta.href = '/m/' + saved.id; }
+      const copyBtn = $('[data-action="copy"]', card);
+      if (copyBtn) copyBtn.dataset.url = '/m/' + saved.id;
+      const marker = $('.pin-tag--marker', card);
+      if (marker) marker.href = '/m/' + saved.id;
     }
     const timeline = document.getElementById('timeline');
     if (timeline) {
@@ -3405,6 +3449,32 @@ function initRecycle() {
 }
 
 function initSettingsTokens() {
+  const form = $('[data-token-form]');
+  if (form && bindOnce(form, 'TokenForm')) {
+    const input = $('input[name="name"]', form);
+    const err = $('[data-token-name-error]', form);
+    const setError = (on) => {
+      input?.classList.toggle('is-invalid', on);
+      if (on) input?.setAttribute('aria-invalid', 'true');
+      else input?.removeAttribute('aria-invalid');
+      if (err) err.hidden = !on;
+    };
+    input?.addEventListener('input', () => {
+      if (input.value.trim()) setError(false);
+    });
+    form.addEventListener('submit', (e) => {
+      const value = (input?.value || '').trim();
+      if (!value) {
+        e.preventDefault();
+        setError(true);
+        input?.focus();
+        return;
+      }
+      setError(false);
+    });
+  }
+  // pjax 从令牌创建/吊销重定向回到设置页后，Flash 提示同样已在服务端渲染；
+  // 这里只负责空名称的即时校验，避免只刷新一次没有反馈。
   const list = $('[data-token-list]');
   const revokeForm = document.getElementById('token-revoke-form');
   if (list && bindOnce(list, 'TokenList')) {

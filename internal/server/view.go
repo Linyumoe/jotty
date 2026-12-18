@@ -343,6 +343,8 @@ type BootViewer struct {
 	Color       string `json:"color"`
 	IsOwner     bool   `json:"isOwner"`
 	AvatarURL   string `json:"avatarUrl,omitempty"`
+	TitleName   string `json:"titleName,omitempty"`
+	TitleColor  string `json:"titleColor,omitempty"`
 }
 
 // Emoji reactions allowed in the picker.

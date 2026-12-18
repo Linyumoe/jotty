@@ -63,10 +63,12 @@ func CreateAPIToken(ctx context.Context, sqlDB *sql.DB, userID int64, name, pref
 	return id, nil
 }
 
-// ListAPITokens returns all of a user's tokens (newest first, revoked included).
+// ListAPITokens returns a user's active (non-revoked) tokens, newest first.
+// Revoked tokens are hidden from the settings list (they can no longer be
+// used and would otherwise pile up forever with no delete action).
 func ListAPITokens(ctx context.Context, sqlDB *sql.DB, userID int64) ([]APIToken, error) {
 	rows, err := sqlDB.QueryContext(ctx, `SELECT id, user_id, name, token_prefix, last_used_at, revoked_at, created_at
-		FROM api_tokens WHERE user_id = ? ORDER BY id DESC`, userID)
+		FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY id DESC`, userID)
 	if err != nil {
 		return nil, err
 	}

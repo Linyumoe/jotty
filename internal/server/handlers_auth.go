@@ -386,10 +386,11 @@ type SettingsPage struct {
 	Values          map[string]string
 	Force           bool
 	ShowRecoverHint bool
-	// M5: API tokens (list + one-time reveal) and recycle bin count.
+	// M5: API tokens (active list + one-time reveal) and recycle bin count.
 	Tokens       []TokenRow
 	NewToken     string
 	NewTokenName string
+	FlashKind    string // "success" (default) | "error"
 	TrashCount   int
 }
 
@@ -403,11 +404,17 @@ func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]stri
 	if vals == nil {
 		vals = map[string]string{}
 	}
+	flashKind := "success"
+	switch okCode {
+	case "token_name_invalid", "token_limit", "token_missing", "token_error":
+		flashKind = "error"
+	}
 	page := &SettingsPage{
-		PageBase: b,
-		Errors:   errs,
-		Values:   vals,
-		Force:    r.URL.Query().Get("force") == "1",
+		PageBase:  b,
+		Errors:    errs,
+		Values:    vals,
+		Force:     r.URL.Query().Get("force") == "1",
+		FlashKind: flashKind,
 	}
 	if viewer != nil {
 		page.QuotaBytes = viewer.QuotaBytes
@@ -448,23 +455,20 @@ func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]stri
 			now := time.Now()
 			if list, terr := store.ListAPITokens(r.Context(), sqlDB, viewer.ID); terr == nil {
 				for _, t := range list {
+					// ListAPITokens already excludes revoked rows — they are
+					// invalidated immediately and never pile up in settings.
 					row := TokenRow{
 						ID:           t.ID,
 						Name:         t.Name,
 						Prefix:       t.TokenPrefix,
 						CreatedText:  formatAbs(parseStoredTime(t.CreatedAt), loc),
 						LastUsedText: "从未使用",
-						IsActive:     !t.RevokedAt.Valid,
+						IsActive:     true,
 						Status:       "active",
 						StatusLabel:  "有效",
 					}
 					if t.LastUsedAt.Valid {
 						row.LastUsedText = relTime(parseStoredTime(t.LastUsedAt.String), now, loc)
-					}
-					if t.RevokedAt.Valid {
-						row.Status = "revoked"
-						row.StatusLabel = "已吊销"
-						row.IsActive = false
 					}
 					page.Tokens = append(page.Tokens, row)
 				}

@@ -249,8 +249,8 @@ func TestV0200CardRealtimeAndMobileHead(t *testing.T) {
 		"class: 'pin-tag pin-tag--marker'",
 		"marker.hidden = !next",
 		"setCardVisibility(card, st.vis || 'public')",
-		"syncCardTags(card, content)",
-		"syncCardTags(card, raw)",
+		"syncCardTags(card, tags)",
+		"syncCardTags(card, cardTags)",
 		"card.dataset.detailUrl = '/m/' + saved.id",
 		"copyBtn.dataset.url = '/m/' + saved.id",
 	)

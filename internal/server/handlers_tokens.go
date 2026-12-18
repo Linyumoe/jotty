@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Linyumoe/jotty/internal/auth"
+	"github.com/Linyumoe/jotty/internal/markdown"
 	"github.com/Linyumoe/jotty/internal/media"
 	"github.com/Linyumoe/jotty/internal/store"
 	"github.com/go-chi/chi/v5"
@@ -193,9 +194,19 @@ func (a *App) handleAPICreateMemo(w http.ResponseWriter, r *http.Request) {
 		Content    string   `json:"content"`
 		Visibility string   `json:"visibility"`
 		ImageKeys  []string `json:"imageKeys"`
+		Tags       []string `json:"tags"`
 	}
 	if derr := json.NewDecoder(r.Body).Decode(&body); derr != nil {
-		apiError(w, http.StatusBadRequest, "bad_request", "请求体必须是 JSON：{content, visibility?, imageKeys?}")
+		apiError(w, http.StatusBadRequest, "bad_request", "请求体必须是 JSON：{content, visibility?, tags?, imageKeys?}")
+		return
+	}
+	apiTags, invalidTags := markdown.NormalizeTags(body.Tags)
+	if len(invalidTags) > 0 {
+		apiError(w, http.StatusBadRequest, "invalid_tags", "tags 每个标签须为 1–30 个字符，仅支持文字、数字与 _ - /")
+		return
+	}
+	if len(apiTags) > markdown.MaxTagsPerMemo {
+		apiError(w, http.StatusBadRequest, "invalid_tags", "每条笔记最多 10 个标签")
 		return
 	}
 	content := strings.TrimSpace(body.Content)
@@ -225,7 +236,8 @@ func (a *App) handleAPICreateMemo(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	id, err := store.CreateMemo(r.Context(), sqlDB, u.ID, content, visibility)
+	_, mergedTags := markdown.CleanContentAndMergeTags(content, apiTags)
+	id, err := store.CreateMemo(r.Context(), sqlDB, u.ID, content, visibility, apiTags)
 	if err != nil {
 		apiError(w, http.StatusInternalServerError, "server_error", "发布失败，请稍后再试")
 		return
@@ -246,6 +258,7 @@ func (a *App) handleAPICreateMemo(w http.ResponseWriter, r *http.Request) {
 		"ok":         true,
 		"id":         id,
 		"visibility": visibility,
+		"tags":       mergedTags,
 		"author":     map[string]any{"id": u.ID, "username": u.Username},
 		"message":    "笔记已发布",
 	})

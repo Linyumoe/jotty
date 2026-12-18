@@ -9,6 +9,7 @@ import (
 
 	"github.com/Linyumoe/jotty/internal/auth"
 	"github.com/Linyumoe/jotty/internal/demo"
+	"github.com/Linyumoe/jotty/internal/markdown"
 	"github.com/Linyumoe/jotty/internal/media"
 	"github.com/Linyumoe/jotty/internal/store"
 	"github.com/go-chi/chi/v5"
@@ -77,7 +78,7 @@ func (a *App) handleMemoCreate(w http.ResponseWriter, r *http.Request) {
 		writeMemoResult(w, http.StatusInternalServerError, memoMutateResult{Message: "数据库尚未初始化"})
 		return
 	}
-	content, visibility, imageKeys, ok := a.parseMemoBody(w, r)
+	content, visibility, tags, imageKeys, ok := a.parseMemoBody(w, r)
 	if !ok {
 		return
 	}
@@ -91,7 +92,7 @@ func (a *App) handleMemoCreate(w http.ResponseWriter, r *http.Request) {
 		writeMemoResult(w, http.StatusTooManyRequests, memoMutateResult{Message: "发布过于频繁，请稍后再试"})
 		return
 	}
-	id, err := store.CreateMemo(r.Context(), sqlDB, u.ID, content, visibility)
+	id, err := store.CreateMemo(r.Context(), sqlDB, u.ID, content, visibility, tags)
 	if err != nil {
 		writeMemoResult(w, http.StatusInternalServerError, memoMutateResult{Message: "发布失败，请稍后再试"})
 		return
@@ -111,55 +112,93 @@ func (a *App) handleMemoCreate(w http.ResponseWriter, r *http.Request) {
 	writeMemoResult(w, http.StatusOK, memoMutateResult{OK: true, ID: id, Message: "笔记已发布"})
 }
 
-// parseMemoBody reads content + visibility (+ optional imageKeys) from either
-// JSON or a form body and validates them. It writes the error response itself
-// and returns ok=false.
-func (a *App) parseMemoBody(w http.ResponseWriter, r *http.Request) (content, visibility string, imageKeys []string, ok bool) {
+// splitTagField accepts comma/Chinese-comma/newline/whitespace separated tag
+// lists from a form field and returns the individual raw entries.
+func splitTagField(values []string) []string {
+	var out []string
+	for _, v := range values {
+		parts := strings.FieldsFunc(v, func(r rune) bool {
+			return r == ',' || r == '，' || r == '\n' || r == '\r' || r == '\t' || r == ' '
+		})
+		out = append(out, parts...)
+	}
+	return out
+}
+
+// parseExplicitTags validates an explicit tag list (JSON tags[] or form tags).
+func parseExplicitTags(raw []string) (tags []string, msg string) {
+	norm, invalid := markdown.NormalizeTags(raw)
+	if len(invalid) > 0 {
+		return nil, "标签格式无效：每个标签 1–30 个字符，仅支持文字、数字与 _ - /"
+	}
+	if len(norm) > markdown.MaxTagsPerMemo {
+		return nil, "每条笔记最多添加 10 个标签"
+	}
+	return norm, ""
+}
+
+// parseMemoBody reads content + visibility + optional tags + optional
+// imageKeys from either JSON or a form body and validates them. It writes the
+// error response itself and returns ok=false.
+func (a *App) parseMemoBody(w http.ResponseWriter, r *http.Request) (content, visibility string, tags, imageKeys []string, ok bool) {
 	ct := r.Header.Get("Content-Type")
+	var rawTags []string
 	if strings.Contains(ct, "application/json") {
 		r.Body = http.MaxBytesReader(w, r.Body, 128*1024)
 		var body struct {
 			Content    string   `json:"content"`
 			Visibility string   `json:"visibility"`
 			ImageKeys  []string `json:"imageKeys"`
+			Tags       []string `json:"tags"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "请求格式不正确"})
-			return "", "", nil, false
+			return "", "", nil, nil, false
 		}
 		content, visibility, imageKeys = body.Content, body.Visibility, body.ImageKeys
+		rawTags = body.Tags
 	} else {
 		_ = r.ParseForm()
 		content = r.PostFormValue("content")
 		visibility = r.PostFormValue("visibility")
+		var vals []string
+		vals = append(vals, r.PostForm["tags"]...)
+		vals = append(vals, r.PostForm["tag"]...)
+		rawTags = splitTagField(vals)
 	}
+	normalizedTags, tagMsg := parseExplicitTags(rawTags)
+	if tagMsg != "" {
+		writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: tagMsg})
+		return "", "", nil, nil, false
+	}
+	tags = normalizedTags
 	for _, k := range imageKeys {
 		if !media.ValidateKey(k) {
 			writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "图片标识无效"})
-			return "", "", nil, false
+			return "", "", nil, nil, false
 		}
 	}
 	if len(imageKeys) > 4 {
 		writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "每条笔记最多 4 张图片"})
-		return "", "", nil, false
+		return "", "", nil, nil, false
 	}
 	content = strings.TrimSpace(content)
 	if content == "" {
 		writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "写点什么再发布吧"})
-		return "", "", nil, false
+		return "", "", nil, nil, false
 	}
 	if len([]rune(content)) > 10000 {
 		writeMemoResult(w, http.StatusRequestEntityTooLarge, memoMutateResult{Message: "正文不能超过 10000 个字符"})
-		return "", "", nil, false
+		return "", "", nil, nil, false
 	}
 	if visibility == "" {
 		visibility = "public"
 	}
 	if visibility != "public" && visibility != "login" && visibility != "private" {
 		writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "可见范围无效"})
-		return "", "", nil, false
+		return "", "", nil, nil, false
 	}
-	return content, visibility, imageKeys, true
+	return content, visibility, tags, imageKeys, true
 }
 
 // memoIDParam parses and validates the {id} route parameter.
@@ -195,7 +234,7 @@ func (a *App) handleMemoEdit(w http.ResponseWriter, r *http.Request) {
 		writeMemoResult(w, http.StatusNotFound, memoMutateResult{Message: "笔记不存在或无权编辑"})
 		return
 	}
-	content, visibility, imageKeys, ok := a.parseMemoBody(w, r)
+	content, visibility, tags, imageKeys, ok := a.parseMemoBody(w, r)
 	if !ok {
 		return
 	}
@@ -237,7 +276,7 @@ func (a *App) handleMemoEdit(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	// Content + visibility + image storage_scope commit in one transaction.
-	if err := store.UpdateMemoWithScope(r.Context(), sqlDB, id, u.ID, content, visibility,
+	if err := store.UpdateMemoWithScope(r.Context(), sqlDB, id, u.ID, content, visibility, tags,
 		newScope == "private_uploads"); err != nil {
 		rollback()
 		writeMemoResult(w, http.StatusInternalServerError, memoMutateResult{Message: "保存失败，请稍后再试"})

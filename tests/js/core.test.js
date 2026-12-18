@@ -59,3 +59,50 @@ test('reconcileReactionResponse: server zero count is preserved for pill removal
   assert.equal(next.count, 0);
   assert.equal(next.active, false);
 });
+
+test('splitTagInput: splits on whitespace and CJK/latin separators', () => {
+  assert.deepEqual(core.splitTagInput('alpha beta'), ['alpha', 'beta']);
+  assert.deepEqual(core.splitTagInput('a,b，c、d;e；f'), ['a', 'b', 'c', 'd', 'e', 'f']);
+  assert.deepEqual(core.splitTagInput('  生活\t工作\n'), ['生活', '工作']);
+  assert.deepEqual(core.splitTagInput(''), []);
+  assert.deepEqual(core.splitTagInput(null), []);
+});
+
+test('normalizeTag: strips leading #, validates charset and length', () => {
+  assert.equal(core.normalizeTag('  #生活 '), '生活');
+  assert.equal(core.normalizeTag('##work_2026'), 'work_2026');
+  assert.equal(core.normalizeTag('a/b-c_d'), 'a/b-c_d');
+  assert.equal(core.normalizeTag(''), '');
+  assert.equal(core.normalizeTag('#'), '');
+  assert.equal(core.normalizeTag('has space'), '');
+  assert.equal(core.normalizeTag('bad!tag'), '');
+  assert.equal(core.normalizeTag('x'.repeat(30)), 'x'.repeat(30));
+  assert.equal(core.normalizeTag('x'.repeat(31)), '');
+});
+
+test('mergeTags: dedupes case-insensitively, rejects invalid, reports counts', () => {
+  const res = core.mergeTags(['Alpha'], 'alpha beta #BETA bad! #gamma', 10);
+  assert.deepEqual(res.tags, ['Alpha', 'beta', 'gamma']);
+  assert.equal(res.added, 2);
+  assert.equal(res.duplicate, 2);
+  assert.equal(res.rejected, 1);
+  assert.equal(res.full, 0);
+});
+
+test('mergeTags: respects max limit and flags overflow', () => {
+  const res = core.mergeTags(['a', 'b'], ['c', 'd', 'e'], 3);
+  assert.deepEqual(res.tags, ['a', 'b', 'c']);
+  assert.equal(res.added, 1);
+  assert.equal(res.full, 2);
+  const keep = core.mergeTags(['x'], [], 10);
+  assert.deepEqual(keep.tags, ['x']);
+  assert.equal(keep.added, 0);
+});
+
+test('parseTagsAttr: parses space separated data-tags attribute safely', () => {
+  assert.deepEqual(core.parseTagsAttr('quality batch3'), ['quality', 'batch3']);
+  assert.deepEqual(core.parseTagsAttr('#生活  工作'), ['生活', '工作']);
+  assert.deepEqual(core.parseTagsAttr('bad! good'), ['good']);
+  assert.deepEqual(core.parseTagsAttr(''), []);
+  assert.deepEqual(core.parseTagsAttr(undefined), []);
+});

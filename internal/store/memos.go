@@ -9,10 +9,12 @@ package store
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"errors"
 	"strings"
 
 	"github.com/Linyumoe/jotty/internal/db"
+	"github.com/Linyumoe/jotty/internal/markdown"
 )
 
 // Memo is one row of the memos table joined with its author display fields.
@@ -20,6 +22,7 @@ type Memo struct {
 	ID          int64
 	UserID      int64
 	Content     string
+	Tags        []string
 	Visibility  string
 	Pinned      bool
 	CreatedAt   string
@@ -33,7 +36,7 @@ type Memo struct {
 	TitleColor  sql.NullString
 }
 
-const memoJoinCols = `m.id, m.user_id, m.content, m.visibility, m.pinned, m.created_at, m.updated_at,
+const memoJoinCols = `m.id, m.user_id, m.content, m.tags, m.visibility, m.pinned, m.created_at, m.updated_at,
 	u.username, u.display_name, u.role, u.avatar_key, u.title_id, t.name, t.color`
 
 const memoJoinFrom = ` FROM memos m
@@ -42,26 +45,60 @@ const memoJoinFrom = ` FROM memos m
 
 type memoScanner interface{ Scan(dest ...any) error }
 
+// encodeTags serialises tags as a JSON array for memos.tags.
+func encodeTags(tags []string) string {
+	if len(tags) == 0 {
+		return "[]"
+	}
+	raw, err := json.Marshal(tags)
+	if err != nil {
+		return "[]"
+	}
+	return string(raw)
+}
+
+// decodeTags parses memos.tags; legacy rows without a stored array fall back
+// to extracting #tags from their content (covers raw-SQL fixtures too).
+func decodeTags(raw, content string) []string {
+	var tags []string
+	if strings.TrimSpace(raw) != "" {
+		if err := json.Unmarshal([]byte(raw), &tags); err != nil {
+			tags = nil
+		}
+	}
+	if len(tags) == 0 {
+		tags = markdown.ExtractTags(content)
+	}
+	if tags == nil {
+		tags = []string{}
+	}
+	return tags
+}
+
 func scanMemo(s memoScanner) (*Memo, error) {
 	m := &Memo{}
 	var pinned int
-	err := s.Scan(&m.ID, &m.UserID, &m.Content, &m.Visibility, &pinned, &m.CreatedAt, &m.UpdatedAt,
+	var tagsRaw string
+	err := s.Scan(&m.ID, &m.UserID, &m.Content, &tagsRaw, &m.Visibility, &pinned, &m.CreatedAt, &m.UpdatedAt,
 		&m.Username, &m.DisplayName, &m.Role, &m.AvatarKey, &m.TitleID, &m.TitleName, &m.TitleColor)
 	if err != nil {
 		return nil, err
 	}
+	m.Tags = decodeTags(tagsRaw, m.Content)
 	m.Pinned = pinned == 1
 	return m, nil
 }
 
-// CreateMemo inserts a memo and returns its id.
-func CreateMemo(ctx context.Context, sqlDB *sql.DB, userID int64, content, visibility string) (int64, error) {
+// CreateMemo inserts a memo and returns its id. Legacy "#tag" tokens are
+// moved out of content into the independent tags column.
+func CreateMemo(ctx context.Context, sqlDB *sql.DB, userID int64, content, visibility string, tags []string) (int64, error) {
 	if visibility != "public" && visibility != "login" && visibility != "private" {
 		return 0, errors.New("invalid visibility")
 	}
+	clean, merged := markdown.CleanContentAndMergeTags(content, tags)
 	now := db.Now()
-	res, err := sqlDB.ExecContext(ctx, `INSERT INTO memos (user_id, content, visibility, pinned, created_at, updated_at)
-		VALUES (?, ?, ?, 0, ?, ?)`, userID, content, visibility, now, now)
+	res, err := sqlDB.ExecContext(ctx, `INSERT INTO memos (user_id, content, tags, visibility, pinned, created_at, updated_at)
+		VALUES (?, ?, ?, ?, 0, ?, ?)`, userID, clean, encodeTags(merged), visibility, now, now)
 	if err != nil {
 		return 0, err
 	}
@@ -148,15 +185,18 @@ func (f MemoFilter) clauses() (string, []any) {
 	if f.Query != "" {
 		like := "%" + EscapeLike(f.Query) + "%"
 		b.WriteString(` AND (m.content LIKE ? ESCAPE '\' COLLATE NOCASE
+			OR m.tags LIKE ? ESCAPE '\' COLLATE NOCASE
 			OR u.username LIKE ? ESCAPE '\' COLLATE NOCASE
 			OR u.display_name LIKE ? ESCAPE '\' COLLATE NOCASE)`)
-		args = append(args, like, like, like)
+		args = append(args, like, like, like, like)
 	}
 	if f.Tag != "" {
-		// Tags are parsed from "#tag"; match a whole token to avoid partial hits.
-		like := "%#" + EscapeLike(f.Tag) + "%"
-		b.WriteString(` AND m.content LIKE ? ESCAPE '\' COLLATE NOCASE`)
-		args = append(args, like)
+		// Independent tags are stored as a JSON array; also keep matching the
+		// legacy "#tag" token in content for rows written before migration.
+		tagLike := "%\"" + EscapeLike(f.Tag) + "\"%"
+		legacyLike := "%#" + EscapeLike(f.Tag) + "%"
+		b.WriteString(` AND (m.tags LIKE ? ESCAPE '\' COLLATE NOCASE OR m.content LIKE ? ESCAPE '\' COLLATE NOCASE)`)
+		args = append(args, tagLike, legacyLike)
 	}
 	if f.Date != "" {
 		b.WriteString(` AND date(m.created_at, '+8 hours') = ?`)
@@ -211,13 +251,14 @@ func GetVisibleMemo(ctx context.Context, sqlDB *sql.DB, id, viewerID int64) (*Me
 	return m, nil
 }
 
-// UpdateMemo changes content and visibility of the author's own memo.
-func UpdateMemo(ctx context.Context, sqlDB *sql.DB, id, userID int64, content, visibility string) error {
+// UpdateMemo changes content, tags and visibility of the author's own memo.
+func UpdateMemo(ctx context.Context, sqlDB *sql.DB, id, userID int64, content, visibility string, tags []string) error {
 	if visibility != "public" && visibility != "login" && visibility != "private" {
 		return errors.New("invalid visibility")
 	}
-	res, err := sqlDB.ExecContext(ctx, `UPDATE memos SET content = ?, visibility = ?, updated_at = ?
-		WHERE id = ? AND user_id = ?`, content, visibility, db.Now(), id, userID)
+	clean, merged := markdown.CleanContentAndMergeTags(content, tags)
+	res, err := sqlDB.ExecContext(ctx, `UPDATE memos SET content = ?, tags = ?, visibility = ?, updated_at = ?
+		WHERE id = ? AND user_id = ?`, clean, encodeTags(merged), visibility, db.Now(), id, userID)
 	if err != nil {
 		return err
 	}

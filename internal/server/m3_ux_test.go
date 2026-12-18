@@ -70,7 +70,7 @@ func TestM3UXRegressions(t *testing.T) {
 			t.Errorf("app.js missing %q", needle)
 		}
 	}
-	if !strings.Contains(js, "buildLocalCard(html, content, st.vis || 'public', editorImages.filter((im) => im.key))") {
+	if !strings.Contains(js, "buildLocalCard(html, content, st.vis || 'public', editorImages.filter((im) => im.key), tags)") {
 		t.Error("published card must receive uploaded images")
 	}
 	if !strings.Contains(js, "ph.width = im.width; ph.height = im.height; ph.color = im.color;") {

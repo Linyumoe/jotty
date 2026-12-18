@@ -504,7 +504,8 @@ document.addEventListener('click', async (e) => {
     if (!body) return;
     const expanded = body.classList.toggle('is-expanded');
     actionEl.setAttribute('aria-expanded', expanded ? 'true' : 'false');
-    setBtnText(actionEl, expanded ? '收起全文' : '展开全文');
+    actionEl.setAttribute('aria-label', expanded ? '收起全文' : '展开全文');
+    actionEl.title = expanded ? '收起全文' : '展开全文';
     return;
   }
 

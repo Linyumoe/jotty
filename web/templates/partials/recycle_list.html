@@ -12,8 +12,8 @@
     <div class="recycle-item__foot">
       <span class="muted-text">笔记 #{{.ID}}{{if .ImageCount}} · {{.ImageCount}} 张图片{{end}}{{if .IsOwn}} · 我的笔记{{end}}</span>
       <span class="recycle-item__actions">
-        <button type="button" class="btn btn--outlined btn--sm" data-recycle-action="restore" data-note-id="{{.ID}}">{{icon "refresh" "icon--sm"}}恢复</button>
-        <button type="button" class="btn btn--text btn--sm recycle-item__purge" data-recycle-action="purge" data-note-id="{{.ID}}">{{icon "delete" "icon--sm"}}彻底删除</button>
+        <button type="button" class="icon-btn icon-btn--sm recycle-item__restore" data-recycle-action="restore" data-note-id="{{.ID}}" aria-label="恢复笔记" title="恢复笔记">{{icon "refresh"}}</button>
+        <button type="button" class="icon-btn icon-btn--sm icon-btn--danger recycle-item__purge" data-recycle-action="purge" data-note-id="{{.ID}}" aria-label="彻底删除" title="彻底删除">{{icon "delete"}}</button>
       </span>
     </div>
   </article>

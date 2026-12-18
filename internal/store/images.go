@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"github.com/Linyumoe/jotty/internal/db"
+	"github.com/Linyumoe/jotty/internal/markdown"
 )
 
 // ImageRow mirrors the memo_images table. SizeBytes covers the full variant,
@@ -193,19 +194,20 @@ func BindPendingImages(ctx context.Context, sqlDB *sql.DB, memoID, userID int64,
 	return tx.Commit()
 }
 
-// UpdateMemoWithScope changes content/visibility and all bound image scopes
-// in one short transaction, so a partial migration never persists.
-func UpdateMemoWithScope(ctx context.Context, sqlDB *sql.DB, memoID, userID int64, content, visibility string, private bool) error {
+// UpdateMemoWithScope changes content/tags/visibility and all bound image
+// scopes in one short transaction, so a partial migration never persists.
+func UpdateMemoWithScope(ctx context.Context, sqlDB *sql.DB, memoID, userID int64, content, visibility string, tags []string, private bool) error {
 	if visibility != "public" && visibility != "login" && visibility != "private" {
 		return errors.New("invalid visibility")
 	}
+	clean, merged := markdown.CleanContentAndMergeTags(content, tags)
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
 	defer tx.Rollback()
-	res, err := tx.ExecContext(ctx, `UPDATE memos SET content = ?, visibility = ?, updated_at = ?
-		WHERE id = ? AND user_id = ?`, content, visibility, db.Now(), memoID, userID)
+	res, err := tx.ExecContext(ctx, `UPDATE memos SET content = ?, tags = ?, visibility = ?, updated_at = ?
+		WHERE id = ? AND user_id = ?`, clean, encodeTags(merged), visibility, db.Now(), memoID, userID)
 	if err != nil {
 		return err
 	}

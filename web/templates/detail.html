@@ -1,7 +1,8 @@
 {{define "page"}}
 <div class="detail">
   <div class="detail__bar">
-    <a class="btn btn--text btn--sm" href="/">{{icon "arrow_back" "icon--sm"}}返回时间线</a>
+    <a class="btn btn--text btn--sm detail__back detail__back-desktop" href="/">{{icon "arrow_back" "icon--sm"}}返回时间线</a>
+    <a class="icon-btn icon-btn--sm detail__back-mobile" href="/" aria-label="返回时间线" title="返回时间线">{{icon "arrow_back"}}</a>
     <span class="detail__hint">{{icon "link" "icon--xs"}}<span>永久链接 /m/{{.Note.ID}}</span></span>
   </div>
   {{template "note_card" .Note}}

@@ -32,7 +32,7 @@ var m5NewTokenRe = regexp.MustCompile(`data-new-token-value>([^<]+)</code>`)
 
 func m5Memo(t *testing.T, app *App, userID int64, content, vis string) int64 {
 	t.Helper()
-	id, err := store.CreateMemo(context.Background(), app.DB(), userID, content, vis)
+	id, err := store.CreateMemo(context.Background(), app.DB(), userID, content, vis, nil)
 	if err != nil {
 		t.Fatalf("CreateMemo(%q): %v", content, err)
 	}

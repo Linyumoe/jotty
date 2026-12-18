@@ -13,7 +13,6 @@ import (
 	"strings"
 	"time"
 
-	"github.com/Linyumoe/jotty/internal/markdown"
 	"github.com/Linyumoe/jotty/internal/media"
 	"github.com/Linyumoe/jotty/internal/store"
 )
@@ -227,7 +226,7 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 			Pinned:     m.Pinned,
 			CreatedAt:  m.CreatedAt,
 			UpdatedAt:  m.UpdatedAt,
-			Tags:       markdown.ExtractTags(m.Content),
+			Tags:       m.Tags,
 			Reactions:  []exportReaction{},
 			Images:     []exportNoteImage{},
 		}

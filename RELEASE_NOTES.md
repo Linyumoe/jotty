@@ -1,3 +1,57 @@
+# Jotty v0.22.0（标签独立字段 + 编辑器独立标签输入区 + 移动端 8 处图标化）
+
+本版把标签从正文中彻底拆出，改为独立字段存储，并顺手把移动端一批「文字按钮」改成小图标。旧笔记在升级时由数据库迁移 v2 自动搬迁标签并清理正文，无需手工操作。
+
+## 改进
+
+### 标签独立字段与迁移
+- **数据库迁移 v2**：`ALTER TABLE memos ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'`，同一事务内用 Go 数据迁移扫描旧正文中的 `#标签`，搬到 `tags` JSON 并清理正文（压缩多余空格、空行，去掉只剩标签的空行）；围栏代码块（``` / ~~~）与行内代码里的 `#xxx` 原样保留；迁移失败整事务回滚，重复启动幂等。
+- **标签规则**：`internal/markdown/tags.go` 统一 `ScanTagsAndClean` / `NormalizeTag` / `NormalizeTags` / `CleanContentAndMergeTags`；标签 1–30 个字符（文字、数字、`_ - /`），自动去掉前导 `#`，不区分大小写去重，每条笔记最多 10 个；显式标签优先，正文中残留的 `#标签` 仍会并入并清理。
+- **存储与查询**：`memos.tags` 为 JSON 数组；`store.CreateMemo` / `UpdateMemo` / `UpdateMemoWithScope` 全部改收显式标签；首页 / 搜索 / 标签筛选 / 详情 / 用户主页 / RSS 标签、热力图、侧栏标签计数、回收站、后台笔记与导出、演示数据渲染全部改读 `memos.tags`（搜索与标签过滤同时匹配 `tags` 列与旧 `#` 正文兼容）；写接口（表单 `tags` / `tag` 字段、JSON `tags`）逐项校验并返回明确中文提示「标签格式无效：…」「每条笔记最多添加 10 个标签」；`POST /api/v1/memos` 新增 `tags` 字符串数组，非法或超过 10 个返回 400 `invalid_tags`，响应返回合并后实际存储的标签。
+
+### 编辑器独立标签输入区
+- 正文下方新增标签区：左侧 `tag` 图标 + 可换行胶囊列表（每枚带 `×` 移除按钮）+「添加标签…」输入框；正文 placeholder 改为「写点什么… 支持 Markdown」，不再引导在正文里写 `#标签`。
+- 输入 `工作` 按 Enter / 空格 / 逗号 / 分号确认；粘贴或输入 `生活,旅行` 自动按逗号、中文逗号、顿号、空格、分号拆成多条；空输入按退格删除最后一个标签；失焦自动收下残余文本；输入时展示标签建议（排除已添加），点建议直接添加。
+- 非法标签与超限分别 Toast 提示；内联编辑回填卡片 `data-tags` 中的已有标签；本地草稿（`localStorage`）同时保存 / 恢复 `tags`（只填标签不写正文也算草稿）；发布 / 编辑成功后清空标签区并隐藏草稿图标。
+- 卡片 `data-tags` 同步标签（`card.dataset.tags`），发布 / 编辑后立即刷新卡片底部标签胶囊（只显示标签名，不带 `#`）。
+
+### 移动端图标化（8 处）
+1. 编辑器草稿状态：文字改为小图标（在线 `check_circle`、离线红色 `warning`，完整文案保留在 `title` / `aria-label`，并通过 `role="status" aria-live="polite"` 通知读屏）；空草稿时隐藏。
+2. 内联编辑「取消编辑」：文字改为 `×` 圆形图标按钮（`aria-label` / `title`「取消编辑」）。
+3. 编辑器「图片」按钮：文字改为 tonal 圆形纯图标（保留「添加图片」提示）。
+4. 可见性胶囊：`<600px` 只显示图标与箭头，隐藏文字标签（`aria-label` 仍为「可见范围：公开 / 仅登录 / 仅自己」）。
+5. 卡片「展开全文」：改为 36px（手机 40px）圆形图标按钮，箭头随 `aria-expanded` 旋转，展开后 `aria-label` / `title` 切为「收起全文」。
+6. 详情页「返回时间线」：桌面保留文字链接，手机改为纯返回箭头图标按钮（按宽度二选一显示）。
+7. 回收站「恢复 / 彻底删除」：改为圆形图标按钮（刷新 / 垃圾桶图标，彻底删除为危险色，`aria-label`「恢复笔记」「彻底删除」）。
+8. 设置页 API 令牌「复制 / 吊销」：改为圆形图标按钮（复制 / 垃圾桶图标，吊销为危险色，`aria-label`「复制令牌」「吊销令牌」）。
+- 所有纯图标按钮均保留 `aria-label` 与 `title`，触控尺寸 ≥40px（手机 `.icon-btn--sm` 40px、`.icon-btn` 44px）。
+- 顺带修正响应式显示优先级：`.detail__bar .detail__back-desktop/.detail__back-mobile` 与 `.editor__top-right .editor__collapse` 改用双类选择器，避免被后文 `.btn, .icon-btn { display: inline-flex }` 聚合规则覆盖，导致桌面 / 手机同时显示返回按钮以及桌面误显折叠按钮。
+
+### 测试与文档
+- 新增 `internal/db/migration_v2_test.go`：构造 v1 旧库（带 `#标签` 正文、代码块、普通文本）→ 升级 v2 → 校验正文清理、标签 JSON、代码块保留、`schema_migrations` 记录与重复打开幂等。
+- 新增 `internal/markdown/tags_test.go`：标签扫描与清理、代码块 / 行内代码保护、显式标签规范化 / 去重 / 上限 / 合并顺序。
+- 新增 `internal/server/v0220_test.go`：表单创建带标签笔记（合并 / 去重 / 清理正文）、卡片 `data-tags` 与无 `#` 胶囊、非法 / 超限拒绝、JSON 编辑替换与清空标签、API 标签创建 / 空标签 / 非法 / 超限与响应标签、图标按钮与 CSS / JS 静态守卫。
+- `tests/js/core.test.js` 从 9 例扩充到 **14 例**：`splitTagInput`、`normalizeTag`、`mergeTags`、`parseTagsAttr`。
+- `scripts/e2e/smoke.py` 适配独立标签输入（正文不再写 `#quality`，改在标签输入框添加），断言扩充为 **34 项**：标签自动拆条生成胶囊、发布后 `data-tags` 与胶囊、正文无 `#`、刷新后标签保留、内联编辑回填旧标签、新增标签并保留已有标签、编辑后刷新标签持久化。
+- README 更新当前版本、功能特性、API 文档（`tags` 字段）、开发与测试命令及「服务器手测清单（v0.22.0）」。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 通过；`staticcheck ./...` 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；`scripts/check-coverage.py` 门禁通过：cmd/jotty 76.8%、auth 67.0%、config 72.6%、markdown **92.9%**、media 73.3%、ops 70.1%、server **73.2%**；`internal/db` 63.5%（新增迁移测试）。
+- `node --check` 覆盖 `web/static/js/*.js` 全部分片通过；`node --test tests/js/core.test.js` **14/14** 通过。
+- `python scripts/e2e/smoke.py` 真实 Chromium（1440×900）通过：`E2E SMOKE PASSED (34 checks)`，无未捕获页面错误。
+- 额外以 Playwright（390×844 触屏视口）实拍复核：编辑器标签区与草稿对勾图标、可见性图标化、卡片圆形展开按钮、无 `#` 标签胶囊、详情页仅显示返回箭头、设置页令牌复制 / 吊销圆形图标；设置页横向溢出为 0。
+- `bash -n install.sh` 通过；linux amd64 / arm64 交叉编译通过；`pjax.js` gzip 8135 B（预算 8192 B）。
+- 真机手测见 README「服务器手测清单（v0.22.0）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.22.0`；升级会自动备份并运行数据库迁移 v2（旧 `#标签` 搬到 `memos.tags` 并清理正文），建议升级后抽查几条旧笔记与代码块内容。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.21.0（代码质量批次 2：前端按功能分片、模板 partial 与 CSS 去重）
 
 本版是「代码质量提升 + 逻辑审查」阶段的第二批（等价结构重构），只调整代码组织方式，不改变页面交互、后端接口或数据库结构，升级无需手动迁移。

@@ -315,7 +315,7 @@ func TestM4TitleWearSettings(t *testing.T) {
 		t.Error("worn title chip not rendered in shell/home")
 	}
 	// Title chip appears on the profile header, the note card and the detail page.
-	memoID, _ := store.CreateMemo(context.Background(), app.DB(), alice.ID, "头衔展示测试笔记", "public")
+	memoID, _ := store.CreateMemo(context.Background(), app.DB(), alice.ID, "头衔展示测试笔记", "public", nil)
 	_, profile := getPage(t, aliceClient, base+"/u/alice")
 	if !strings.Contains(profile, "title-chip--rose") || !strings.Contains(profile, "早鸟") {
 		t.Error("worn title chip missing on profile header")
@@ -465,7 +465,7 @@ func TestM4MemberActions(t *testing.T) {
 		t.Fatal(err)
 	}
 	content := "alice 的带图笔记"
-	memoID, err := store.CreateMemo(context.Background(), app.DB(), alice.ID, content, "public")
+	memoID, err := store.CreateMemo(context.Background(), app.DB(), alice.ID, content, "public", nil)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -633,10 +633,10 @@ func TestM4ExportZip(t *testing.T) {
 	if err := store.SaveUserTitles(context.Background(), app.DB(), alice.ID, []int64{t1}, t1, 1); err != nil {
 		t.Fatal(err)
 	}
-	pubID, _ := store.CreateMemo(context.Background(), app.DB(), alice.ID, "公开笔记 export-public #标签", "public")
-	privID, _ := store.CreateMemo(context.Background(), app.DB(), alice.ID, "私密笔记 export-private", "private")
+	pubID, _ := store.CreateMemo(context.Background(), app.DB(), alice.ID, "公开笔记 export-public #标签", "public", nil)
+	privID, _ := store.CreateMemo(context.Background(), app.DB(), alice.ID, "私密笔记 export-private", "private", nil)
 	ownerUser, _ := store.GetUserByUsername(context.Background(), app.DB(), "owner")
-	if _, err := store.CreateMemo(context.Background(), app.DB(), ownerUser.ID, "站长笔记 export-owner", "public"); err != nil {
+	if _, err := store.CreateMemo(context.Background(), app.DB(), ownerUser.ID, "站长笔记 export-owner", "public", nil); err != nil {
 		t.Fatal(err)
 	}
 	imgKey := strings.Repeat("a", 32)
@@ -782,8 +782,8 @@ func TestM4NotesAdminAndOwnerPrivate(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	owner, csrf := m4OwnerClient(t, base)
 	alice := m4CreateUser(t, app, "alice", "爱丽丝", "AlicePass123")
-	pubID, _ := store.CreateMemo(context.Background(), app.DB(), alice.ID, "可被站长删除的公开笔记 admin-note-public", "public")
-	privID, _ := store.CreateMemo(context.Background(), app.DB(), alice.ID, "别人的私密笔记 admin-note-private", "private")
+	pubID, _ := store.CreateMemo(context.Background(), app.DB(), alice.ID, "可被站长删除的公开笔记 admin-note-public", "public", nil)
+	privID, _ := store.CreateMemo(context.Background(), app.DB(), alice.ID, "别人的私密笔记 admin-note-private", "private", nil)
 
 	_, page := getPage(t, owner, base+"/admin/notes")
 	if !strings.Contains(page, `data-note-id="`+itoa(int(pubID))+`"`) {

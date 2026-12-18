@@ -25,7 +25,7 @@ function readVisibilityOptions() {
 
 function editorState(editor) {
   if (!editor._jotty) {
-    editor._jotty = { mode: editor.dataset.mode || 'home', editingCard: null, vis: 'public', visOptions: readVisibilityOptions() };
+    editor._jotty = { mode: editor.dataset.mode || 'home', editingCard: null, vis: 'public', tags: [], visOptions: readVisibilityOptions() };
   }
   return editor._jotty;
 }
@@ -60,9 +60,10 @@ function writeDraft(editor) {
   const ta = $('[data-editor-input]', editor);
   if (!key || !ta) return;
   try {
-    if (!ta.value.trim()) { localStorage.removeItem(key); return; }
     const st = editorState(editor);
-    localStorage.setItem(key, JSON.stringify({ content: ta.value, vis: st.vis || 'public', at: Date.now() }));
+    const tags = st.tags || [];
+    if (!ta.value.trim() && !tags.length) { localStorage.removeItem(key); return; }
+    localStorage.setItem(key, JSON.stringify({ content: ta.value, vis: st.vis || 'public', tags, at: Date.now() }));
   } catch (e) { /* storage may be unavailable (private mode / quota) */ }
 }
 function clearDraft(editor) {
@@ -70,13 +71,75 @@ function clearDraft(editor) {
   if (!key) return;
   try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
 }
-function draftLabel(editor) {
+function draftLabel(editor, message) {
   const label = $('[data-draft-state]', editor);
   const ta = $('[data-editor-input]', editor);
   if (!label || !ta) return;
-  if (!ta.value.trim()) { label.textContent = ''; return; }
+  const st = editorState(editor);
+  const hasContent = !!ta.value.trim() || (st.tags && st.tags.length > 0);
+  if (!hasContent) {
+    label.innerHTML = '';
+    label.removeAttribute('title');
+    label.removeAttribute('aria-label');
+    label.classList.remove('is-offline');
+    return;
+  }
   const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
-  label.textContent = offline ? '离线：草稿已保存在本机' : '草稿已保存在本机';
+  const text = message || (offline ? '离线：草稿已保存在本机' : '草稿已保存在本机');
+  // v0.22.0: mobile shows a small icon only; full text stays as title/aria-label.
+  label.innerHTML = svgIcon(offline ? 'warning' : 'check_circle', 'icon icon--xs');
+  label.title = text;
+  label.setAttribute('aria-label', text);
+  label.classList.toggle('is-offline', offline);
+}
+
+/* v0.22.0 — independent tag field (tags no longer live in the note body). */
+function renderEditorTags(editor) {
+  const list = $('[data-tag-list]', editor);
+  if (!list) return;
+  const tags = editorState(editor).tags || [];
+  list.innerHTML = '';
+  tags.forEach((tag, i) => {
+    const chip = el('span', { class: 'editor__tag' },
+      el('span', { class: 'editor__tag-label', text: tag }),
+      el('button', {
+        type: 'button', class: 'editor__tag-x', dataset: { tagRemove: String(i) },
+        'aria-label': `移除标签 ${tag}`, title: `移除标签 ${tag}`, html: svgIcon('close', 'icon icon--xs'),
+      })
+    );
+    list.appendChild(chip);
+  });
+}
+
+function setEditorTags(editor, tags) {
+  const st = editorState(editor);
+  st.tags = JottyCore.mergeTags([], Array.isArray(tags) ? tags : String(tags || ''), 10).tags;
+  renderEditorTags(editor);
+}
+
+function addEditorTags(editor, raw, opts) {
+  const st = editorState(editor);
+  const res = JottyCore.mergeTags(st.tags || [], raw, 10);
+  st.tags = res.tags;
+  if (res.added > 0) {
+    renderEditorTags(editor);
+    writeDraft(editor);
+    draftLabel(editor);
+  }
+  if (!opts || !opts.silent) {
+    if (res.rejected > 0) toast('标签仅支持 1–30 个字符（文字、数字、_ - /）', 'warning', 2200);
+    else if (res.full > 0) toast('每条笔记最多添加 10 个标签', 'warning', 2200);
+  }
+  return res;
+}
+
+function removeEditorTag(editor, index) {
+  const st = editorState(editor);
+  if (!st.tags || index < 0 || index >= st.tags.length) return;
+  st.tags.splice(index, 1);
+  renderEditorTags(editor);
+  writeDraft(editor);
+  draftLabel(editor);
 }
 
 function updateCharCount(editor) {
@@ -100,6 +163,24 @@ function hideTagSuggest(editor) {
   if (box) { box.hidden = true; box.innerHTML = ''; }
 }
 
+function renderTagSuggestBox(editor, tags, mode) {
+  const box = $('[data-tag-suggest]', editor);
+  if (!box) return;
+  if (!tags.length) { hideTagSuggest(editor); return; }
+  box.innerHTML = '';
+  box.appendChild(el('span', { class: 'tag-suggest__label', html: `${svgIcon('tag', 'icon icon--xs')}<span>标签建议</span>` }));
+  tags.forEach((t, i) => {
+    const ds = mode === 'field' ? { tagSuggestPick: t } : { tagInsert: t };
+    const b = el('button', {
+      type: 'button', class: 'tag-suggest__item', dataset: ds, style: `--i:${i}`, role: 'option',
+      'aria-label': `添加标签 ${t}`, html: `${svgIcon('tag', 'icon icon--xs')}<span></span>`,
+    });
+    b.querySelector('span').textContent = `#${t}`;
+    box.appendChild(b);
+  });
+  box.hidden = false;
+}
+
 function updateTagSuggest(editor) {
   const ta = $('[data-editor-input]', editor);
   const box = $('[data-tag-suggest]', editor);
@@ -113,18 +194,23 @@ function updateTagSuggest(editor) {
     const lt = String(t).toLowerCase();
     return lt !== q && lt.startsWith(q);
   }).slice(0, 6);
-  if (!tags.length) { hideTagSuggest(editor); return; }
-  box.innerHTML = '';
-  box.appendChild(el('span', { class: 'tag-suggest__label', html: `${svgIcon('tag', 'icon icon--xs')}<span>标签建议</span>` }));
-  tags.forEach((t, i) => {
-    const b = el('button', {
-      type: 'button', class: 'tag-suggest__item', dataset: { tagInsert: t }, style: `--i:${i}`, role: 'option',
-      html: `${svgIcon('tag', 'icon icon--xs')}<span></span>`,
-    });
-    b.querySelector('span').textContent = `#${t}`;
-    box.appendChild(b);
-  });
-  box.hidden = false;
+  renderTagSuggestBox(editor, tags, 'insert');
+}
+
+function updateTagFieldSuggest(editor) {
+  const input = $('[data-tag-input]', editor);
+  const box = $('[data-tag-suggest]', editor);
+  if (!input || !box) return;
+  const raw = input.value.trim().replace(/^#+/, '');
+  const q = raw.toLowerCase();
+  const existing = editorState(editor).tags || [];
+  const used = new Set(existing.map((t) => String(t).toLowerCase()));
+  const tags = (boot.tags || []).filter((t) => {
+    const lt = String(t).toLowerCase();
+    if (used.has(lt)) return false;
+    return q ? lt.startsWith(q) : true;
+  }).slice(0, 6);
+  renderTagSuggestBox(editor, tags, 'field');
 }
 
 function insertTag(editor, tag) {
@@ -407,7 +493,10 @@ function resetEditorAfterPublish(editor) {
   hideTagSuggest(editor);
   clearEditorImages(editor);
   clearDraft(editor);
-  editor.querySelector('[data-draft-state]') && (editor.querySelector('[data-draft-state]').textContent = '');
+  const st = editorState(editor);
+  st.tags = [];
+  renderEditorTags(editor);
+  draftLabel(editor);
   if (editor.dataset.mode !== 'inline') {
     setEditorVisibility(editor, 'public');
     if (isMobile()) editor.classList.add('is-collapsed');
@@ -469,14 +558,15 @@ function buildCardMedia(images) {
   return box;
 }
 
-function buildLocalCard(html, raw, visibility, images) {
+function buildLocalCard(html, raw, visibility, images, tags) {
   const v = boot.viewer || {};
+  const cardTags = Array.isArray(tags) ? tags.slice() : [];
   const vis = visMeta[visibility] || visMeta.public;
   const now = new Date();
   const timeISO = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
   const card = el('article', {
     class: 'note-card is-entering is-pinned-false', id: uid('note'), dataset: {
-      noteId: uid('local'), visibility, pinned: '0', owned: '1', raw, actionCount: '4', detailUrl: '',
+      noteId: uid('local'), visibility, pinned: '0', owned: '1', raw, tags: cardTags.join(' '), actionCount: '4', detailUrl: '',
     },
   });
   card.style.setProperty('--i', '0');
@@ -534,7 +624,7 @@ function buildLocalCard(html, raw, visibility, images) {
   // M3: media sits between the body and tags, matching the SSR card order.
   if (images && images.length) card.appendChild(buildCardMedia(images));
 
-  syncCardTags(card, raw);
+  syncCardTags(card, cardTags);
   const reactions = el('div', { class: 'reactions', dataset: { reactions: '' } },
     el('button', { type: 'button', class: 'reaction-add', dataset: { action: 'add-reaction' }, 'aria-label': '添加表情反应', title: '添加表情反应', html: svgIcon('add_reaction') })
   );
@@ -553,14 +643,14 @@ function makeFoldable(card) {
   body.classList.remove('is-foldable', 'is-expanded');
   if (lines > 12 || chars > 600) {
     body.classList.add('is-foldable');
-    const btn = el('button', { type: 'button', class: 'note-card__fold-btn', dataset: { action: 'fold' }, 'aria-expanded': 'false', html: `${svgIcon('expand_more', 'icon icon--sm')}展开全文` });
+    const btn = el('button', { type: 'button', class: 'note-card__fold-btn', dataset: { action: 'fold' }, 'aria-expanded': 'false', 'aria-label': '展开全文', title: '展开全文', html: svgIcon('expand_more', 'icon icon--sm') });
     body.appendChild(btn);
   }
 }
 
-function syncCardTags(card, raw) {
+function syncCardTags(card, tags) {
   if (!card) return;
-  const tags = extractTags(raw);
+  tags = Array.isArray(tags) ? tags : extractTags(String(tags || ''));
   let box = $('.note-card__tags', card);
   if (!tags.length) {
     if (box) box.remove();
@@ -617,17 +707,19 @@ function openInlineEditor(card) {
   st.editingCard = card;
   const ta = $('[data-editor-input]', editor);
   ta.value = card.dataset.raw || '';
+  setEditorTags(editor, JottyCore.parseTagsAttr(card.dataset.tags || ''));
   const vis = card.dataset.visibility || 'public';
   const cancelBtn = $('[data-editor-cancel]', editor);
   if (cancelBtn) cancelBtn.hidden = false;
   setEditorVisibility(editor, vis);
   // M5 offline draft: a saved per-memo draft wins over the card's server text.
   const savedDraft = readDraft(editor);
-  if (savedDraft && savedDraft.content && savedDraft.content.trim()) {
-    ta.value = savedDraft.content;
+  if (savedDraft && ((savedDraft.content && savedDraft.content.trim()) || (Array.isArray(savedDraft.tags) && savedDraft.tags.length))) {
+    if (savedDraft.content) ta.value = savedDraft.content;
     if (savedDraft.vis) setEditorVisibility(editor, savedDraft.vis);
-    const label = $('[data-draft-state]', editor);
-    if (label) { label.textContent = '已恢复未保存的草稿'; cancelBtn && (cancelBtn.hidden = false); }
+    if (Array.isArray(savedDraft.tags)) setEditorTags(editor, savedDraft.tags);
+    draftLabel(editor, '已恢复未保存的草稿');
+    cancelBtn && (cancelBtn.hidden = false);
   }
   updateCharCount(editor);
   autosizeTextarea(ta);
@@ -651,6 +743,7 @@ async function publishEditor(editor) {
   if (!ta || !btn || btn.disabled) return;
   const content = ta.value.trim();
   const st = editorState(editor);
+  const tags = (st.tags || []).slice();
   if (!content) {
     editor.classList.remove('is-shake');
     void editor.offsetWidth;
@@ -675,7 +768,7 @@ async function publishEditor(editor) {
     // M2: real notes persist; locally-created demo cards keep preview-only behaviour.
     if (isReal) {
       try {
-        await memoPOST('/memo/' + encodeURIComponent(noteId) + '/edit', { content, visibility: st.vis || 'public', imageKeys });
+        await memoPOST('/memo/' + encodeURIComponent(noteId) + '/edit', { content, visibility: st.vis || 'public', imageKeys, tags });
       } catch (err) {
         setPublishState(btn, 'idle');
         toast(navigator.onLine === false ? '当前离线：草稿已保存在本机，联网后再保存' : (err.message || '保存失败，请稍后重试'), 'error');
@@ -687,12 +780,13 @@ async function publishEditor(editor) {
       const contentEl = $('[data-note-content]', card);
       if (contentEl) contentEl.innerHTML = html;
       card.dataset.raw = content;
+      card.dataset.tags = tags.join(' ');
       const timeEl = $('.note-card__time time', card);
       if (timeEl) { timeEl.textContent = '刚刚'; timeEl.setAttribute('datetime', new Date().toISOString()); }
       // Keep the card's visibility badge and tag chips in sync with the edit
       // immediately (previously only the data attribute changed until reload).
       setCardVisibility(card, st.vis || 'public');
-      syncCardTags(card, content);
+      syncCardTags(card, tags);
       makeFoldable(card);
       setPublishState(btn, 'success');
       await new Promise((resolve) => setTimeout(resolve, reduceMotion() ? 80 : 560));
@@ -705,7 +799,7 @@ async function publishEditor(editor) {
     let saved = null;
     if (boot.viewer) {
       try {
-        saved = await memoPOST('/memo/new', { content, visibility: st.vis || 'public', imageKeys });
+        saved = await memoPOST('/memo/new', { content, visibility: st.vis || 'public', imageKeys, tags });
       } catch (err) {
         setPublishState(btn, 'idle');
         toast(navigator.onLine === false ? '当前离线：草稿已保存在本机，联网后再发布' : (err.message || '发布失败，请稍后重试'), 'error');
@@ -714,7 +808,7 @@ async function publishEditor(editor) {
     }
     // New note: insert optimistic preview card at the top of today's group.
     setEditorVisibility(editor, st.vis || 'public');
-    const card = buildLocalCard(html, content, st.vis || 'public', editorImages.filter((im) => im.key));
+    const card = buildLocalCard(html, content, st.vis || 'public', editorImages.filter((im) => im.key), tags);
     if (saved && saved.id) {
       card.dataset.noteId = String(saved.id);
       card.id = 'note-' + saved.id;
@@ -781,15 +875,16 @@ function initEditors() {
     const ta0 = $('[data-editor-input]', editor);
     if (ta0 && !ta0.value.trim()) {
       const d = readDraft(editor);
-      if (d && d.content && d.content.trim()) {
-        ta0.value = d.content;
+      if (d && ((d.content && d.content.trim()) || (Array.isArray(d.tags) && d.tags.length))) {
+        if (d.content) ta0.value = d.content;
         if (d.vis) setEditorVisibility(editor, d.vis);
-        const label = $('[data-draft-state]', editor);
-        if (label) label.textContent = '已恢复上次草稿';
+        if (Array.isArray(d.tags) && d.tags.length) setEditorTags(editor, d.tags);
+        draftLabel(editor, '已恢复上次草稿');
       } else {
         draftLabel(editor);
       }
     }
+    renderEditorTags(editor);
     updateCharCount(editor);
     const ta = $('[data-editor-input]', editor);
     if (ta) { autosizeTextarea(ta); updateFormatState(editor); }
@@ -996,6 +1091,21 @@ document.addEventListener('drop', (e) => {
 
 // Delegated editor events
 document.addEventListener('input', (e) => {
+  const tagInput = e.target.closest?.('[data-tag-input]');
+  if (tagInput) {
+    const editor = tagInput.closest('[data-editor]');
+    if (!editor) return;
+    const val = tagInput.value;
+    if (/[\s,，、;；]/.test(val)) {
+      const parts = JottyCore.splitTagInput(val);
+      if (parts.length) addEditorTags(editor, parts);
+      tagInput.value = '';
+      hideTagSuggest(editor);
+    } else {
+      updateTagFieldSuggest(editor);
+    }
+    return;
+  }
   const ta = e.target.closest?.('[data-editor-input]');
   if (!ta) return;
   const editor = ta.closest('[data-editor]');
@@ -1023,6 +1133,52 @@ document.addEventListener('selectionchange', () => {
   }
 });
 
+document.addEventListener('keydown', (e) => {
+  const tagInput = e.target.closest?.('[data-tag-input]');
+  if (!tagInput) return;
+  const editor = tagInput.closest('[data-editor]');
+  if (!editor) return;
+  if (e.isComposing) return;
+  if (e.key === 'Enter' || e.key === ',' || e.key === '，' || e.key === ' ' || e.key === ';' || e.key === '；') {
+    e.preventDefault();
+    const val = tagInput.value;
+    if (val.trim()) addEditorTags(editor, val);
+    tagInput.value = '';
+    hideTagSuggest(editor);
+    return;
+  }
+  if (e.key === 'Backspace' && !tagInput.value) {
+    const tags = editorState(editor).tags || [];
+    if (tags.length) { e.preventDefault(); removeEditorTag(editor, tags.length - 1); }
+    return;
+  }
+  if (e.key === 'Escape') { hideTagSuggest(editor); tagInput.blur(); }
+});
+
+document.addEventListener('focusin', (e) => {
+  const tagInput = e.target.closest?.('[data-tag-input]');
+  if (!tagInput) return;
+  const editor = tagInput.closest('[data-editor]');
+  if (editor) updateTagFieldSuggest(editor);
+});
+
+document.addEventListener('focusout', (e) => {
+  const tagInput = e.target.closest?.('[data-tag-input]');
+  if (!tagInput) return;
+  const editor = tagInput.closest('[data-editor]');
+  if (!editor) return;
+  if (tagInput.value.trim()) {
+    addEditorTags(editor, tagInput.value);
+    tagInput.value = '';
+  }
+  hideTagSuggest(editor);
+});
+
+// Keep focus in the tag input while clicking a suggestion item.
+document.addEventListener('mousedown', (e) => {
+  if (e.target.closest?.('[data-tag-suggest]')) e.preventDefault();
+});
+
 document.addEventListener('click', (e) => {
   const target = e.target;
   if (!(target instanceof Element)) return;
@@ -1037,6 +1193,21 @@ document.addEventListener('click', (e) => {
 
   const editor = target.closest('[data-editor]');
   if (editor) {
+    const fieldSuggest = target.closest('[data-tag-suggest-pick]');
+    if (fieldSuggest) {
+      const input = $('[data-tag-input]', editor);
+      addEditorTags(editor, fieldSuggest.dataset.tagSuggestPick || '');
+      if (input) { input.value = ''; input.focus(); }
+      hideTagSuggest(editor);
+      return;
+    }
+    const tagRemove = target.closest('[data-tag-remove]');
+    if (tagRemove) {
+      removeEditorTag(editor, Number(tagRemove.dataset.tagRemove));
+      const input = $('[data-tag-input]', editor);
+      if (input) input.focus();
+      return;
+    }
     // #56 — remove a preview image (mouse / keyboard both fire `click`).
     const rmBtn = target.closest('[data-editor-image-remove]');
     if (rmBtn) {

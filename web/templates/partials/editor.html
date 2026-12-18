@@ -15,16 +15,21 @@
       {{/* v3.22: draft-save status lives on the editor title row. Cancel-edit
            is retained here (inline edit mode only) now that the ⋮ menu is gone. */}}
       <div class="editor__top-right">
-        <span class="editor__draft" data-draft-state></span>
-        <button type="button" class="btn btn--text btn--sm editor__cancel" data-editor-cancel hidden>{{icon "close" "icon--sm"}}取消编辑</button>
+        <span class="editor__draft" data-draft-state role="status" aria-live="polite"></span>
+        <button type="button" class="icon-btn icon-btn--sm editor__cancel" data-editor-cancel hidden aria-label="取消编辑" title="取消编辑">{{icon "close"}}</button>
         <button type="button" class="icon-btn icon-btn--sm editor__collapse" data-editor-collapse aria-label="收起编辑器" title="收起">{{icon "expand_less"}}</button>
       </div>
     </div>
     <div class="editor__stage">
       <div class="editor__pane editor__pane--write" data-editor-write>
-        <textarea class="editor__textarea" data-editor-input maxlength="10000" rows="2" placeholder="写点什么… 支持 Markdown 与 #标签" aria-label="正文" spellcheck="false"></textarea>
+        <textarea class="editor__textarea" data-editor-input maxlength="10000" rows="2" placeholder="写点什么… 支持 Markdown" aria-label="正文" spellcheck="false"></textarea>
       </div>
       <div class="editor__pane editor__pane--preview markdown-body" data-editor-preview hidden></div>
+    </div>
+    <div class="editor__tags" data-editor-tags>
+      <span class="editor__tags-icon" aria-hidden="true">{{icon "tag" "icon--sm"}}</span>
+      <span class="editor__tag-list" data-tag-list></span>
+      <input class="editor__tag-input" type="text" data-tag-input maxlength="31" placeholder="添加标签…" aria-label="添加标签" enterkeyhint="done" autocomplete="off">
     </div>
     <div class="tag-suggest" data-tag-suggest hidden role="tablist" aria-label="标签补全"></div>
     {{/* v3.22 #52: image button moved out of the toolbar into the bottom action
@@ -56,7 +61,7 @@
          fixed order. No char count, no more ⋮ menu, no discard-draft entry. */}}
     <div class="editor__bar">
       <div class="editor__bar-left">
-        <button type="button" class="btn btn--tonal btn--sm editor__image-btn" data-editor-image aria-label="添加图片" title="添加图片（最多 4 张）">{{icon "image" "icon--sm"}}图片</button>
+        <button type="button" class="icon-btn icon-btn--sm icon-btn--tonal editor__image-btn" data-editor-image aria-label="添加图片" title="添加图片（最多 4 张）">{{icon "image"}}</button>
       </div>
       <div class="editor__bar-right">
         <div class="vis-picker" data-vis-picker>

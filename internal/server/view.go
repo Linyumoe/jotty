@@ -183,6 +183,7 @@ type NoteView struct {
 	VisibilityLabel string
 	VisibilityIcon  string
 	Tags            []string
+	TagsAttr        string // space-separated tags for data-tags
 	Images          []ImageView
 	Foldable        bool
 	Pinned          bool
@@ -597,7 +598,9 @@ func (a *App) viewerDemoNotes(viewer *ViewerView, now time.Time) []NoteView {
 	for _, n := range []demo.Note{public, private} {
 		nn := n
 		nn.AuthorID = viewer.ID
-		nn.Tags = markdown.ExtractTags(nn.Content)
+		// Demo notes keep #tags in their source text; show the cleaned body
+		// and the extracted tags (same split as real notes).
+		nn.Content, nn.Tags = markdown.ScanTagsAndClean(nn.Content)
 		out = append(out, a.buildNoteFromDemo(&nn, author, viewer, now, true))
 	}
 	return out
@@ -633,6 +636,7 @@ func (a *App) buildNoteFromDemo(n *demo.Note, author AuthorView, viewer *ViewerV
 		TimeAbs:     formatAbs(n.CreatedAt, loc),
 		Visibility:  n.Visibility,
 		Tags:        n.Tags,
+		TagsAttr:    strings.Join(n.Tags, " "),
 		Pinned:      n.Pinned,
 		Foldable:    chars > 600 || lines > 12,
 		IsOwn:       isOwn,

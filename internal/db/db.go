@@ -4,11 +4,14 @@ package db
 import (
 	"context"
 	"database/sql"
+	"encoding/json"
 	"fmt"
 	"os"
 	"path/filepath"
 	"strings"
 	"time"
+
+	"github.com/Linyumoe/jotty/internal/markdown"
 
 	_ "modernc.org/sqlite"
 )
@@ -63,11 +66,15 @@ func Open(dataDir string) (*sql.DB, error) {
 type migration struct {
 	version    int
 	statements []string
+	// run optionally performs Go-level data migration after statements within
+	// the same transaction (v2+: seed memos.tags from legacy #tags).
+	run func(ctx context.Context, tx *sql.Tx) error
 }
 
 // migrations are forward-only; never edit an applied migration, append a new version instead.
 var migrations = []migration{
 	{version: 1, statements: migrationV1},
+	{version: 2, statements: migrationV2Statements, run: migrationV2Run},
 }
 
 // Migrate applies all pending migrations in ascending order, each inside its own transaction.
@@ -104,6 +111,12 @@ func Migrate(ctx context.Context, sqlDB *sql.DB) error {
 			if _, err := tx.ExecContext(ctx, stmt); err != nil {
 				_ = tx.Rollback()
 				return fmt.Errorf("执行迁移 v%d 失败: %w", m.version, err)
+			}
+		}
+		if m.run != nil {
+			if err := m.run(ctx, tx); err != nil {
+				_ = tx.Rollback()
+				return fmt.Errorf("执行迁移 v%d 数据迁移失败: %w", m.version, err)
 			}
 		}
 		if _, err := tx.ExecContext(ctx, `INSERT INTO schema_migrations (version, applied_at) VALUES (?, ?)`, m.version, Now()); err != nil {
@@ -250,4 +263,53 @@ var migrationV1 = []string{
 		hash TEXT NOT NULL,
 		UNIQUE (date, hash)
 	)`,
+}
+
+// migrationV2 adds an independent tags column (JSON array) and moves legacy
+// "#tag" tokens out of memos.content into it in one transaction.
+var migrationV2Statements = []string{
+	`ALTER TABLE memos ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'`,
+}
+
+type memoTagFix struct {
+	id      int64
+	content string
+	tags    string
+}
+
+func migrationV2Run(ctx context.Context, tx *sql.Tx) error {
+	rows, err := tx.QueryContext(ctx, `SELECT id, content FROM memos WHERE content LIKE '%#%' ORDER BY id`)
+	if err != nil {
+		return err
+	}
+	var fixes []memoTagFix
+	for rows.Next() {
+		var id int64
+		var content string
+		if err := rows.Scan(&id, &content); err != nil {
+			rows.Close()
+			return err
+		}
+		clean, tags := markdown.ScanTagsAndClean(content)
+		if len(tags) == 0 {
+			continue
+		}
+		raw, err := json.Marshal(tags)
+		if err != nil {
+			rows.Close()
+			return err
+		}
+		fixes = append(fixes, memoTagFix{id: id, content: clean, tags: string(raw)})
+	}
+	if err := rows.Err(); err != nil {
+		rows.Close()
+		return err
+	}
+	rows.Close()
+	for _, f := range fixes {
+		if _, err := tx.ExecContext(ctx, `UPDATE memos SET content = ?, tags = ? WHERE id = ?`, f.content, f.tags, f.id); err != nil {
+			return err
+		}
+	}
+	return nil
 }

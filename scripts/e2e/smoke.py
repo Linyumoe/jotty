@@ -84,6 +84,8 @@ async def card_state(card):
             pinned: el.dataset.pinned,
             pinnedClass: el.classList.contains('is-pinned'),
             raw: el.dataset.raw,
+            tags: el.dataset.tags || '',
+            tagChips: [...el.querySelectorAll('.note-card__tags .tag-chip')].map(a => a.textContent.trim()),
             pills: [...el.querySelectorAll('.reaction-pill')].map(p => ({
                 emoji: p.dataset.emoji,
                 count: p.dataset.count,
@@ -122,7 +124,14 @@ async def run_checks(base, out_dir):
             await page.wait_for_load_state("networkidle")
 
             # 1. Publish a new note: real id, success toast, no demo notice.
-            await page.fill("[data-editor-input]", "e2e 冒烟笔记 #quality")
+            # v0.22.0: tags live in their own input, never as #tag in the body.
+            await page.fill("[data-editor-input]", "e2e 冒烟笔记")
+            await page.fill("[data-tag-input]", "quality ")
+            await page.wait_for_timeout(150)
+            editor_tags = await page.evaluate(
+                "() => [...document.querySelectorAll('.editor__tag-label')].map(e => e.textContent.trim())"
+            )
+            check(editor_tags == ["quality"], "tag input adds a chip to the editor")
             await page.click("[data-publish]")
             card = page.locator(".note-card", has_text="e2e 冒烟笔记").first
             await card.wait_for(timeout=12000)
@@ -132,6 +141,9 @@ async def run_checks(base, out_dir):
             check(bool(state["noteId"]) and state["noteId"].isdigit(), "publish gives card a numeric real id")
             check(toast_hits(ts, "笔记已发布") >= 1, "publish shows success toast")
             check(not any("演示模式" in t for t in ts), "publish shows no demo toast")
+            check(state["tags"].split() == ["quality"], "publish stores tag in separate data-tags field")
+            check("quality" in state["tagChips"], "publish renders tag chip from tags field")
+            check("#quality" not in state["raw"], "published body has no inline #tag")
             note_id = state["noteId"]
 
             await page.reload()
@@ -140,6 +152,7 @@ async def run_checks(base, out_dir):
             await card.scroll_into_view_if_needed()
             state = await card_state(card)
             check(state["demo"] == "0", "published note reloads as SSR real card")
+            check("quality" in state["tagChips"], "tag chip persists after reload")
 
             # 2. Add a reaction via the picker; persists across reload.
             await card.locator('[data-action="add-reaction"]').click()
@@ -262,20 +275,25 @@ async def run_checks(base, out_dir):
             await edit_item.click()
             await page.wait_for_selector(".note-card.is-editing [data-editor-input]", timeout=3000)
             before = await toast_list(page)
-            await page.fill(".note-card.is-editing [data-editor-input]",
-                            "e2e 冒烟笔记已编辑 #quality #batch3")
+            edit_tags = await page.evaluate(
+                "() => [...document.querySelectorAll('.note-card.is-editing .editor__tag-label')].map(e => e.textContent.trim())"
+            )
+            check(edit_tags == ["quality"], "inline edit restores existing tags as chips")
+            await page.fill(".note-card.is-editing [data-editor-input]", "e2e 冒烟笔记已编辑")
+            await page.fill(".note-card.is-editing [data-tag-input]", "batch3")
+            await page.keyboard.press("Enter")
+            await page.wait_for_timeout(150)
             await page.click(".note-card.is-editing [data-publish]")
             await page.wait_for_timeout(1200)
             state = await card_state(card)
             after = await toast_list(page)
-            tags = await card.evaluate(
-                "el => [...el.querySelectorAll('.note-card__tags .tag-chip')].map(a => a.textContent.trim())"
-            )
             check("已编辑" in state["raw"], "edit updates card content")
+            check("#" not in state["raw"], "edited body has no inline #tag")
             check(toast_hits(after, "已保存") > toast_hits(before, "已保存")
                   and not any("演示模式" in t for t in after),
                   "real edit shows saved toast without demo notice")
-            check(any("batch3" in t for t in tags), "edit syncs tag chips immediately")
+            check(any("batch3" in t for t in state["tagChips"]), "edit syncs tag chips immediately")
+            check("quality" in state["tagChips"], "edit keeps existing tags")
 
             await page.reload()
             await page.wait_for_load_state("networkidle")
@@ -283,6 +301,7 @@ async def run_checks(base, out_dir):
             await card.scroll_into_view_if_needed()
             state = await card_state(card)
             check("e2e 冒烟笔记已编辑" in state["raw"], "edit persists after reload")
+            check(state["tags"].split() == ["quality", "batch3"], "edited tags persist after reload")
 
             # 8. Unpin again and verify.
             await card.locator("[data-note-more]").click()

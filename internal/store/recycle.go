@@ -100,12 +100,14 @@ func ListTrash(ctx context.Context, sqlDB *sql.DB, viewerID int64, all bool, lim
 	for rows.Next() {
 		var it TrashItem
 		var pinned int
-		err := rows.Scan(&it.ID, &it.UserID, &it.Content, &it.Visibility, &pinned, &it.CreatedAt, &it.UpdatedAt,
+		var tagsRaw string
+		err := rows.Scan(&it.ID, &it.UserID, &it.Content, &tagsRaw, &it.Visibility, &pinned, &it.CreatedAt, &it.UpdatedAt,
 			&it.Username, &it.DisplayName, &it.Role, &it.AvatarKey, &it.TitleID, &it.TitleName, &it.TitleColor,
 			&it.DeletedAt)
 		if err != nil {
 			return nil, err
 		}
+		it.Tags = decodeTags(tagsRaw, it.Content)
 		it.Pinned = pinned == 1
 		out = append(out, it)
 	}

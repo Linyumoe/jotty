@@ -4,6 +4,7 @@ import (
 	"context"
 	"html/template"
 	"sort"
+	"strings"
 	"time"
 
 	"github.com/Linyumoe/jotty/internal/demo"
@@ -29,7 +30,8 @@ func (a *App) buildNoteFromMemo(ctx context.Context, m *store.Memo, viewer *View
 		TimeText:    relTime(created, now, loc),
 		TimeAbs:     formatAbs(created, loc),
 		Visibility:  m.Visibility,
-		Tags:        markdown.ExtractTags(m.Content),
+		Tags:        m.Tags,
+		TagsAttr:    strings.Join(m.Tags, " "),
 		Pinned:      m.Pinned,
 		Foldable:    markdown.CountChars(plain) > 600 || estimateLines(m.Content) > 12,
 		IsOwn:       viewer != nil && viewer.ID == m.UserID,

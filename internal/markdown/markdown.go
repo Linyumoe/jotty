@@ -40,7 +40,6 @@ func Default() *Renderer {
 
 var (
 	extLinkRe  = regexp.MustCompile(`<a href="(https?://[^"]*)"`)
-	tagRe      = regexp.MustCompile(`(?:^|[\s(（【])#([\p{L}\p{N}_-]{1,30})`)
 	tagStripRe = regexp.MustCompile(`<[^>]+>`)
 )
 
@@ -88,21 +87,6 @@ func PlainText(renderedHTML string) string {
 	s := tagStripRe.ReplaceAllString(renderedHTML, " ")
 	s = html.UnescapeString(s)
 	return strings.Join(strings.Fields(s), " ")
-}
-
-// ExtractTags finds unique #tags in source order.
-func ExtractTags(content string) []string {
-	seen := map[string]bool{}
-	var out []string
-	for _, m := range tagRe.FindAllStringSubmatch(content, -1) {
-		t := m[1]
-		key := strings.ToLower(t)
-		if !seen[key] {
-			seen[key] = true
-			out = append(out, t)
-		}
-	}
-	return out
 }
 
 // CountChars counts Unicode code points (used for the 600-char fold heuristic).

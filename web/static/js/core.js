@@ -44,5 +44,59 @@
     return { active: nextActive, count: nextCount };
   }
 
-  return { extractTags: extractTags, isRealNoteCard: isRealNoteCard, reconcileReactionResponse: reconcileReactionResponse };
+  // Editor tag field helpers (v0.22.0): independent tags are NOT typed into
+  // the note body anymore; they live in a dedicated input rendered as chips.
+  // Split raw input on whitespace / commas / semicolons (including full-width).
+  function splitTagInput(raw) {
+    return String(raw || '').split(/[\s,，、;；]+/).map((t) => t.trim()).filter(Boolean);
+  }
+
+  // Normalise one tag: strip leading '#' and whitespace, validate 1–30 chars
+  // of letters / digits (incl. CJK) / _ - /. Returns '' when invalid.
+  function normalizeTag(raw) {
+    let t = String(raw || '').trim();
+    while (t.startsWith('#')) t = t.slice(1).trim();
+    if (!t) return '';
+    if (!/^[\p{L}\p{N}_/-]{1,30}$/u.test(t)) return '';
+    return t;
+  }
+
+  // Merge incoming raw tags into the existing list (case-insensitive dedupe,
+  // capped at max). Returns { tags, added, rejected, duplicate, full }.
+  function mergeTags(existing, incoming, max) {
+    const limit = typeof max === 'number' && max > 0 ? max : 10;
+    const tags = Array.isArray(existing) ? existing.slice() : [];
+    const seen = new Set(tags.map((t) => String(t).toLowerCase()));
+    const list = Array.isArray(incoming) ? incoming : splitTagInput(incoming);
+    let added = 0;
+    let duplicate = 0;
+    let rejected = 0;
+    let full = 0;
+    for (const raw of list) {
+      const t = normalizeTag(raw);
+      if (!t) { rejected++; continue; }
+      const key = t.toLowerCase();
+      if (seen.has(key)) { duplicate++; continue; }
+      if (tags.length >= limit) { full++; continue; }
+      seen.add(key);
+      tags.push(t);
+      added++;
+    }
+    return { tags: tags, added: added, duplicate: duplicate, rejected: rejected, full: full };
+  }
+
+  // Parse data-tags (space separated) into a clean tag array.
+  function parseTagsAttr(raw) {
+    return splitTagInput(raw).map(normalizeTag).filter(Boolean);
+  }
+
+  return {
+    extractTags: extractTags,
+    isRealNoteCard: isRealNoteCard,
+    reconcileReactionResponse: reconcileReactionResponse,
+    splitTagInput: splitTagInput,
+    normalizeTag: normalizeTag,
+    mergeTags: mergeTags,
+    parseTagsAttr: parseTagsAttr,
+  };
 });

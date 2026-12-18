@@ -142,7 +142,7 @@ func tagsFromMemos(memos []store.Memo) []TagCount {
 	counts := map[string]int{}
 	names := map[string]string{}
 	for i := range memos {
-		for _, t := range markdown.ExtractTags(memos[i].Content) {
+		for _, t := range memos[i].Tags {
 			k := strings.ToLower(t)
 			if _, ok := counts[k]; !ok {
 				order = append(order, k)
@@ -191,7 +191,7 @@ func (a *App) homeTimeline(ctx context.Context, viewer *ViewerView, now time.Tim
 	for i := range all {
 		items[i] = homeMemo{
 			m:       all[i],
-			tags:    markdown.ExtractTags(all[i].Content),
+			tags:    all[i].Tags,
 			created: parseStoredTime(all[i].CreatedAt),
 		}
 	}

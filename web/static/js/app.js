@@ -1126,11 +1126,16 @@ function buildLocalCard(html, raw, visibility) {
     class: 'avatar avatar--sm', style: `--avatar-color: ${v.color || '#6750A4'}`, 'aria-hidden': 'true',
   }, el('span', { class: 'avatar__initial', text: v.initial || '?' }));
 
-  // v3.26 #17/#57: single-line head + one ⋮ menu (same shape as SSR cards).
-  const metaLine = el('div', { class: 'note-card__meta-line' },
+  // v3.27 #57: TWO-LINE head (same shape as SSR cards). Line 1 = name +
+  // owner badge + @handle; line 2 = time + visibility. Right = one ⋮ only.
+  const nameLine = el('div', { class: 'note-card__meta-line note-card__meta-line--name' },
     el('a', { class: 'note-card__name', href: '/u/' + encodeURIComponent(v.username || ''), text: v.displayName || v.username || '' }),
     v.isOwner ? el('span', { class: 'owner-badge', html: `${svgIcon('admin_panel_settings', 'icon icon--xs')}<span>站长</span>` }) : null,
     el('span', { class: 'note-card__handle', text: '@' + (v.username || '') })
+  );
+  const subLine = el('div', { class: 'note-card__meta-line note-card__meta-line--sub' },
+    el('a', { class: 'note-card__time', href: '#', title: now.toLocaleString() }, el('time', { datetime: timeISO, text: '刚刚' })),
+    el('span', { class: `vis-tag vis-tag--${visibility}`, html: `${svgIcon(vis.icon, 'icon icon--xs')}<span>${vis.label}</span>` })
   );
   const moreId = 'note-menu-' + card.id;
   const menu = el('div', { class: 'menu note-card__menu', id: moreId, dataset: { noteMenu: '' }, role: 'menu', hidden: true },
@@ -1142,11 +1147,9 @@ function buildLocalCard(html, raw, visibility) {
   const head = el('header', { class: 'note-card__head' },
     el('div', { class: 'note-card__author' },
       el('span', { class: 'note-card__avatar-link' }, avatar),
-      el('div', { class: 'note-card__meta' }, metaLine)
+      el('div', { class: 'note-card__meta' }, nameLine, subLine)
     ),
     el('div', { class: 'note-card__actions' },
-      el('span', { class: `vis-tag vis-tag--${visibility}`, html: `${svgIcon(vis.icon, 'icon icon--xs')}<span>${vis.label}</span>` }),
-      el('a', { class: 'note-card__time', href: '#', title: now.toLocaleString() }, el('time', { datetime: timeISO, text: '刚刚' })),
       el('div', { class: 'note-card__more-wrap' },
         el('button', { type: 'button', class: 'icon-btn icon-btn--sm note-card__more', dataset: { noteMore: '' }, 'aria-label': '更多操作', 'aria-haspopup': 'menu', 'aria-expanded': 'false', 'aria-controls': moreId, html: svgIcon('more_vert') }),
         menu
@@ -1361,7 +1364,7 @@ function renderEditorImages(editor) {
     // <button> so it is keyboard reachable (Tab + Enter/Space) and announced.
     const remove = el('button', {
       type: 'button', class: 'editor__image-remove', dataset: { editorImageRemove: String(i) },
-      'aria-label': `删除第 ${i + 1} 张图片`, title: '删除图片', html: svgIcon('close', 'icon icon--xs'),
+      'aria-label': `删除第 ${i + 1} 张图片`, title: '删除图片', html: svgIcon('close', 'icon icon--sm'),
     });
     const fig = el('figure', { class: 'editor__image' },
       el('img', { src: src, alt: '图片预览' }), remove);

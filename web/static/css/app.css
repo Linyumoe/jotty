@@ -853,6 +853,14 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 .heatmap-card__summary { font-size: 13px; color: var(--md-on-surface-variant); margin: 4px 0 0; }
 .heatmap-legend { display: inline-flex; align-items: center; gap: 4px; font-size: 11.5px; color: var(--md-on-surface-variant); }
 .heatmap-scroll { overflow-x: auto; padding: 2px 2px 8px; scrollbar-width: thin; }
+/* v3.27 #54 — heatmap horizontal scrollbar follows the same thin, subtle
+   recipe as the sidebar (4-6px, translucent, hover darkens, surface-coloured
+   track). Never the browser's default chunky bright bar. */
+.heatmap-scroll { scrollbar-color: color-mix(in srgb, var(--md-on-surface) 22%, transparent) transparent; }
+.heatmap-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+.heatmap-scroll::-webkit-scrollbar-track { background: transparent; }
+.heatmap-scroll::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--md-on-surface) 16%, transparent); border-radius: 99px; }
+.heatmap-scroll:hover::-webkit-scrollbar-thumb { background: color-mix(in srgb, var(--md-on-surface) 32%, transparent); }
 .heatmap { display: inline-block; min-width: max-content; }
 .heatmap__months { display: grid; grid-template-columns: repeat(53, 12px); column-gap: 3px; height: 16px; margin-left: 18px; }
 .heatmap__month { font-size: 10.5px; color: var(--md-on-surface-variant); white-space: nowrap; overflow: visible; }
@@ -2382,33 +2390,52 @@ body.sidebar-open .sidebar-scrim {
   transition: transform 120ms var(--ease-accel), opacity 120ms var(--ease-accel);
   transform: scale(0.6); opacity: 0; pointer-events: none;
 }
+/* v3.27 #56 — the remove control stays a 40px transparent hit area (keyboard
+   reachable), but the VISIBLE chip is now a small, low-key 26px disc with a
+   22px icon. Only hover/focus darkens it — no solid red circle covering the
+   thumbnail. */
 .editor__image-remove {
-  position: absolute; top: -8px; right: -8px; z-index: 2;
+  position: absolute; top: -6px; right: -6px; z-index: 2;
   width: 40px; height: 40px; padding: 0; border: 0; cursor: pointer;
   display: inline-flex; align-items: center; justify-content: center;
-  border-radius: 50%; background: var(--md-error);
-  color: var(--md-on-error);
-  box-shadow: 0 2px 8px rgba(0, 0, 0, 0.28);
-  transition: transform 120ms var(--ease-standard), background-color 120ms var(--ease-standard);
+  background: transparent; color: var(--md-error);
+  transition: color 120ms var(--ease-standard);
 }
-.editor__image-remove .icon { width: 16px; height: 16px; }
-.editor__image-remove:hover { background: color-mix(in srgb, var(--md-error) 88%, #000); }
+.editor__image-remove::before {
+  content: ''; position: absolute; top: 50%; left: 50%;
+  width: 26px; height: 26px; border-radius: 50%;
+  transform: translate(-50%, -50%);
+  background: color-mix(in srgb, var(--md-error) 14%, var(--md-surface));
+  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.18);
+  transition: background-color 120ms var(--ease-standard);
+}
+.editor__image-remove .icon { position: relative; width: 22px; height: 22px; }
+.editor__image-remove:hover::before,
+.editor__image-remove:focus-visible::before { background: color-mix(in srgb, var(--md-error) 92%, #000); }
+.editor__image-remove:hover,
+.editor__image-remove:focus-visible { color: var(--md-on-error); }
 .editor__image-remove:active { transform: scale(0.9); }
-.editor__image-remove:focus-visible { outline: 3px solid var(--md-primary); outline-offset: 2px; }
+.editor__image-remove:focus-visible { outline: 3px solid var(--md-primary); outline-offset: 1px; }
 @media (prefers-reduced-motion: reduce) {
   .editor__image.is-removing { transition: none; }
-  .editor__image-remove { transition: none; }
+  .editor__image-remove, .editor__image-remove::before { transition: none; }
 }
 
-/* #17/#42/#57 — single-line card head + one ⋮ menu. The right cluster never
-   wraps; the name ellipsises; the ⋮ keeps a ≥40px hit area even on mobile. */
-.note-card__head { display: flex; align-items: center; gap: 8px; min-width: 0; }
+/* #17/#42/#57 — v3.27 TWO-LINE card head. Left identity = avatar + two stacked
+   lines (name/badges, then time/status); right = ONE ⋮ on its own, vertically
+   centred, never sharing the time line. Name ellipsises, ⋮ keeps ≥40px hit
+   area on every breakpoint; nothing wraps or overflows at 360px. */
+.note-card__head { display: flex; align-items: flex-start; gap: 8px; min-width: 0; }
 .note-card__author { min-width: 0; flex: 1 1 auto; }
-.note-card__meta { min-width: 0; }
+.note-card__meta { min-width: 0; display: flex; flex-direction: column; gap: 2px; }
 .note-card__meta-line { flex-wrap: nowrap; min-width: 0; overflow: hidden; }
+.note-card__meta-line--name { display: flex; align-items: center; gap: 3px 6px; }
+.note-card__meta-line--sub { display: flex; align-items: center; gap: 3px 8px; font-size: 12px; color: var(--md-on-surface-variant); }
 .note-card__name { flex: 0 1 auto; min-width: 0; }
 .note-card__handle { flex: 0 1 auto; }
-.note-card__actions { flex: 0 0 auto; gap: 4px; margin-right: 0; align-items: center; }
+.note-card__time { flex: 0 0 auto; white-space: nowrap; }
+.note-card__meta-line--sub .vis-tag, .note-card__meta-line--sub .pin-tag--marker { flex: 0 0 auto; }
+.note-card__actions { flex: 0 0 auto; gap: 4px; margin-right: 0; align-items: center; align-self: center; }
 .note-card__more-wrap { position: relative; flex: 0 0 auto; }
 .note-card__more { width: 40px; height: 40px; }
 .note-card__more .icon { width: 20px; height: 20px; }
@@ -2432,15 +2459,16 @@ body.sidebar-open .sidebar-scrim {
 .note-card__menu .menu__item[data-action="copy"].is-copied { color: var(--jotty-success-fg); }
 @keyframes menu-item-in { from { opacity: 0; transform: translateY(-4px); } to { opacity: 1; transform: translateY(0); } }
 
-/* 360px: everything stays on ONE line; handle shrinks first, never the ⋮. */
+/* 360px: each of the two lines stays on ONE row; handle shrinks first, the
+   time and the ⋮ never wrap or get clipped. */
 @media (max-width: 599px) {
   .note-card__head { gap: 6px; }
   .note-card__actions { gap: 2px; }
   .note-card__more { width: 40px; height: 40px; }
   .note-card__more .icon { width: 19px; height: 19px; }
   .note-card__handle { max-width: 76px; }
-  .note-card__meta-line .title-chip, .note-card__meta-line .owner-badge { flex: 0 0 auto; }
-  .note-card__actions .vis-tag { max-width: 84px; overflow: hidden; }
+  .note-card__meta-line--name .title-chip, .note-card__meta-line--name .owner-badge { flex: 0 0 auto; }
+  .note-card__meta-line--sub .vis-tag { max-width: 84px; overflow: hidden; }
 }
 @media (prefers-reduced-motion: reduce) {
   .note-card__menu, .note-card__menu .menu__item { animation: none !important; transition: none !important; }

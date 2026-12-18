@@ -21,11 +21,11 @@
     </div>
     {{end}}
   </section>
-  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{template "flash_success" .}}
   {{if index .Errors "general"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "general"}}</span></div>{{end}}
 
   <form class="form admin-form" action="/admin/site" method="post" novalidate data-pjax-form>
-    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    {{template "csrf_field" .}}
     <div class="admin-cols">
       <section class="admin-card surface-card" aria-labelledby="site-basic">
         <div class="admin-card__head">

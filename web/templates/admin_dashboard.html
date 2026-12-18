@@ -9,7 +9,7 @@
       <a class="btn btn--outlined btn--sm" href="/admin/system">{{icon "dns" "icon--sm"}}系统信息</a>
     </div>
   </header>
-  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{template "flash_success" .}}
 
   <section class="stat-grid" aria-label="站点统计">
     {{range .Stats}}

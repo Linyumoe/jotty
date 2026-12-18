@@ -136,8 +136,34 @@ func readTemplate(t *testing.T, name string) string {
 	return string(b)
 }
 
+// appJSParts lists the ordered deferred classic scripts that make up the
+// front-end app (v0.21.0 split). Static tests read js/app.js as the
+// concatenation of these files in load order, matching browser execution.
+var appJSParts = []string{
+	"js/app.js",
+	"js/app-theme.js",
+	"js/app-shell.js",
+	"js/app-editor.js",
+	"js/app-notes.js",
+	"js/app-lightbox.js",
+	"js/app-pages.js",
+	"js/app-boot.js",
+}
+
 func readStatic(t *testing.T, name string) string {
 	t.Helper()
+	if name == "js/app.js" {
+		var b strings.Builder
+		for _, p := range appJSParts {
+			data, err := fs.ReadFile(web.Static(), p)
+			if err != nil {
+				t.Fatalf("read static %s: %v", p, err)
+			}
+			b.Write(data)
+			b.WriteString("\n")
+		}
+		return b.String()
+	}
 	b, err := fs.ReadFile(web.Static(), name)
 	if err != nil {
 		t.Fatalf("read static %s: %v", name, err)

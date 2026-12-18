@@ -13,7 +13,7 @@
     {{if .Error}}<div class="form-alert form-alert--error form-alert--shake" role="alert">{{icon "error" "icon--sm"}}<span>{{.Error}}</span></div>{{end}}
     <div class="form-alert form-alert--info">{{icon "info" "icon--sm"}}<span>{{.Notice}}</span></div>
     <form class="form" action="/register" method="post" novalidate>
-      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      {{template "csrf_field" .}}
       <input type="hidden" name="next" value="{{.Next}}">
       <label class="field">
         <span class="field__label">用户名 <em>2–20 字符，中英文 / 数字 / _ / -</em></span>

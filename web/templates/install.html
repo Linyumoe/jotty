@@ -50,7 +50,7 @@
       </div>
       {{if .General}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{.General}}</span></div>{{end}}
       <form class="form" action="/install" method="post" novalidate id="install-form">
-        <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+        {{template "csrf_field" .}}
         <label class="field">
           <span class="field__label">站点地址 <em>用于生成笔记永久链接与 RSS</em></span>
           <input class="text-input{{if index .Errors "site_url"}} is-invalid{{end}}" type="url" name="site_url" value="{{.SiteURL}}" required placeholder="https://example.com" autocomplete="url" inputmode="url">

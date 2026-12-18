@@ -9,7 +9,7 @@
       <button type="button" class="btn btn--filled" data-export-open>{{icon "download" "icon--sm"}}生成并下载 ZIP 导出包</button>
     </div>
   </header>
-  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{template "flash_success" .}}
 
   <div class="admin-cols">
     <section class="admin-card surface-card" aria-labelledby="export-pack">
@@ -43,7 +43,7 @@
         <li>如需完整可恢复备份（含配置与密钥），请使用 <code>jotty backup</code> 命令。</li>
       </ul>
       <form action="/admin/export" method="post" data-export-form hidden>
-        <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+        {{template "csrf_field" .}}
       </form>
       <p class="muted-text">点击页面右上角的「生成并下载 ZIP 导出包」开始导出，二次确认后才会真正生成文件。</p>
       <p class="muted-text">导出在服务端逐个文件流式写入系统临时 ZIP 文件后返回下载，传输完成后立即删除临时文件；文件名形如 <code>jotty-export-日期-时间.zip</code>。</p>

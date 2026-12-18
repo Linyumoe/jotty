@@ -9,17 +9,23 @@ import (
 // v0.20.4 — batch 3 (test & CI guardrails). Static guards that the shared pure
 // JS core stays wired before the app module and that the CI gate keeps the
 // formatting / staticcheck / JS test / coverage checks in place.
-func TestV0204CoreAssetWiredBeforeApp(t *testing.T) {
+func TestV0204CoreAssetAndAppChunksLoadedInOrder(t *testing.T) {
 	layout := readTemplate(t, "layout.html")
 	coreTag := `<script src="{{asset "js/core.js"}}"></script>`
-	appTag := `<script type="module" src="{{asset "js/app.js"}}"></script>`
-	ci := strings.Index(layout, coreTag)
-	ai := strings.Index(layout, appTag)
-	if ci < 0 {
-		t.Fatal("layout.html must load js/core.js before app.js")
+	if !strings.Contains(layout, coreTag) {
+		t.Fatal("layout.html must load js/core.js")
 	}
-	if ai < 0 || ci > ai {
-		t.Fatal("layout.html must load js/core.js before the app.js module")
+	prev := strings.Index(layout, coreTag)
+	for _, part := range appJSParts {
+		tag := `<script defer src="{{asset "` + part + `"}}"></script>`
+		idx := strings.Index(layout, tag)
+		if idx < 0 {
+			t.Fatalf("layout.html missing deferred app chunk %s", part)
+		}
+		if idx <= prev {
+			t.Fatalf("layout.html must load %s after the previous script (order matters: shared global scope)", part)
+		}
+		prev = idx
 	}
 
 	core := readStatic(t, "js/core.js")

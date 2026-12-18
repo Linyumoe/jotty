@@ -9,7 +9,7 @@
       <button type="button" class="btn btn--filled btn--sm" data-title-open="create" data-csrf="{{.CSRFToken}}"{{if ge .Used .Limit}} disabled title="已达到 50 个上限"{{end}}>{{icon "add" "icon--sm"}}新建头衔</button>
     </div>
   </header>
-  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{template "flash_success" .}}
 
   <div class="info-strip">{{icon "info" "icon--sm"}}<span>名称 1–12 字符（不能含尖括号、控制字符或零宽字符），全站上限 {{.Limit}} 个，当前已用 {{.Used}} 个；颜色从 9 种预设映射中单选，不接收任意 CSS 值。</span></div>
 
@@ -108,7 +108,7 @@
   </dialog>
 
   <form id="title-action-form" action="/admin/titles/action" method="post" hidden>
-    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    {{template "csrf_field" .}}
     <input type="hidden" name="action" value="">
     <input type="hidden" name="id" value="">
     <input type="hidden" name="name" value="">

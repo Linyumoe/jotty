@@ -8,7 +8,7 @@
     </div>
     {{if .Error}}<div class="form-alert form-alert--error form-alert--shake" role="alert">{{icon "error" "icon--sm"}}<span>{{.Error}}</span></div>{{end}}
     <form class="form" action="/login" method="post" novalidate>
-      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      {{template "csrf_field" .}}
       <input type="hidden" name="next" value="{{.Next}}">
       <label class="field">
         <span class="field__label">用户名</span>

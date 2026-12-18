@@ -504,7 +504,7 @@ func (a *App) loadTemplates() error {
 		var parsed *template.Template
 		var err error
 		if name == "install" {
-			parsed, err = t.ParseFS(fsys, "partials/icons.html", "install.html")
+			parsed, err = t.ParseFS(fsys, "partials/icons.html", "partials/csrf.html", "install.html")
 		} else {
 			parsed, err = t.ParseFS(fsys, "layout.html", "partials/*.html", name+".html")
 		}

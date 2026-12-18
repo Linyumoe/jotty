@@ -6,7 +6,7 @@
       <p class="page-sub">查看运行信息，并在运行时修改监听地址（写回 <code>config.json</code> 并立即生效）。</p>
     </div>
   </header>
-  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{template "flash_success" .}}
   {{if .JustChanged}}
   <div class="success-panel surface-card" role="status">
     <div class="success-panel__icon">{{icon "check_circle"}}</div>
@@ -45,7 +45,7 @@
         </div>
         {{if .ListenError}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{.ListenError}}</span></div>{{end}}
         <form class="form" action="/admin/system/listen" method="post" novalidate data-listen-form>
-          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+          {{template "csrf_field" .}}
           <label class="field">
             <span class="field__label">监听地址 <em>host:port，例如 0.0.0.0:23456 或 127.0.0.1:8080</em></span>
             <input class="text-input{{if .ListenError}} is-invalid{{end}}" type="text" name="listen_addr" value="{{.ListenAddr}}" required maxlength="120" placeholder="127.0.0.1:8080" autocomplete="off" spellcheck="false">

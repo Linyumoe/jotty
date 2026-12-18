@@ -46,7 +46,7 @@
     </div>
 
     <form class="form form--inline" action="/settings/profile" method="post" novalidate>
-      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      {{template "csrf_field" .}}
       <label class="field field--grow">
         <span class="field__label">显示名 <em>1–40 字符，留空则使用用户名</em></span>
         <input class="text-input{{if index .Errors "display_name"}} is-invalid{{end}}" type="text" name="display_name" value="{{if index .Values "display_name"}}{{index .Values "display_name"}}{{else}}{{.Viewer.DisplayName}}{{end}}" maxlength="40" placeholder="{{.Viewer.Username}}">
@@ -60,7 +60,7 @@
     <h2 class="section-title" id="set-username">{{icon "key" "icon--sm"}}<span>用户名</span></h2>
     <p class="muted-text">用户名用于登录与主页地址 <code>/u/{{.Viewer.Username}}</code>。修改需要验证当前密码，修改后当前会话保留。</p>
     <form class="form" action="/settings/username" method="post" novalidate>
-      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      {{template "csrf_field" .}}
       <div class="form-row">
         <label class="field field--grow">
           <span class="field__label">新用户名 <em>2–20 字符，中英文 / 数字 / _ / -</em></span>
@@ -82,7 +82,7 @@
     <p class="muted-text">修改成功后，除当前设备外的其他登录会话会被全部退出。</p>
     {{if index .Errors "password"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "password"}}</span></div>{{end}}
     <form class="form" action="/settings/password" method="post" novalidate>
-      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      {{template "csrf_field" .}}
       <div class="form-row">
         <label class="field field--grow">
           <span class="field__label">当前密码</span>
@@ -146,7 +146,7 @@
     </div>
     {{end}}
     <form class="form form--inline" action="/settings/tokens" method="post" novalidate data-token-form>
-      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      {{template "csrf_field" .}}
       <label class="field field--grow">
         <span class="field__label">新令牌名称 <em>1–40 字符，例如「手机快捷指令」</em></span>
         <input class="text-input" type="text" name="name" maxlength="40" required placeholder="令牌用途" aria-describedby="token-name-error">
@@ -175,7 +175,7 @@
     <p class="muted-text">还没有创建过 API 令牌。</p>
     {{end}}
     <form id="token-revoke-form" action="/settings/tokens/0/revoke" method="post" hidden>
-      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      {{template "csrf_field" .}}
     </form>
   </section>
 </div>

@@ -12,7 +12,7 @@
     {{else}}
     {{if .Error}}<div class="form-alert form-alert--error form-alert--shake" role="alert">{{icon "error" "icon--sm"}}<span>{{.Error}}</span></div>{{end}}
     <form class="form" action="/owner/recover" method="post" novalidate>
-      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      {{template "csrf_field" .}}
       <label class="field">
         <span class="field__label">恢复口令</span>
         <input class="text-input" type="password" name="recovery_token" autocomplete="off" required placeholder="config.json 中的 recovery_token">

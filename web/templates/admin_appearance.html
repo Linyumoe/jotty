@@ -6,11 +6,11 @@
       <p class="page-sub">设置新访客默认看到的主题、种子色与访客能否手动切换。</p>
     </div>
   </header>
-  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{template "flash_success" .}}
   {{if index .Errors "general"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "general"}}</span></div>{{end}}
 
   <form class="form admin-form" action="/admin/appearance" method="post" novalidate data-appearance-form data-pjax-form>
-    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    {{template "csrf_field" .}}
 
     <section class="admin-card surface-card" aria-labelledby="app-theme">
       <div class="admin-card__head">

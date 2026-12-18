@@ -1312,7 +1312,9 @@ func TestM5StaticWiring(t *testing.T) {
 	list := readTemplate(t, "partials/recycle_list.html")
 	m5Want(t, "partials/recycle_list.html", list,
 		"data-recycle-list", `data-recycle-action="restore"`, `data-recycle-action="purge"`, `id="recycle-action-form"`,
-		`name="_csrf"`, `name="action"`, `name="note_id"`, "回收站是空的")
+		`template "csrf_field"`, `name="action"`, `name="note_id"`, "回收站是空的")
+	csrf := readTemplate(t, "partials/csrf.html")
+	m5Want(t, "partials/csrf.html", csrf, `define "csrf_field"`, `name="_csrf"`, `.CSRFToken`)
 	nav := readTemplate(t, "partials/admin_nav.html")
 	m5Want(t, "admin_nav.html", nav, `href="/admin/recycle"`, "回收站", `{{if eq .AdminTab "recycle"}} is-active{{end}}`)
 	if n := strings.Count(nav, `href="/admin/recycle"`); n != 1 {

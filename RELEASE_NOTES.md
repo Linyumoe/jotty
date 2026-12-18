@@ -1,3 +1,40 @@
+# Jotty v0.21.0（代码质量批次 2：前端按功能分片、模板 partial 与 CSS 去重）
+
+本版是「代码质量提升 + 逻辑审查」阶段的第二批（等价结构重构），只调整代码组织方式，不改变页面交互、后端接口或数据库结构，升级无需手动迁移。
+
+## 改进
+
+- **前端按功能分片**：原 `web/static/js/app.js`（约 4047 行）拆成 8 个经典脚本，在 `layout.html` 中按序 `defer`，共享同一全局作用域，执行时机与行为等价：
+  - `app.js`（132 行，入口：全局状态、`JottyCore` 委托、公共小工具）
+  - `app-theme.js`（主题与动态取色）
+  - `app-shell.js`（头像菜单 / 笔记 ⋮ 菜单 / 侧栏搜索与抽屉 / 顶栏）
+  - `app-editor.js`（编辑器、发布、内联编辑、图片上传）
+  - `app-notes.js`（卡片、时间线分页、表情反应与持久化）
+  - `app-lightbox.js`（灯箱、媒体缩放）
+  - `app-pages.js`（设置 / 后台各页 / 回收站 / 热力图等页面级初始化）
+  - `app-boot.js`（启动与事件绑定）
+  - 测试侧新增 `appJSParts` 清单，原有 20 个静态测试仍读取「拼接后的完整脚本」，行为断言不变；`v0204_test.go` 同步改为断言 `core.js` 与 8 个分片的加载顺序；CI 的 `node --check` 改为遍历 `web/static/js/*.js` 覆盖全部分片。
+- **模板 partial 去重**：新增 `web/templates/partials/csrf.html`（`{{define "csrf_field"}}`），替换 19 处重复的 `_csrf` 隐藏输入（`install` 页单独解析模板时补上该 partial）；新增 `web/templates/partials/flash.html`（`{{define "flash_success"}}`），替换 11 个后台 / 回收站页面里逐字相同的成功提示片段（`settings.html` 带 `FlashKind` 错误分支，保持原样）。
+- **CSS 去重**：扫描 `app.css` 全部 1335 条规则，删除 5 处同上下文完全相同的重复规则（`[data-pjax-leaving]`、`.sidebar.is-open`、`.editor__bar-mid` 两条、移动端 `.avatar-chip .avatar`），均保留生效位置正确的一条，不改变层叠顺序与选择器语义。
+- **静态守卫**：新增 `internal/server/v0205_test.go`，断言分片清单 / 顺序 / 每片自带 `'use strict'`、模板不再内联 `_csrf`、成功 Flash 走 partial、被清理的 CSS 重复不会回归。
+- **文档**：README 更新当前版本、开发与测试命令、仓库结构、路线图与 v0.21.0 手测清单。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 通过；`staticcheck ./...` 0 告警。
+- `go test ./... -count=1` 全部通过；覆盖率门禁余量与 v0.20.4 一致（cmd/jotty 76.8%、auth 67.0%、config 72.6%、markdown 87.5%、media 73.3%、ops 70.1%、server 72.9%）。
+- `node --check` 遍历 `web/static/js/*.js`（core / pjax / app 入口 + 7 个分片）通过；`node --test tests/js/core.test.js` 9/9 通过。
+- `python scripts/e2e/smoke.py` 真实 Chromium（1440×900）冒烟通过：`E2E SMOKE PASSED (25 checks)`，无未捕获页面错误。
+- `bash -n install.sh` 通过；linux amd64 / arm64 交叉编译通过。
+- 真机手测见 README「服务器手测清单（v0.21.0）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.21.0`。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.20.4（代码质量批次 3：CLI/JS 单测、仓库内 e2e 冒烟与 CI 门禁）
 
 本版是「代码质量提升 + 逻辑审查」阶段的第三批（测试与 CI 护栏），不改变页面交互、后端接口或数据库结构，升级无需手动迁移。

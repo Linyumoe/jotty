@@ -92,7 +92,7 @@
         {{end}}
         <div class="menu__divider" role="separator"></div>
         <form action="/logout" method="post" class="menu__form">
-          <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+          {{template "csrf_field" .}}
           <button type="submit" class="menu__item menu__item--danger" role="menuitem">{{icon "logout" "icon--sm"}}<span>退出登录</span></button>
         </form>
         <div class="menu__divider" role="separator"></div>

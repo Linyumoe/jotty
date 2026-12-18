@@ -12,7 +12,7 @@
       {{if .Query}}<a class="btn btn--text btn--sm" href="/admin/notes">清除</a>{{end}}
     </form>
   </header>
-  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{template "flash_success" .}}
 
   <div class="info-strip">{{icon "info" "icon--sm"}}<span>共 {{.Total}} 条{{if .Query}}（关键词：{{.Query}}）{{end}}。他人「仅自己」的笔记永远不会出现在这里；删除会把笔记移入回收站（保留 7 天，可恢复或彻底删除，彻底删除时清理图片文件），同时写入操作日志。</span></div>
 
@@ -28,7 +28,7 @@
   </div>
 
   <form id="admin-note-action-form" action="/admin/notes/action" method="post" hidden>
-    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    {{template "csrf_field" .}}
     <input type="hidden" name="action" value="">
     <input type="hidden" name="note_id" value="">
   </form>

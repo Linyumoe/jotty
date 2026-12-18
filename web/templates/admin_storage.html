@@ -6,11 +6,11 @@
       <p class="page-sub">普通用户的默认图片空间配额，以及媒体与头像路由的 IP 限流阈值。</p>
     </div>
   </header>
-  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{template "flash_success" .}}
   {{if index .Errors "general"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "general"}}</span></div>{{end}}
 
   <form class="form admin-form" action="/admin/storage" method="post" novalidate data-pjax-form>
-    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    {{template "csrf_field" .}}
     <div class="admin-cols">
       <section class="admin-card surface-card" aria-labelledby="st-quota">
         <div class="admin-card__head">

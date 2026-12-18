@@ -45,7 +45,7 @@ jobs:
 
       - name: JS syntax check
         run: |
-          for f in web/static/js/core.js web/static/js/app.js web/static/js/pjax.js; do
+          for f in web/static/js/*.js; do
             node --check "$f"
           done
 

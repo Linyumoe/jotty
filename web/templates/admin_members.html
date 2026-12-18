@@ -12,7 +12,7 @@
       {{if .Query}}<a class="btn btn--text btn--sm" href="/admin/members">清除</a>{{end}}
     </form>
   </header>
-  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{template "flash_success" .}}
   {{if .TempPass}}<div class="form-alert form-alert--warning" role="status" data-temp-pass>{{icon "key" "icon--sm"}}<span>已为 <strong>@{{.TempUser}}</strong> 生成一次性临时密码：<code data-temp-pass-value>{{.TempPass}}</code>。此密码仅显示一次，刷新或离开本页后不再展示；请立即转交成员，并提醒其首次登录后强制修改密码。</span></div>{{end}}
 
   <section class="admin-card surface-card" aria-labelledby="members-list">
@@ -96,7 +96,7 @@
 
   <!-- 隐藏的成员动作表单：JS 填充后提交到 /admin/members/action（真实写库，303 返回并提示） -->
   <form id="member-action-form" action="/admin/members/action" method="post" hidden>
-    <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    {{template "csrf_field" .}}
     <input type="hidden" name="action" value="">
     <input type="hidden" name="user_id" value="">
     <input type="hidden" name="granted" value="">

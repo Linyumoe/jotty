@@ -516,16 +516,8 @@ function initAvatarMenu() {
     if (panel.hidden) open(); else close();
   });
 
-  root.addEventListener('mouseenter', () => {
-    if (!hasHover()) return;
-    if (closeTimer) { clearTimeout(closeTimer); closeTimer = null; }
-    if (panel.hidden) openTimer = setTimeout(open, 150);
-  });
-  root.addEventListener('mouseleave', () => {
-    if (!hasHover()) return;
-    if (openTimer) { clearTimeout(openTimer); openTimer = null; }
-    closeTimer = setTimeout(() => close(false), 240);
-  });
+  // No hover-to-open: SPEC §3.2 opens the identity menu on click / keyboard
+  // focus only. Hovering the sidebar-bottom identity row must not pop it up.
   root.addEventListener('focusout', (e) => {
     if (!root.contains(e.relatedTarget)) close(false);
   });
@@ -716,6 +708,8 @@ function initSidebarSearch() {
 /* Sidebar drawer: opened from the topbar menu button (mobile) or the rail
    "筛选" entry (tablet). Closes on scrim click / Esc / after a chip or day
    is chosen. Focus is moved into the drawer and restored to the opener. */
+let closeSidebarDrawer = () => {};
+
 function initSidebarDrawer() {
   const sidebar = $('[data-sidebar]');
   if (!sidebar || !bindOnce(sidebar, 'SidebarDrawer')) return;
@@ -735,8 +729,11 @@ function initSidebarDrawer() {
     if (scrim) scrim.setAttribute('aria-hidden', 'false');
     openers.forEach((b) => b.setAttribute('aria-expanded', 'true'));
     document.body.classList.add('sidebar-open');
-    const first = $('[data-sidebar-input]', sidebar);
-    if (first) setTimeout(() => { if (sidebar.classList.contains('is-open')) first.focus(); }, reduceMotion() ? 0 : 60);
+    // Focus INTO the drawer (SPEC #55) but never on the search input: focusing
+    // a text field on mobile pops the IME keyboard every time the drawer opens.
+    // The dedicated search shortcut still focuses the input when asked.
+    if (!sidebar.hasAttribute('tabindex')) sidebar.setAttribute('tabindex', '-1');
+    if (sidebar.focus) setTimeout(() => { if (sidebar.classList.contains('is-open')) sidebar.focus({ preventScroll: true }); }, reduceMotion() ? 0 : 60);
   };
   const close = () => {
     if (!sidebar.classList.contains('is-open')) return;
@@ -748,6 +745,7 @@ function initSidebarDrawer() {
     // drawer, but only if it is still in the document (pjax may have moved it).
     if (lastFocus && lastFocus.isConnected && lastFocus.focus) lastFocus.focus();
   };
+  closeSidebarDrawer = close;
 
   openers.forEach((b) => {
     if (bindOnce(b, 'SidebarOpen')) b.addEventListener('click', () => {
@@ -758,12 +756,12 @@ function initSidebarDrawer() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && sidebar.classList.contains('is-open')) close();
   });
-  // Selection inside the drawer closes it so the user sees the result.
+  // Any navigation chosen from the drawer closes it so the user sees the
+  // result — filters/days plus account links (settings / admin / appearance)
+  // in the identity menu, which lives inside the drawer on mobile.
   sidebar.addEventListener('click', (e) => {
     if (!isDrawer()) return;
-    if (e.target.closest('[data-sidebar-chip], [data-sidebar-day], [data-sidebar-cal-nav]')) {
-      setTimeout(close, 60);
-    }
+    if (e.target.closest('a[href]')) setTimeout(close, 60);
   });
   // Leaving drawer breakpoint resets any stale open state.
   window.addEventListener('resize', () => { if (!isDrawer()) close(); });
@@ -1187,7 +1185,34 @@ function extractTags(text) {
   return out.slice(0, 8);
 }
 
-function buildLocalCard(html, raw, visibility) {
+// M3: render the uploaded images into a locally-built card with the SAME
+// structure/data attributes as the SSR partial, so a just-published note shows
+// its thumbnails immediately and the lightbox works without a page refresh.
+function buildCardMedia(images) {
+  const box = el('div', { class: `note-card__media note-card__media--n${images.length}`, dataset: { media: '' } });
+  images.forEach((im, i) => {
+    const tile = el('button', {
+      type: 'button', class: 'media-tile',
+      style: `--tile-color: ${im.color || '#6750A4'}; aspect-ratio: ${im.width || 4} / ${im.height || 3};`,
+      dataset: {
+        lightbox: '', src: im.mediumUrl || im.url || '', medium: im.mediumUrl || im.url || '',
+        full: im.fullUrl || im.url || '', gif: im.isGif ? '1' : '0', alt: '图片', index: String(i),
+      },
+      'aria-label': '查看大图：图片',
+    },
+      el('img', {
+        src: im.url || im.preview || '', alt: '图片', loading: 'lazy', decoding: 'async',
+        width: String(im.width || 4), height: String(im.height || 3),
+      }),
+      el('span', { class: 'media-tile__zoom', 'aria-hidden': 'true', html: svgIcon('zoom_in', 'icon icon--sm') })
+    );
+    if (im.isGif) tile.appendChild(el('span', { class: 'media-tile__gif', 'aria-hidden': 'true', text: 'GIF' }));
+    box.appendChild(tile);
+  });
+  return box;
+}
+
+function buildLocalCard(html, raw, visibility, images) {
   const v = boot.viewer || {};
   const vis = visMeta[visibility] || visMeta.public;
   const now = new Date();
@@ -1238,6 +1263,8 @@ function buildLocalCard(html, raw, visibility) {
   content.innerHTML = html;
   const bodyWrap = el('div', { class: 'note-card__body', dataset: { noteBody: '' } }, content);
   card.append(head, bodyWrap);
+  // M3: media sits between the body and tags, matching the SSR card order.
+  if (images && images.length) card.appendChild(buildCardMedia(images));
 
   const tags = extractTags(raw);
   if (tags.length) {
@@ -1387,7 +1414,7 @@ async function publishEditor(editor) {
     }
     // New note: insert optimistic preview card at the top of today's group.
     setEditorVisibility(editor, st.vis || 'public');
-    const card = buildLocalCard(html, content, st.vis || 'public');
+    const card = buildLocalCard(html, content, st.vis || 'public', editorImages.filter((im) => im.key));
     if (saved && saved.id) {
       card.dataset.noteId = String(saved.id);
       card.id = 'note-' + saved.id;
@@ -1601,6 +1628,9 @@ async function uploadEditorFiles(editor, files) {
       ph.local = false; ph.uploading = false; ph.key = im.key;
       ph.preview = im.url; ph.url = im.url; ph.mediumUrl = im.mediumUrl;
       ph.fullUrl = im.fullUrl; ph.isGif = !!im.isGif;
+      // Keep the server-reported geometry + placeholder colour so a freshly
+      // published card can render the same media grid as SSR (no refresh).
+      ph.width = im.width; ph.height = im.height; ph.color = im.color;
       renderEditorImages(editor);
     } catch (err) {
       const idx = editorImages.indexOf(ph);
@@ -3363,6 +3393,8 @@ document.addEventListener('jotty:pjax-before-swap', () => {
 });
 
 document.addEventListener('jotty:pjax-after', () => {
+  // A pjax-swapped page must not leave the mobile drawer covering it.
+  closeSidebarDrawer();
   try {
     const b = document.getElementById('jotty-boot');
     if (b) Object.assign(boot, JSON.parse(b.textContent || '{}'));

@@ -5,6 +5,9 @@
       <h1 class="page-title">{{icon "settings"}}<span>账户设置</span></h1>
       <p class="page-sub">管理你的头像、显示名、登录方式与头衔。</p>
     </div>
+    <div class="page-head__actions">
+      <a class="btn btn--tonal btn--sm" href="/">{{icon "home" "icon--sm"}}回到首页</a>
+    </div>
   </header>
 
   {{if .Force}}<div class="form-alert form-alert--warning">{{icon "warning" "icon--sm"}}<span>管理员重置了你的密码，请立即在下方修改为只有你知道的新密码。</span></div>{{end}}

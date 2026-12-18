@@ -28,6 +28,7 @@
          line. v3.26 #17/#42: one ⋮ menu, opens DOWN by default and only flips
          UP when there is not enough room below (JS placement, all breakpoints). */}}
     <div class="note-card__actions">
+      <div class="note-card__more-wrap">
         <button type="button" class="icon-btn icon-btn--sm note-card__more" data-note-more aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" aria-controls="note-menu-{{.ID}}">{{icon "more_vert"}}</button>
         <div class="menu note-card__menu" id="note-menu-{{.ID}}" data-note-menu role="menu" hidden>
           {{if .CanCopy}}<button type="button" class="menu__item" role="menuitem" data-action="copy" data-url="{{.DetailURL}}">{{icon "link" "icon--sm"}}<span>复制链接</span></button>{{end}}

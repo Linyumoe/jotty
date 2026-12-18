@@ -7,6 +7,7 @@ import (
 	"testing"
 
 	"github.com/Linyumoe/jotty/internal/ops"
+	"golang.org/x/net/html"
 )
 
 // v3.27 #54 — the heatmap horizontal scrollbar follows the same thin, subtle
@@ -111,6 +112,68 @@ func TestV327TwoLineCardHead(t *testing.T) {
 	}
 }
 
+// v3.27 hotfix guard — the two-line head must keep the ⋮ wrapper (same shape
+// as the optimistic JS card), and the header block must be tag-balanced. A
+// stray </div> here makes the browser close <article> early and dump the note
+// body outside the card, which visibly breaks the timeline layout.
+func TestV327CardHeadTagBalance(t *testing.T) {
+	card := readTemplate(t, "partials/note_card.html")
+	start := strings.Index(card, `<header class="note-card__head">`)
+	if start < 0 {
+		t.Fatal("card head not found — #57")
+	}
+	endRel := strings.Index(card[start:], `</header>`)
+	if endRel < 0 {
+		t.Fatal("card head closing tag not found — #57")
+	}
+	head := card[start : start+endRel]
+	if !strings.Contains(head, `note-card__more-wrap`) {
+		t.Error("⋮ wrapper missing; SSR and optimistic cards must share the same shape — #57")
+	}
+	opens := strings.Count(head, `<div`)
+	closes := strings.Count(head, `</div>`)
+	if opens != closes {
+		t.Errorf("card head <div> imbalance: %d open vs %d close — #57", opens, closes)
+	}
+}
+
+func hasClass(n *html.Node, name string) bool {
+	if n == nil || n.Type != html.ElementNode {
+		return false
+	}
+	for _, a := range n.Attr {
+		if a.Key == "class" {
+			for _, c := range strings.Fields(a.Val) {
+				if c == name {
+					return true
+				}
+			}
+		}
+	}
+	return false
+}
+
+func countCardBodies(n *html.Node, inCard bool) (inside, outside int) {
+	if n.Type == html.ElementNode {
+		if n.Data == "article" && hasClass(n, "note-card") {
+			inCard = true
+		}
+		if n.Data == "div" && hasClass(n, "note-card__body") {
+			if inCard {
+				inside++
+			} else {
+				outside++
+			}
+		}
+	}
+	for c := n.FirstChild; c != nil; c = c.NextSibling {
+		ci, co := countCardBodies(c, inCard)
+		inside += ci
+		outside += co
+	}
+	return
+}
+
 // v3.27 rendered smoke: real home HTML shows both identity lines, ⋮ and the
 // pin marker; profile renders the heatmap scroller.
 func TestV327RenderedShell(t *testing.T) {
@@ -145,6 +208,17 @@ func TestV327RenderedShell(t *testing.T) {
 	more := strings.Index(home, `data-note-more`)
 	if sub < 0 || more < 0 || sub > more {
 		t.Error("identity lines must precede the right-aligned ⋮ — #57")
+	}
+	doc, err := html.Parse(strings.NewReader(home))
+	if err != nil {
+		t.Fatalf("parse rendered home: %v", err)
+	}
+	inside, outside := countCardBodies(doc, false)
+	if inside == 0 {
+		t.Error("rendered home has no card body inside a note card — #57")
+	}
+	if outside > 0 {
+		t.Errorf("rendered home has %d card bodies outside <article>; a stray closing tag broke the card — #57", outside)
 	}
 
 	resp, profile := getPage(t, c, base+"/u/owner")

@@ -46,9 +46,10 @@
   {{if .Images}}
   <div class="note-card__media note-card__media--n{{.ImageCount}}" data-media>
     {{range $i, $img := .Images}}
-    <button type="button" class="media-tile" style="--tile-color: {{$img.Color}}; aspect-ratio: {{$img.Width}} / {{$img.Height}};" data-lightbox data-src="{{$img.FullURL}}" data-alt="{{$img.Alt}}" data-index="{{$i}}" aria-label="查看大图：{{$img.Alt}}">
+    <button type="button" class="media-tile" style="--tile-color: {{$img.Color}}; aspect-ratio: {{$img.Width}} / {{$img.Height}};" data-lightbox data-src="{{if $img.MediumURL}}{{$img.MediumURL}}{{else}}{{$img.FullURL}}{{end}}" data-medium="{{$img.MediumURL}}" data-full="{{$img.FullURL}}" data-gif="{{if $img.IsGIF}}1{{else}}0{{end}}" data-alt="{{$img.Alt}}" data-index="{{$i}}" aria-label="查看大图：{{$img.Alt}}">
       <img src="{{$img.URL}}" alt="{{$img.Alt}}" width="{{$img.Width}}" height="{{$img.Height}}" loading="lazy" decoding="async" style="view-transition-name: note-img-{{$.ID}}-{{$i}}">
       <span class="media-tile__zoom" aria-hidden="true">{{icon "zoom_in" "icon--sm"}}</span>
+      {{if $img.IsGIF}}<span class="media-tile__gif" aria-hidden="true">GIF</span>{{end}}
     </button>
     {{end}}
   </div>

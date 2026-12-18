@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"fmt"
 	"html/template"
@@ -60,10 +61,10 @@ func ValidTitleColor(c string) bool {
 
 // Visibility options for the editor menu.
 type VisibilityOption struct {
-	Value   string
-	Label   string
-	Desc    string
-	Icon    string
+	Value string
+	Label string
+	Desc  string
+	Icon  string
 }
 
 // VisibilityOptions is the canonical 3-choice list.
@@ -154,14 +155,16 @@ type ReactionView struct {
 	Active bool
 }
 
-// ImageView is a demo image rendered in a card.
+// ImageView is one image rendered in a card, detail or lightbox.
 type ImageView struct {
-	URL       string
-	FullURL   string
+	URL       string // thumb (list tile)
+	MediumURL string // lightbox initial (M3)
+	FullURL   string // lightbox zoom / GIF animation
 	Width     int
 	Height    int
 	Color     string
 	Alt       string
+	IsGIF     bool
 	IsDemo    bool
 }
 
@@ -217,18 +220,18 @@ type PageBase struct {
 
 	// Sidebar (v3.18–v3.21): shared across every front-shell page so the
 	// navigation sidebar is shell-level and survives pjax morphing.
-	SidebarTags      []TagCount // chips: 全部 + #name + count, sorted by count
-	SidebarAllURL    string     // reset tag filter
-	SidebarCalendar  []CalendarDay // days with notes, for the mini month grid
-	SidebarWeeks     []CalendarWeek // Monday-first month grid
-	SidebarMonthLabel string      // e.g. 2026年12月
-	SidebarMonthKey  string     // YYYY-MM of the calendar month being shown
-	SidebarPrevMonth string     // ?date= link to previous month (first day)
-	SidebarNextMonth string     // ?date= link to next month (first day)
-	SidebarQuery     string     // current ?q= (keeps the sidebar input in sync)
-	SidebarTag       string     // current ?tag=
-	SidebarDate      string     // current ?date=YYYY-MM-DD
-	SidebarClearURL  string     // clear all sidebar filters
+	SidebarTags       []TagCount     // chips: 全部 + #name + count, sorted by count
+	SidebarAllURL     string         // reset tag filter
+	SidebarCalendar   []CalendarDay  // days with notes, for the mini month grid
+	SidebarWeeks      []CalendarWeek // Monday-first month grid
+	SidebarMonthLabel string         // e.g. 2026年12月
+	SidebarMonthKey   string         // YYYY-MM of the calendar month being shown
+	SidebarPrevMonth  string         // ?date= link to previous month (first day)
+	SidebarNextMonth  string         // ?date= link to next month (first day)
+	SidebarQuery      string         // current ?q= (keeps the sidebar input in sync)
+	SidebarTag        string         // current ?tag=
+	SidebarDate       string         // current ?date=YYYY-MM-DD
+	SidebarClearURL   string         // clear all sidebar filters
 }
 
 // CalendarDay marks a date that has at least one visible note.
@@ -306,22 +309,22 @@ func (b *PageBase) GetBase() *PageBase { return b }
 
 // BootConfig is serialized into <script id="jotty-boot" type="application/json">.
 type BootConfig struct {
-	CSRF             string        `json:"csrf"`
-	Page             string        `json:"page"`
-	Demo             bool          `json:"demo"`
-	RegistrationOpen bool          `json:"registrationOpen"`
+	CSRF               string      `json:"csrf"`
+	Page               string      `json:"page"`
+	Demo               bool        `json:"demo"`
+	RegistrationOpen   bool        `json:"registrationOpen"`
 	AllowAnonReactions bool        `json:"allowAnonReactions"`
-	AllowThemeSwitch bool          `json:"allowThemeSwitch"`
-	DefaultTheme     string        `json:"defaultTheme"`
-	DefaultSeed      string        `json:"defaultSeed"`
-	Presets          []Preset      `json:"presets"`
-	Flash            string        `json:"flash,omitempty"`
-	Viewer           *BootViewer   `json:"viewer,omitempty"`
-	Tags             []string      `json:"tags"`
-	Emojis           []string      `json:"emojis"`
-	PreviewURL       string        `json:"previewUrl"`
-	Path             string        `json:"path"`
-	AppURL           string        `json:"appUrl,omitempty"`
+	AllowThemeSwitch   bool        `json:"allowThemeSwitch"`
+	DefaultTheme       string      `json:"defaultTheme"`
+	DefaultSeed        string      `json:"defaultSeed"`
+	Presets            []Preset    `json:"presets"`
+	Flash              string      `json:"flash,omitempty"`
+	Viewer             *BootViewer `json:"viewer,omitempty"`
+	Tags               []string    `json:"tags"`
+	Emojis             []string    `json:"emojis"`
+	PreviewURL         string      `json:"previewUrl"`
+	Path               string      `json:"path"`
+	AppURL             string      `json:"appUrl,omitempty"`
 }
 
 // BootViewer is the minimal viewer info exposed to JS.
@@ -339,6 +342,15 @@ type BootViewer struct {
 func allowedEmojis() []string { return demo.ReactionWhitelist }
 
 // initialOf returns the first rune used for fallback avatars.
+// avatarURL converts a users.avatar_key into its controlled thumb route,
+// or empty when no custom avatar is set (template falls back to the initial).
+func avatarURL(key sql.NullString) string {
+	if key.Valid && key.String != "" {
+		return "/avatar/" + key.String + "/thumb"
+	}
+	return ""
+}
+
 func initialOf(name string) string {
 	name = strings.TrimSpace(name)
 	if name == "" {
@@ -468,6 +480,7 @@ func (a *App) buildViewer(ctx context.Context, u *store.User, now time.Time) *Vi
 		Color:   demo.AvatarColor(u.Username),
 		Name:    v.DisplayName,
 		Size:    "sm",
+		URL:     avatarURL(u.AvatarKey),
 	}
 	if u.TitleID.Valid && a.db != nil {
 		if t, err := store.GetTitleByID(ctx, a.db, u.TitleID.Int64); err == nil {
@@ -543,7 +556,9 @@ func authorViewFromViewer(v *ViewerView) AuthorView {
 }
 
 // viewerDemoNoteID returns the deterministic ID of a viewer-authored demo note.
-func viewerDemoNoteID(viewerID int64, variant int) int64 { return 800000 + viewerID*10 + int64(variant) }
+func viewerDemoNoteID(viewerID int64, variant int) int64 {
+	return 800000 + viewerID*10 + int64(variant)
+}
 
 // viewerDemoNotes builds the two notes authored by the logged-in viewer (one public, one private).
 func (a *App) viewerDemoNotes(viewer *ViewerView, now time.Time) []NoteView {

@@ -8,10 +8,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/Linyumoe/jotty/internal/auth"
 	"github.com/Linyumoe/jotty/internal/demo"
+	"github.com/Linyumoe/jotty/internal/media"
 	"github.com/Linyumoe/jotty/internal/store"
+	"github.com/go-chi/chi/v5"
 )
 
 // M2 write endpoints. All POST routes pass through the global CSRF middleware;
@@ -77,7 +78,7 @@ func (a *App) handleMemoCreate(w http.ResponseWriter, r *http.Request) {
 		writeMemoResult(w, http.StatusInternalServerError, memoMutateResult{Message: "数据库尚未初始化"})
 		return
 	}
-	content, visibility, ok := a.parseMemoBody(w, r)
+	content, visibility, imageKeys, ok := a.parseMemoBody(w, r)
 	if !ok {
 		return
 	}
@@ -96,46 +97,70 @@ func (a *App) handleMemoCreate(w http.ResponseWriter, r *http.Request) {
 		writeMemoResult(w, http.StatusInternalServerError, memoMutateResult{Message: "发布失败，请稍后再试"})
 		return
 	}
+	if len(imageKeys) > 0 {
+		scope := "public"
+		if visibility != "public" {
+			scope = "private"
+		}
+		if berr := store.BindPendingImages(r.Context(), sqlDB, id, u.ID, imageKeys, scope); berr != nil {
+			// Roll back the memo so pending images are not orphaned by a bad bind.
+			_, _ = sqlDB.ExecContext(r.Context(), `DELETE FROM memos WHERE id = ? AND user_id = ?`, id, u.ID)
+			writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "图片绑定失败，请重试"})
+			return
+		}
+	}
 	writeMemoResult(w, http.StatusOK, memoMutateResult{OK: true, ID: id, Message: "笔记已发布"})
 }
 
-// parseMemoBody reads content + visibility from either JSON or a form body and
-// validates them. It writes the error response itself and returns ok=false.
-func (a *App) parseMemoBody(w http.ResponseWriter, r *http.Request) (content, visibility string, ok bool) {
+// parseMemoBody reads content + visibility (+ optional imageKeys) from either
+// JSON or a form body and validates them. It writes the error response itself
+// and returns ok=false.
+func (a *App) parseMemoBody(w http.ResponseWriter, r *http.Request) (content, visibility string, imageKeys []string, ok bool) {
 	ct := r.Header.Get("Content-Type")
 	if strings.Contains(ct, "application/json") {
 		r.Body = http.MaxBytesReader(w, r.Body, 128*1024)
 		var body struct {
-			Content    string `json:"content"`
-			Visibility string `json:"visibility"`
+			Content    string   `json:"content"`
+			Visibility string   `json:"visibility"`
+			ImageKeys  []string `json:"imageKeys"`
 		}
 		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
 			writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "请求格式不正确"})
-			return "", "", false
+			return "", "", nil, false
 		}
-		content, visibility = body.Content, body.Visibility
+		content, visibility, imageKeys = body.Content, body.Visibility, body.ImageKeys
 	} else {
 		_ = r.ParseForm()
 		content = r.PostFormValue("content")
 		visibility = r.PostFormValue("visibility")
 	}
+	for _, k := range imageKeys {
+		if !media.ValidateKey(k) {
+			writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "图片标识无效"})
+			return "", "", nil, false
+		}
+	}
+	if len(imageKeys) > 4 {
+		writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "每条笔记最多 4 张图片"})
+		return "", "", nil, false
+	}
 	content = strings.TrimSpace(content)
 	if content == "" {
 		writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "写点什么再发布吧"})
-		return "", "", false
+		return "", "", nil, false
 	}
 	if len([]rune(content)) > 10000 {
 		writeMemoResult(w, http.StatusRequestEntityTooLarge, memoMutateResult{Message: "正文不能超过 10000 个字符"})
-		return "", "", false
+		return "", "", nil, false
 	}
 	if visibility == "" {
 		visibility = "public"
 	}
 	if visibility != "public" && visibility != "login" && visibility != "private" {
 		writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "可见范围无效"})
-		return "", "", false
+		return "", "", nil, false
 	}
-	return content, visibility, true
+	return content, visibility, imageKeys, true
 }
 
 // memoIDParam parses and validates the {id} route parameter.
@@ -171,13 +196,59 @@ func (a *App) handleMemoEdit(w http.ResponseWriter, r *http.Request) {
 		writeMemoResult(w, http.StatusNotFound, memoMutateResult{Message: "笔记不存在或无权编辑"})
 		return
 	}
-	content, visibility, ok := a.parseMemoBody(w, r)
+	content, visibility, imageKeys, ok := a.parseMemoBody(w, r)
 	if !ok {
 		return
 	}
-	if err := store.UpdateMemo(r.Context(), sqlDB, id, u.ID, content, visibility); err != nil {
+	// M3: migrate image variants when visibility scope changes, and bind any
+	// new pending images. Files are moved first, DB is authoritative; on a DB
+	// failure we move them back so files and rows stay consistent.
+	keys, err := store.ListImagesByMemo(r.Context(), sqlDB, id)
+	if err != nil {
+		writeMemoResult(w, http.StatusInternalServerError, memoMutateResult{Message: "读取图片失败"})
+		return
+	}
+	newScope := "uploads"
+	if visibility != "public" {
+		newScope = "private_uploads"
+	}
+	moved := []string{}
+	rollback := func() {
+		for i := len(moved) - 1; i >= 0; i-- {
+			key := moved[i]
+			oldScope := "uploads"
+			if newScope == "uploads" {
+				oldScope = "private_uploads"
+			}
+			_ = media.MoveDir(a.DataDir(), newScope, oldScope, key)
+		}
+	}
+	for _, im := range keys {
+		oldScope := "uploads"
+		if im.StorageScope == "private" {
+			oldScope = "private_uploads"
+		}
+		if oldScope != newScope {
+			if err := media.MoveDir(a.DataDir(), oldScope, newScope, im.BaseKey); err != nil {
+				rollback()
+				writeMemoResult(w, http.StatusInternalServerError, memoMutateResult{Message: "迁移图片失败"})
+				return
+			}
+			moved = append(moved, im.BaseKey)
+		}
+	}
+	// Content + visibility + image storage_scope commit in one transaction.
+	if err := store.UpdateMemoWithScope(r.Context(), sqlDB, id, u.ID, content, visibility,
+		newScope == "private_uploads"); err != nil {
+		rollback()
 		writeMemoResult(w, http.StatusInternalServerError, memoMutateResult{Message: "保存失败，请稍后再试"})
 		return
+	}
+	if len(imageKeys) > 0 {
+		if err := store.BindPendingImages(r.Context(), sqlDB, id, u.ID, imageKeys, scopeOfVisibility(newScope)); err != nil {
+			writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "图片绑定失败"})
+			return
+		}
 	}
 	writeMemoResult(w, http.StatusOK, memoMutateResult{OK: true, ID: id, Message: "已保存"})
 }
@@ -204,6 +275,19 @@ func (a *App) handleMemoDelete(w http.ResponseWriter, r *http.Request) {
 		writeMemoResult(w, http.StatusNotFound, memoMutateResult{Message: "笔记不存在或无权删除"})
 		return
 	}
+	// M3: capture image rows before the FK cascade removes them, so files and
+	// quota are released immediately after a successful delete.
+	imageRows, imgErr := store.ListImagesByMemo(r.Context(), sqlDB, id)
+	imageKeys := map[string]string{}
+	if imgErr == nil {
+		for _, im := range imageRows {
+			scope := "uploads"
+			if im.StorageScope == "private" {
+				scope = "private_uploads"
+			}
+			imageKeys[im.BaseKey] = scope
+		}
+	}
 	if existing.UserID == u.ID {
 		err = store.DeleteMemo(r.Context(), sqlDB, id, u.ID)
 	} else if u.IsOwner() {
@@ -215,6 +299,9 @@ func (a *App) handleMemoDelete(w http.ResponseWriter, r *http.Request) {
 	if err != nil {
 		writeMemoResult(w, http.StatusNotFound, memoMutateResult{Message: "笔记不存在或无权删除"})
 		return
+	}
+	for key, scope := range imageKeys {
+		_ = media.RemoveDir(a.DataDir(), scope, key)
 	}
 	writeMemoResult(w, http.StatusOK, memoMutateResult{OK: true, ID: id, Message: "笔记已删除"})
 }

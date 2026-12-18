@@ -59,8 +59,8 @@ func TestV326ImageRemoval(t *testing.T) {
 
 	for _, needle := range []string{
 		"data-editor-image-remove", "删除第 ${i + 1} 张图片",
-		"removeEditorImage", "URL.revokeObjectURL(editorImageURLs[index])",
-		"editorImageURLs.splice(index, 1)", "MAX_EDITOR_IMAGES - editorImageURLs.length",
+		"removeEditorImage", "URL.revokeObjectURL(im.preview)",
+		"editorImages.splice(index, 1)", "MAX_EDITOR_IMAGES - editorImages.length",
 	} {
 		if !strings.Contains(js, needle) {
 			t.Errorf("app.js missing removable-image behavior %q — #56", needle)

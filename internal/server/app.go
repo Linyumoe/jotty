@@ -17,8 +17,6 @@ import (
 	"time"
 	_ "time/tzdata" // embed IANA timezone database (needed on Windows / minimal servers)
 
-	"github.com/go-chi/chi/v5"
-	"github.com/go-chi/chi/v5/middleware"
 	"github.com/Linyumoe/jotty/internal/auth"
 	"github.com/Linyumoe/jotty/internal/config"
 	"github.com/Linyumoe/jotty/internal/db"
@@ -26,6 +24,8 @@ import (
 	"github.com/Linyumoe/jotty/internal/markdown"
 	"github.com/Linyumoe/jotty/internal/store"
 	"github.com/Linyumoe/jotty/web"
+	"github.com/go-chi/chi/v5"
+	"github.com/go-chi/chi/v5/middleware"
 )
 
 const (
@@ -249,6 +249,15 @@ func (a *App) Start(addr string) error {
 		Handler:           a.handler,
 		ReadHeaderTimeout: 10 * time.Second,
 	}
+	// M3: daily reaper for pending (unpublished) images older than 24h.
+	go func() {
+		a.cleanupPendingImages(time.Now())
+		t := time.NewTicker(24 * time.Hour)
+		defer t.Stop()
+		for range t.C {
+			a.cleanupPendingImages(time.Now())
+		}
+	}()
 	a.srvMu.Lock()
 	a.ln = ln
 	a.httpSrv = srv
@@ -449,12 +458,12 @@ func (a *App) loadTemplates() error {
 			}
 			return "自动"
 		},
-		"join":      strings.Join,
+		"join":           strings.Join,
 		"homeFilterURL3": func(q, tag, date string) string { return homeFilterURL3(q, tag, date) },
 		"homeFilterURL4": func(q, tag, date, month string) string { return homeFilterURL4(q, tag, date, month) },
-		"hasPrefix": strings.HasPrefix,
-		"lower":     strings.ToLower,
-		"upper":     strings.ToUpper,
+		"hasPrefix":      strings.HasPrefix,
+		"lower":          strings.ToLower,
+		"upper":          strings.ToUpper,
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {
@@ -464,8 +473,8 @@ func (a *App) loadTemplates() error {
 			}
 			return m
 		},
-		"safeHTML": func(s string) template.HTML { return template.HTML(s) },
-		"presets":  func() []Preset { return Presets },
+		"safeHTML":          func(s string) template.HTML { return template.HTML(s) },
+		"presets":           func() []Preset { return Presets },
 		"visibilityOptions": func() []VisibilityOption { return VisibilityOptions },
 		"percent": func(part, total int64) int {
 			if total <= 0 {
@@ -507,21 +516,21 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 	}
 	visible := a.visibleNotes(context.Background(), base.Viewer, now)
 	boot := BootConfig{
-		CSRF:             base.CSRFToken,
-		Page:             base.Page,
-		Demo:             base.DemoMode,
-		RegistrationOpen: base.Site.RegistrationOpen,
+		CSRF:               base.CSRFToken,
+		Page:               base.Page,
+		Demo:               base.DemoMode,
+		RegistrationOpen:   base.Site.RegistrationOpen,
 		AllowAnonReactions: base.Site.AllowAnonReactions,
-		AllowThemeSwitch: base.Site.AllowThemeSwitch,
-		DefaultTheme:     base.Site.DefaultTheme,
-		DefaultSeed:      base.Site.DefaultSeed,
-		Presets:          Presets,
-		Flash:            base.Flash,
-		Tags:             visibleTagNames(visible),
-		Emojis:           allowedEmojis(),
-		PreviewURL:       "/api/preview",
-		Path:             r.URL.Path,
-		AppURL:           a.appURL(),
+		AllowThemeSwitch:   base.Site.AllowThemeSwitch,
+		DefaultTheme:       base.Site.DefaultTheme,
+		DefaultSeed:        base.Site.DefaultSeed,
+		Presets:            Presets,
+		Flash:              base.Flash,
+		Tags:               visibleTagNames(visible),
+		Emojis:             allowedEmojis(),
+		PreviewURL:         "/api/preview",
+		Path:               r.URL.Path,
+		AppURL:             a.appURL(),
 	}
 	if base.Viewer != nil {
 		boot.Viewer = &BootViewer{
@@ -958,8 +967,12 @@ func (a *App) buildRouter() http.Handler {
 	r.Get("/u/{username}", a.handleProfile)
 	r.Get("/search", a.handleSearch)
 	r.Get("/feed.xml", a.handleFeed)
-	r.Get("/media/{key}/{variant}", a.handleMediaStub)
-	r.Get("/avatar/{key}/{variant}", a.handleMediaStub)
+	r.Get("/media/{key}/{variant}", a.handleMedia)
+	r.Get("/avatar/{key}/{variant}", a.handleAvatar)
+	r.Post("/media/upload", a.handleMediaUpload)
+	r.Post("/media/{key}/delete", a.handleMediaDelete)
+	r.Post("/avatar/upload", a.handleAvatarUpload)
+	r.Post("/avatar/reset", a.handleAvatarReset)
 
 	r.Get("/login", a.handleLoginGet)
 	r.Post("/login", a.handleLoginPost)
@@ -1066,12 +1079,6 @@ func (a *App) handleHealth(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", "text/plain; charset=utf-8")
 	w.Header().Set("Cache-Control", "no-store")
 	_, _ = w.Write([]byte("jotty-health-ok"))
-}
-
-func (a *App) handleMediaStub(w http.ResponseWriter, r *http.Request) {
-	// Controlled media routes land here in M1 (no uploaded media exists yet).
-	// The demo dataset uses /assets/demo illustrations; always answer 404 here.
-	a.handleNotFound(w, r)
 }
 
 func (a *App) renderError(w http.ResponseWriter, r *http.Request, code int) {

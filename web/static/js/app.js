@@ -1344,11 +1344,13 @@ async function publishEditor(editor) {
     await new Promise((resolve) => setTimeout(resolve, reduceMotion() ? 120 : 420));
     const noteId = st.editingCard ? st.editingCard.dataset.noteId : null;
     const isReal = isRealNote(st.editingCard);
+    // M3: only successfully uploaded images (with a server key) are bound.
+    const imageKeys = editorImages.filter((im) => im.key).map((im) => im.key);
     // M2: real notes persist; locally-created demo cards keep preview-only behaviour.
     let saved = null;
     if (isReal) {
       try {
-        saved = await memoPOST('/memo/' + encodeURIComponent(noteId) + '/edit', { content, visibility: st.vis || 'public' });
+        saved = await memoPOST('/memo/' + encodeURIComponent(noteId) + '/edit', { content, visibility: st.vis || 'public', imageKeys });
       } catch (err) {
         setPublishState(btn, 'idle');
         toast(err.message || '保存失败，请稍后重试', 'error');
@@ -1376,7 +1378,7 @@ async function publishEditor(editor) {
     saved = null;
     if (boot.viewer) {
       try {
-        saved = await memoPOST('/memo/new', { content, visibility: st.vis || 'public' });
+        saved = await memoPOST('/memo/new', { content, visibility: st.vis || 'public', imageKeys });
       } catch (err) {
         setPublishState(btn, 'idle');
         toast(err.message || '发布失败，请稍后重试', 'error');
@@ -1463,44 +1465,57 @@ function initEditors() {
   }
 }
 
-/* v3.21 #52 image button (M1 local preview) + v3.25/3.26 #56 removability. */
+/* v3.21 #52 image button + v3.25/3.26 #56 removability + M3 real upload.
+   Each entry: { key, preview, url, mediumUrl, fullUrl, isGif, uploading }.
+   Guests get local preview only; logged-in users upload immediately so a
+   publish can bind the returned keys. */
 const MAX_EDITOR_IMAGES = 4;
-let editorImageURLs = [];
+let editorImages = [];
 function renderEditorImages(editor) {
   const box = $('[data-editor-images]', editor);
   if (!box) return;
   box.innerHTML = '';
-  editorImageURLs.forEach((src, i) => {
-    // #56: every preview tile gets its own ≥40px remove button — a real
-    // <button> so it is keyboard reachable (Tab + Enter/Space) and announced.
+  editorImages.forEach((im, i) => {
     const remove = el('button', {
       type: 'button', class: 'editor__image-remove', dataset: { editorImageRemove: String(i) },
       'aria-label': `删除第 ${i + 1} 张图片`, title: '删除图片', html: svgIcon('close', 'icon icon--sm'),
     });
-    const fig = el('figure', { class: 'editor__image' },
-      el('img', { src: src, alt: '图片预览' }), remove);
+    const img = el('img', { src: im.preview, alt: '图片预览', loading: 'lazy', decoding: 'async' });
+    const fig = el('figure', {
+      class: 'editor__image' + (im.uploading ? ' is-uploading' : ''),
+      dataset: { editorImageKey: im.key || '' },
+    }, img, remove);
+    if (im.uploading) fig.appendChild(el('span', { class: 'editor__image-progress', 'aria-hidden': 'true' }));
+    if (im.isGif) fig.appendChild(el('span', { class: 'editor__image-gif', 'aria-hidden': 'true', text: 'GIF' }));
     box.appendChild(fig);
   });
-  box.hidden = editorImageURLs.length === 0;
+  box.hidden = editorImages.length === 0;
 }
 function clearEditorImages(editor) {
-  editorImageURLs.forEach((u) => { try { URL.revokeObjectURL(u); } catch (e) {} });
-  editorImageURLs = [];
+  // Uploaded images that were never published are left to the server's 24h
+  // pending reaper; here we only release local object URLs.
+  editorImages.forEach((im) => { if (im.local) { try { URL.revokeObjectURL(im.preview); } catch (e) {} } });
+  editorImages = [];
   renderEditorImages(editor);
 }
-// #56 — remove one preview: 120ms shrink/fade on the tile, then release the
-// slot so another image can be added. The data array and the DOM are changed
-// only after the animation (instant under reduced motion).
+// #56 — 120ms shrink/fade before releasing the slot (instant in reduced motion).
+// If an uploaded image is removed before publishing, tell the server so files
+// and quota are released immediately.
 function removeEditorImage(editor, index, tile) {
-  if (index < 0 || index >= editorImageURLs.length) return;
-  const finish = () => {
-    try { URL.revokeObjectURL(editorImageURLs[index]); } catch (e) {}
-    editorImageURLs.splice(index, 1);
+  if (index < 0 || index >= editorImages.length) return;
+  const finish = async () => {
+    const im = editorImages[index];
+    editorImages.splice(index, 1);
     renderEditorImages(editor);
+    if (im && im.key && boot.viewer) {
+      try { await memoPOST('/media/' + encodeURIComponent(im.key) + '/delete', {}); } catch (e) { /* reaper is the backstop */ }
+    } else if (im && im.local) {
+      try { URL.revokeObjectURL(im.preview); } catch (e) {}
+    }
     const box = $('[data-editor-images]', editor);
     if (box) {
       const btn = $('[data-editor-image]', editor);
-      const next = box.querySelectorAll('.editor__image-remove')[Math.min(index, editorImageURLs.length - 1)];
+      const next = box.querySelectorAll('.editor__image-remove')[Math.min(index, editorImages.length - 1)];
       const target = next || btn;
       if (target && target.focus) target.focus();
     }
@@ -1512,23 +1527,128 @@ function removeEditorImage(editor, index, tile) {
   tile.addEventListener('transitionend', once, { once: true });
   setTimeout(once, 170);
 }
+
+// Front-end pre-compression: long edge ≤2048, WebP target ≤1.5MB (GIF ≤5MB
+// kept as-is so animation survives). Falls back to the original blob on any
+// browser that cannot encode WebP; the server validates again regardless.
+async function compressImageFile(file) {
+  if (file.type === 'image/gif') return file;
+  try {
+    const bitmap = await createImageBitmap(file);
+    const long = Math.max(bitmap.width, bitmap.height);
+    const scale = long > 2048 ? 2048 / long : 1;
+    const w = Math.max(1, Math.round(bitmap.width * scale));
+    const h = Math.max(1, Math.round(bitmap.height * scale));
+    const canvas = document.createElement('canvas');
+    canvas.width = w; canvas.height = h;
+    const ctx = canvas.getContext('2d');
+    ctx.drawImage(bitmap, 0, 0, w, h);
+    if (typeof bitmap.close === 'function') bitmap.close();
+    let blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', 0.82));
+    if (!blob) return file;
+    let q = 0.82;
+    while (blob.size > 1.5 * 1024 * 1024 && q > 0.5) {
+      q -= 0.12;
+      blob = await new Promise((resolve) => canvas.toBlob(resolve, 'image/webp', q));
+    }
+    if (blob.size > 10 * 1024 * 1024) return file;
+    return new File([blob], (file.name || 'image').replace(/\.[^.]+$/, '') + '.webp', { type: 'image/webp' });
+  } catch (e) {
+    return file;
+  }
+}
+
+async function uploadEditorFiles(editor, files) {
+  const room = MAX_EDITOR_IMAGES - editorImages.length;
+  const picked = Array.from(files).filter((f) => f && f.type.startsWith('image/')).slice(0, Math.max(0, room));
+  if (!picked.length) {
+    if (editorImages.length >= MAX_EDITOR_IMAGES) toast(`最多添加 ${MAX_EDITOR_IMAGES} 张图片`, 'warning', 2000);
+    return;
+  }
+  // Local preview with object URLs first (no blank frame), then swap to the
+  // server thumb when the upload completes.
+  const placeholders = picked.map((file) => ({
+    key: '', local: true, file: file, preview: URL.createObjectURL(file), url: '', mediumUrl: '',
+    fullUrl: '', isGif: file.type === 'image/gif', uploading: true,
+  }));
+  editorImages = editorImages.concat(placeholders);
+  renderEditorImages(editor);
+  if (!boot.viewer) {
+    // M1 preview site: local preview only, no persistence (SPEC §7 M1).
+    placeholders.forEach((p) => { p.uploading = false; });
+    renderEditorImages(editor);
+    toast('演示模式：图片仅在本页预览，登录后 M3 会真实上传', 'info');
+    return;
+  }
+  const visibility = $('[data-editor-visibility]', editor)?.value || 'public';
+  for (const ph of placeholders) {
+    try {
+      const file = await compressImageFile(ph.file);
+      const form = new FormData();
+      form.append('images', file, file.name || 'image.webp');
+      if (visibility !== 'public') form.append('visibility', visibility);
+      const res = await fetch('/media/upload', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'X-CSRF-Token': boot.csrf || '' }, body: form,
+      });
+      let data = null;
+      try { data = await res.json(); } catch (e) { /* ignore */ }
+      if (!res.ok || !data || !data.ok || !data.images || !data.images.length) {
+        throw new Error((data && data.message) || `上传失败（${res.status}）`);
+      }
+      const im = data.images[0];
+      if (ph.local) { try { URL.revokeObjectURL(ph.preview); } catch (e) {} }
+      ph.local = false; ph.uploading = false; ph.key = im.key;
+      ph.preview = im.url; ph.url = im.url; ph.mediumUrl = im.mediumUrl;
+      ph.fullUrl = im.fullUrl; ph.isGif = !!im.isGif;
+      renderEditorImages(editor);
+    } catch (err) {
+      const idx = editorImages.indexOf(ph);
+      if (idx >= 0) editorImages.splice(idx, 1);
+      if (ph.local) { try { URL.revokeObjectURL(ph.preview); } catch (e) {} }
+      renderEditorImages(editor);
+      toast(err.message || '图片上传失败', 'error');
+    }
+  }
+}
+
 document.addEventListener('change', (e) => {
   const file = e.target.closest?.('[data-editor-file]');
   if (!file || !file.files) return;
   const editor = file.closest('[data-editor]');
   if (!editor) return;
-  const room = MAX_EDITOR_IMAGES - editorImageURLs.length;
+  const room = MAX_EDITOR_IMAGES - editorImages.length;
   const picked = Array.from(file.files).filter((f) => f.type.startsWith('image/')).slice(0, Math.max(0, room));
   if (picked.length) {
-    // Append within the remaining quota instead of replacing — removing a
-    // preview genuinely frees a slot that can be filled again (#56).
-    editorImageURLs = editorImageURLs.concat(picked.map((f) => URL.createObjectURL(f)));
-    renderEditorImages(editor);
-    toast('演示模式，图片将在 M3 真实上传', 'info');
-  } else if (editorImageURLs.length >= MAX_EDITOR_IMAGES) {
+    uploadEditorFiles(editor, picked);
+  } else if (editorImages.length >= MAX_EDITOR_IMAGES) {
     toast(`最多添加 ${MAX_EDITOR_IMAGES} 张图片`, 'warning', 2000);
   }
   file.value = '';
+});
+
+// M3: paste & drag-drop into the editor share the same upload path.
+document.addEventListener('paste', (e) => {
+  const ta = e.target.closest?.('[data-editor-input]');
+  if (!ta) return;
+  const editor = ta.closest('[data-editor]');
+  if (!editor || !e.clipboardData || !e.clipboardData.files) return;
+  const files = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith('image/'));
+  if (!files.length) return;
+  e.preventDefault();
+  uploadEditorFiles(editor, files);
+});
+document.addEventListener('dragover', (e) => {
+  const editor = e.target.closest?.('[data-editor]');
+  if (editor && e.dataTransfer && Array.from(e.dataTransfer.types || []).includes('Files')) e.preventDefault();
+});
+document.addEventListener('drop', (e) => {
+  const editor = e.target.closest?.('[data-editor]');
+  if (!editor || !e.dataTransfer || !e.dataTransfer.files) return;
+  const files = Array.from(e.dataTransfer.files).filter((f) => f.type.startsWith('image/'));
+  if (!files.length) return;
+  e.preventDefault();
+  uploadEditorFiles(editor, files);
 });
 
 // Delegated editor events
@@ -2255,8 +2375,20 @@ const lightbox = {
   baseTy: 0,
 };
 
+// M3: swap medium → full once zoomed; preload offscreen so there is no flash.
+function lbEnsureFull() {
+  if (lightbox.fullLoaded || !lightbox.img || !lightbox.currentFull) return;
+  lightbox.fullLoaded = true;
+  const pre = new Image();
+  pre.src = lightbox.currentFull;
+  const apply = () => { if (lightbox.img) lightbox.img.src = lightbox.currentFull; };
+  if (pre.complete) apply();
+  else { pre.onload = apply; pre.onerror = () => { lightbox.fullLoaded = false; }; }
+}
+
 function lbApplyTransform(animate = false) {
   if (!lightbox.img) return;
+  if (lightbox.scale > 1 && !lightbox.currentIsGif) lbEnsureFull();
   lightbox.img.style.transition = animate && !reduceMotion() ? 'transform 220ms cubic-bezier(0.2, 0, 0, 1)' : 'none';
   lightbox.img.style.transform = `translate(${lightbox.tx}px, ${lightbox.ty}px) scale(${lightbox.scale})`;
 }
@@ -2273,10 +2405,20 @@ function lbShow(index) {
   if (!tiles.length) return;
   lightbox.index = (index + tiles.length) % tiles.length;
   const tile = tiles[lightbox.index];
-  const full = tile.dataset.src || $('img', tile)?.src || '';
+  // M3: open with medium (or the thumb for GIFs), and load full only when the
+  // user zooms/plays — never a blank frame between the two.
+  const medium = tile.dataset.medium || tile.dataset.src || $('img', tile)?.src || '';
+  const full = tile.dataset.full || tile.dataset.src || medium;
+  const isGif = tile.dataset.gif === '1';
   const alt = tile.dataset.alt || $('img', tile)?.alt || '';
-  lightbox.img.src = full;
+  lightbox.currentFull = full;
+  lightbox.currentMedium = medium;
+  lightbox.currentIsGif = isGif;
+  lightbox.fullLoaded = false;
+  lightbox.img.src = medium;
   lightbox.img.alt = alt;
+  const playBtn = $('[data-lightbox-play]', lightbox.root);
+  if (playBtn) playBtn.hidden = !isGif;
   lightbox.caption.textContent = alt;
   lightbox.count.textContent = `${lightbox.index + 1} / ${tiles.length}`;
   const multiple = tiles.length > 1;
@@ -2302,6 +2444,12 @@ function initLightbox() {
     if (t.closest('[data-lightbox-close]')) close();
     else if (t.closest('[data-lightbox-prev]')) lbShow(lightbox.index - 1);
     else if (t.closest('[data-lightbox-next]')) lbShow(lightbox.index + 1);
+    else if (t.closest('[data-lightbox-play]') && lightbox.currentFull) {
+      // M3: GIF playback loads the animated original on demand.
+      lightbox.img.src = lightbox.currentFull;
+      lightbox.fullLoaded = true;
+      $('[data-lightbox-play]', lightbox.root)?.setAttribute('disabled', '');
+    }
   });
   $('[data-lightbox-zoomin]', root)?.addEventListener('click', () => {
     lightbox.scale = Math.min(4, +(lightbox.scale + 0.5).toFixed(2));
@@ -2617,20 +2765,78 @@ function initSettings() {
     });
   }
   const avatarUpload = $('[data-avatar-upload]');
-  if (avatarUpload && bindOnce(avatarUpload, 'AvatarUpload')) avatarUpload.addEventListener('click', () => {
-    toast('演示模式：自定义头像上传将在 M3 开放', 'info');
-  });
-  const avatarReset = $('[data-avatar-reset]');
-  if (avatarReset && bindOnce(avatarReset, 'AvatarReset')) avatarReset.addEventListener('click', () => {
-    toast('演示模式：头像恢复默认将在 M3 开放', 'info');
-  });
   const avatarInput = $('[data-avatar-input]');
-  if (avatarInput && bindOnce(avatarInput, 'AvatarInput')) avatarInput.addEventListener('change', (e) => {
-    if (e.target.files && e.target.files.length) {
-      toast('演示模式：已选择图片，上传将在 M3 开放', 'info');
-      e.target.value = '';
+  if (avatarUpload && bindOnce(avatarUpload, 'AvatarUpload')) avatarUpload.addEventListener('click', () => {
+    if (avatarInput) avatarInput.click();
+  });
+  if (avatarInput && bindOnce(avatarInput, 'AvatarInput')) avatarInput.addEventListener('change', async (e) => {
+    const file = e.target.files && e.target.files[0];
+    e.target.value = '';
+    if (!file) return;
+    avatarUpload?.setAttribute('disabled', '');
+    try {
+      const form = new FormData();
+      form.append('image', file, file.name || 'avatar');
+      const res = await fetch('/avatar/upload', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'X-CSRF-Token': boot.csrf || '' }, body: form,
+      });
+      let data = null;
+      try { data = await res.json(); } catch (err) { /* ignore */ }
+      if (!res.ok || !data || !data.ok) throw new Error((data && data.message) || '头像上传失败');
+      refreshAllAvatars(data.url);
+      toast('头像已更新', 'success');
+    } catch (err) {
+      toast(err.message || '头像上传失败', 'error');
+    } finally {
+      avatarUpload?.removeAttribute('disabled');
     }
   });
+  const avatarReset = $('[data-avatar-reset]');
+  if (avatarReset && bindOnce(avatarReset, 'AvatarReset')) avatarReset.addEventListener('click', async () => {
+    avatarReset.setAttribute('disabled', '');
+    try {
+      const res = await fetch('/avatar/reset', {
+        method: 'POST', credentials: 'same-origin',
+        headers: { 'X-CSRF-Token': boot.csrf || '' },
+      });
+      let data = null;
+      try { data = await res.json(); } catch (err) { /* ignore */ }
+      if (!res.ok || !data || !data.ok) throw new Error((data && data.message) || '恢复默认失败');
+      refreshAllAvatars('');
+      toast('已恢复默认头像', 'success');
+    } catch (err) {
+      toast(err.message || '恢复默认失败', 'error');
+    } finally {
+      avatarReset.removeAttribute('disabled');
+    }
+  });
+}
+
+// M3: after upload/reset, swap every avatar image/initial in the current
+// document in place — no full reload, no blank frame. A failed image load
+// hides itself so the stable-colour initial is revealed as the fallback.
+function refreshAllAvatars(url) {
+  $$('.avatar').forEach((wrap) => {
+    const img = $('.avatar__img', wrap);
+    const initial = $('.avatar__initial', wrap);
+    if (url) {
+      wrap.classList.add('avatar--img');
+      if (img) img.src = url;
+      else if (initial) {
+        const node = document.createElement('img');
+        node.className = 'avatar__img';
+        node.src = url; node.alt = ''; node.width = 48; node.height = 48;
+        node.loading = 'lazy'; node.decoding = 'async';
+        node.addEventListener('error', () => { wrap.classList.remove('avatar--img'); node.remove(); }, { once: true });
+        wrap.insertBefore(node, initial);
+      }
+    } else {
+      wrap.classList.remove('avatar--img');
+      if (img) img.remove();
+    }
+  });
+  if (boot.viewer) boot.viewer.avatarUrl = url || '';
 }
 
 /* ==========================================================================
@@ -3098,6 +3304,16 @@ function guardForms(onlyRegion = false) {
     });
   });
 }
+
+// M3: if a custom avatar URL 404s or fails, reveal the stable-colour initial
+// instead of a broken image. Delegated capture so pjax-inserted avatars work.
+document.addEventListener('error', (e) => {
+  const img = e.target;
+  if (!img || img.tagName !== 'IMG' || !img.classList.contains('avatar__img')) return;
+  const wrap = img.closest('.avatar');
+  if (wrap) wrap.classList.remove('avatar--img');
+  img.remove();
+}, true);
 
 function init() {
   hideMissingIcons();

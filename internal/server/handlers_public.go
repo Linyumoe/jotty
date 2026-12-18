@@ -10,10 +10,10 @@ import (
 	"strings"
 	"time"
 
-	"github.com/go-chi/chi/v5"
 	"github.com/Linyumoe/jotty/internal/demo"
 	"github.com/Linyumoe/jotty/internal/markdown"
 	"github.com/Linyumoe/jotty/internal/store"
+	"github.com/go-chi/chi/v5"
 )
 
 // HomePage is the timeline page model. SPEC v3.12: search (?q=) and tag
@@ -300,7 +300,7 @@ func (a *App) handleProfile(w http.ResponseWriter, r *http.Request) {
 			Role:        realUser.Role,
 			IsOwner:     realUser.IsOwner(),
 			IsViewer:    viewer != nil && viewer.ID == realUser.ID,
-			Avatar:      AvatarView{Initial: initialOf(realUser.EffectiveDisplayName()), Color: demo.AvatarColor(realUser.Username), Name: realUser.EffectiveDisplayName()},
+			Avatar:      AvatarView{Initial: initialOf(realUser.EffectiveDisplayName()), Color: demo.AvatarColor(realUser.Username), Name: realUser.EffectiveDisplayName(), URL: avatarURL(realUser.AvatarKey)},
 			ProfileURL:  "/u/" + realUser.Username,
 		}
 		if realUser.TitleID.Valid && a.DB() != nil {
@@ -403,15 +403,15 @@ func (a *App) handleSearch(w http.ResponseWriter, r *http.Request) {
 // --- Atom feed (/feed.xml) ---
 
 type atomFeed struct {
-	XMLName xml.Name    `xml:"feed"`
-	Xmlns   string      `xml:"xmlns,attr"`
-	Title   string      `xml:"title"`
-	Subtitle string     `xml:"subtitle,omitempty"`
-	ID      string      `xml:"id"`
-	Updated string      `xml:"updated"`
-	Link    []atomLink  `xml:"link"`
-	Author  atomAuthor  `xml:"author"`
-	Entries []atomEntry `xml:"entry"`
+	XMLName  xml.Name    `xml:"feed"`
+	Xmlns    string      `xml:"xmlns,attr"`
+	Title    string      `xml:"title"`
+	Subtitle string      `xml:"subtitle,omitempty"`
+	ID       string      `xml:"id"`
+	Updated  string      `xml:"updated"`
+	Link     []atomLink  `xml:"link"`
+	Author   atomAuthor  `xml:"author"`
+	Entries  []atomEntry `xml:"entry"`
 }
 
 type atomLink struct {
@@ -425,13 +425,13 @@ type atomAuthor struct {
 }
 
 type atomEntry struct {
-	Title     string       `xml:"title"`
-	ID        string       `xml:"id"`
-	Link      atomLink     `xml:"link"`
-	Updated   string       `xml:"updated"`
-	Published string       `xml:"published"`
-	Author    atomAuthor   `xml:"author"`
-	Content   atomContent  `xml:"content"`
+	Title     string         `xml:"title"`
+	ID        string         `xml:"id"`
+	Link      atomLink       `xml:"link"`
+	Updated   string         `xml:"updated"`
+	Published string         `xml:"published"`
+	Author    atomAuthor     `xml:"author"`
+	Content   atomContent    `xml:"content"`
 	Category  []atomCategory `xml:"category,omitempty"`
 }
 

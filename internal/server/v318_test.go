@@ -107,7 +107,7 @@ func TestEditorImageButtonAndPublishSizing(t *testing.T) {
 		}
 	}
 	js := readStatic(t, "js/app.js")
-	for _, needle := range []string{"data-editor-image", "MAX_EDITOR_IMAGES", "演示模式，图片将在 M3 真实上传", "URL.createObjectURL"} {
+	for _, needle := range []string{"data-editor-image", "MAX_EDITOR_IMAGES", "uploadEditorFiles", "URL.createObjectURL"} {
 		if !strings.Contains(js, needle) {
 			t.Errorf("app.js is missing image-button logic %q (v3.21 #52)", needle)
 		}

@@ -105,9 +105,9 @@ type AdminBar struct {
 // AdminDashboardPage is the overview page model.
 type AdminDashboardPage struct {
 	PageBase
-	Stats      []AdminStat
-	Bars       []AdminBar
-	MaxBar     int
+	Stats     []AdminStat
+	Bars      []AdminBar
+	MaxBar    int
 	Recent    []NoteView
 	Logs      []LogRowView
 	SiteTitle string
@@ -169,10 +169,10 @@ func (a *App) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
 			{Label: "图片", Value: itoa(imageCount), Hint: "演示插图，不计配额", Icon: "image"},
 			{Label: "表情反应", Value: itoa(reactionCount), Hint: "演示数据统计", Icon: "reaction"},
 		},
-		Bars:      bars,
-		MaxBar:    maxCount,
-		Recent:    recent,
-		Logs:      a.logRows(r, now, 6),
+		Bars:   bars,
+		MaxBar: maxCount,
+		Recent: recent,
+		Logs:   a.logRows(r, now, 6),
 	}
 	page.PageBase.AdminTab = "overview"
 	a.render(w, r, "admin_dashboard", http.StatusOK, page)
@@ -604,18 +604,18 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 	if users, err := store.ListUsers(r.Context(), a.DB()); err == nil {
 		for _, u := range users {
 			row := MemberRow{
-				ID:          u.ID,
-				Username:    u.Username,
-				DisplayName: u.EffectiveDisplayName(),
-				Role:        u.Role,
-				Status:      u.Status,
-				IsOwner:     u.IsOwner(),
-				IsSelf:      viewer != nil && viewer.ID == u.ID,
-				Avatar:      AvatarView{Initial: initialOf(u.EffectiveDisplayName()), Color: demo.AvatarColor(u.Username), Name: u.EffectiveDisplayName()},
-				CreatedText: formatAbs(parseStoredTime(u.CreatedAt), loc),
-				MustChange:  u.MustChangePassword,
+				ID:           u.ID,
+				Username:     u.Username,
+				DisplayName:  u.EffectiveDisplayName(),
+				Role:         u.Role,
+				Status:       u.Status,
+				IsOwner:      u.IsOwner(),
+				IsSelf:       viewer != nil && viewer.ID == u.ID,
+				Avatar:       AvatarView{Initial: initialOf(u.EffectiveDisplayName()), Color: demo.AvatarColor(u.Username), Name: u.EffectiveDisplayName(), URL: avatarURL(u.AvatarKey)},
+				CreatedText:  formatAbs(parseStoredTime(u.CreatedAt), loc),
+				MustChange:   u.MustChangePassword,
 				QuotaPercent: 0,
-				UsedText:    "0 B",
+				UsedText:     "0 B",
 			}
 			if u.TitleID.Valid {
 				if t, err := store.GetTitleByID(r.Context(), a.DB(), u.TitleID.Int64); err == nil {
@@ -739,10 +739,10 @@ type TitleRow struct {
 // AdminTitlesPage is the title library model.
 type AdminTitlesPage struct {
 	PageBase
-	Titles  []TitleRow
-	Colors  []TitleColorOption
-	Used    int
-	Limit   int
+	Titles []TitleRow
+	Colors []TitleColorOption
+	Used   int
+	Limit  int
 }
 
 func (a *App) buildAdminTitles(r *http.Request, ok string) *AdminTitlesPage {

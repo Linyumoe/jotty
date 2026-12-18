@@ -19,24 +19,24 @@ func (a *App) buildNoteFromMemo(ctx context.Context, m *store.Memo, viewer *View
 	loc := a.loc
 	created := parseStoredTime(m.CreatedAt)
 	nv := NoteView{
-		ID:              m.ID,
-		Author:          author,
-		ContentHTML:     template.HTML(html),
-		ContentRaw:      m.Content,
-		Plain:           plain,
-		CreatedAt:       created,
-		TimeISO:         created.UTC().Format("2006-01-02T15:04:05Z"),
-		TimeText:        relTime(created, now, loc),
-		TimeAbs:         formatAbs(created, loc),
-		Visibility:      m.Visibility,
-		Tags:            markdown.ExtractTags(m.Content),
-		Pinned:          m.Pinned,
-		Foldable:        markdown.CountChars(plain) > 600 || estimateLines(m.Content) > 12,
-		IsOwn:           viewer != nil && viewer.ID == m.UserID,
-		IsDemo:          false,
-		DetailURL:       "/m/" + int64Str(m.ID),
-		CharCount:       markdown.CountChars(plain),
-		PinnedLabel:     "置顶",
+		ID:          m.ID,
+		Author:      author,
+		ContentHTML: template.HTML(html),
+		ContentRaw:  m.Content,
+		Plain:       plain,
+		CreatedAt:   created,
+		TimeISO:     created.UTC().Format("2006-01-02T15:04:05Z"),
+		TimeText:    relTime(created, now, loc),
+		TimeAbs:     formatAbs(created, loc),
+		Visibility:  m.Visibility,
+		Tags:        markdown.ExtractTags(m.Content),
+		Pinned:      m.Pinned,
+		Foldable:    markdown.CountChars(plain) > 600 || estimateLines(m.Content) > 12,
+		IsOwn:       viewer != nil && viewer.ID == m.UserID,
+		IsDemo:      false,
+		DetailURL:   "/m/" + int64Str(m.ID),
+		CharCount:   markdown.CountChars(plain),
+		PinnedLabel: "置顶",
 	}
 	if m.Pinned {
 		nv.PinnedLabel = "取消置顶"
@@ -60,6 +60,33 @@ func (a *App) buildNoteFromMemo(ctx context.Context, m *store.Memo, viewer *View
 			nv.ReactionTotal += row.Count
 		}
 	}
+	// M3: real images bound to this memo (thumb in list, medium/full for lightbox).
+	if rows, err := store.ListImagesByMemo(ctx, a.DB(), m.ID); err == nil {
+		for _, im := range rows {
+			isGIF := im.Mime == "image/gif"
+			fullVariant := "/full"
+			if isGIF {
+				fullVariant = "/full.gif"
+			}
+			mediumURL := "/media/" + im.BaseKey + "/medium"
+			if isGIF {
+				mediumURL = "/media/" + im.BaseKey + "/thumb" // GIF has no medium WebP
+			}
+			iv := ImageView{
+				URL:       "/media/" + im.BaseKey + "/thumb",
+				MediumURL: mediumURL,
+				FullURL:   "/media/" + im.BaseKey + fullVariant,
+				Width:     im.Width,
+				Height:    im.Height,
+				Color:     im.DominantColor,
+				Alt:       "图片",
+				IsGIF:     isGIF,
+				IsDemo:    false,
+			}
+			nv.Images = append(nv.Images, iv)
+		}
+	}
+	nv.ImageCount = len(nv.Images)
 	applyPermissions(&nv, viewer)
 	return nv
 }
@@ -84,9 +111,7 @@ func authorViewFromMemo(m *store.Memo, viewer *ViewerView) AuthorView {
 		},
 		ProfileURL: "/u/" + m.Username,
 	}
-	if m.AvatarKey.Valid && m.AvatarKey.String != "" {
-		av.Avatar.URL = "/avatar/" + m.AvatarKey.String + "/thumb"
-	}
+	av.Avatar.URL = avatarURL(m.AvatarKey)
 	if m.TitleID.Valid && m.TitleName.Valid {
 		av.Title = &TitleView{ID: m.TitleID.Int64, Name: m.TitleName.String, Color: m.TitleColor.String}
 	}

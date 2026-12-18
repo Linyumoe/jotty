@@ -2479,3 +2479,39 @@ body.sidebar-open .sidebar-scrim {
 @media (prefers-reduced-motion: reduce) {
   .note-card__menu, .note-card__menu .menu__item { animation: none !important; transition: none !important; }
 }
+
+/* ==========================================================================
+   M3 — images, progress, GIF badges, lightbox play (jotty-motion compliant)
+   Only transform/opacity animate; micro 100–200ms; reduced-motion instant.
+   ========================================================================== */
+.editor__image.is-uploading > img { opacity: 0.62; }
+.editor__image-progress {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 3px; overflow: hidden;
+  background: var(--md-surface-container-highest); border-radius: 0 0 var(--r-sm) var(--r-sm);
+}
+.editor__image-progress::after {
+  content: ""; display: block; width: 40%; height: 100%; border-radius: inherit;
+  background: var(--md-primary); animation: m3-progress 1s linear infinite;
+}
+@keyframes m3-progress { from { transform: translateX(-100%); } to { transform: translateX(250%); } }
+.editor__image-gif, .media-tile__gif {
+  position: absolute; left: 5px; top: 5px; z-index: 1;
+  padding: 1px 5px; border-radius: 5px; font-size: 10px; font-weight: 700; line-height: 1.5;
+  color: #fff; background: color-mix(in srgb, var(--md-primary) 86%, #000); letter-spacing: 0.03em;
+}
+.lightbox__play {
+  display: inline-flex; align-items: center; justify-content: center; gap: 7px;
+  min-height: 40px; padding: 8px 18px; border: 1px solid var(--md-outline);
+  border-radius: var(--r-full); background: var(--md-surface-container-high); color: var(--md-on-surface);
+  font-size: 13px; font-weight: 600; cursor: pointer;
+  transition: background-color var(--dur-micro) var(--ease-standard), transform var(--dur-micro) var(--ease-standard);
+}
+.lightbox__play:hover { background: var(--md-secondary-container); }
+.lightbox__play:active { transform: scale(0.97); }
+.lightbox__play[hidden] { display: none; }
+.lightbox__play .icon { width: 18px; height: 18px; }
+.lightbox__img { transition: opacity 140ms var(--ease-standard); }
+@media (prefers-reduced-motion: reduce) {
+  .editor__image-progress::after { animation: none; width: 100%; }
+  .lightbox__img, .lightbox__play { transition: none !important; }
+}

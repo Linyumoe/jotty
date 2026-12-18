@@ -5,6 +5,7 @@ import (
 	"context"
 	"flag"
 	"fmt"
+	"io"
 	"log"
 	"os"
 	"os/signal"
@@ -24,6 +25,13 @@ func main() {
 	os.Exit(run(os.Args[1:]))
 }
 
+// run is the CLI entry point wired to the process streams. Tests call
+// runWithIO directly so they can assert stdout/stderr and exit codes without
+// touching the real terminal.
+func run(args []string) int {
+	return runWithIO(args, os.Stdout, os.Stderr)
+}
+
 func defaultDataDir() string {
 	if v := strings.TrimSpace(os.Getenv("JOTTY_DATA_DIR")); v != "" {
 		return v
@@ -31,7 +39,7 @@ func defaultDataDir() string {
 	return "./data"
 }
 
-func printUsage(w *os.File) {
+func printUsage(w io.Writer) {
 	fmt.Fprintf(w, `Jotty（小记） v%s — 自托管碎片笔记站
 
 用法：
@@ -50,7 +58,7 @@ func printUsage(w *os.File) {
 `, Version)
 }
 
-func run(args []string) int {
+func runWithIO(args []string, stdout, stderr io.Writer) int {
 	if len(args) == 0 {
 		args = []string{"serve"}
 	}
@@ -58,36 +66,36 @@ func run(args []string) int {
 	rest := args[1:]
 	switch cmd {
 	case "serve":
-		return cmdServe(rest)
+		return cmdServe(rest, stdout, stderr)
 	case "init":
-		return cmdInit(rest)
+		return cmdInit(rest, stdout, stderr)
 	case "passwd":
-		return cmdPasswd(rest)
+		return cmdPasswd(rest, stdout, stderr)
 	case "backup":
-		return cmdBackup(rest)
+		return cmdBackup(rest, stdout, stderr)
 	case "restore":
-		return cmdRestore(rest)
+		return cmdRestore(rest, stdout, stderr)
 	case "version", "--version", "-v":
-		fmt.Printf("jotty %s\n", Version)
+		fmt.Fprintf(stdout, "jotty %s\n", Version)
 		return 0
 	case "help", "--help", "-h":
-		printUsage(os.Stdout)
+		printUsage(stdout)
 		return 0
 	default:
-		fmt.Fprintf(os.Stderr, "jotty: 未知命令 %q\n\n", cmd)
-		printUsage(os.Stderr)
+		fmt.Fprintf(stderr, "jotty: 未知命令 %q\n\n", cmd)
+		printUsage(stderr)
 		return 2
 	}
 }
 
-func newFS(name string) *flag.FlagSet {
+func newFS(name string, stderr io.Writer) *flag.FlagSet {
 	fs := flag.NewFlagSet(name, flag.ContinueOnError)
-	fs.SetOutput(os.Stderr)
+	fs.SetOutput(stderr)
 	return fs
 }
 
-func cmdServe(args []string) int {
-	fs := newFS("serve")
+func cmdServe(args []string, stdout, stderr io.Writer) int {
+	fs := newFS("serve", stderr)
 	dataDir := fs.String("data-dir", defaultDataDir(), "数据目录（默认 ./data）")
 	listen := fs.String("listen", "", "监听地址（覆盖 config.json 的 listen_addr）")
 	if err := fs.Parse(args); err != nil {
@@ -98,7 +106,7 @@ func cmdServe(args []string) int {
 	}
 	app, err := server.New(*dataDir, Version, *listen)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "jotty: %v\n", err)
+		fmt.Fprintf(stderr, "jotty: %v\n", err)
 		return 1
 	}
 	addr := strings.TrimSpace(*listen)
@@ -110,7 +118,7 @@ func cmdServe(args []string) int {
 		}
 	}
 	if err := app.Start(addr); err != nil {
-		fmt.Fprintf(os.Stderr, "jotty: 无法监听 %s: %v\n", addr, err)
+		fmt.Fprintf(stderr, "jotty: 无法监听 %s: %v\n", addr, err)
 		return 1
 	}
 	log.Printf("Jotty %s 已启动：http://%s （数据目录：%s）", Version, app.ActiveListen(), app.DataDir())
@@ -132,8 +140,8 @@ func cmdServe(args []string) int {
 	return 0
 }
 
-func cmdInit(args []string) int {
-	fs := newFS("init")
+func cmdInit(args []string, stdout, stderr io.Writer) int {
+	fs := newFS("init", stderr)
 	dataDir := fs.String("data-dir", defaultDataDir(), "数据目录")
 	listen := fs.String("listen", config.DefaultListen, "监听地址")
 	siteURL := fs.String("site-url", "", "站点地址，例如 http://203.0.113.10:20001")
@@ -149,7 +157,7 @@ func cmdInit(args []string) int {
 	if strings.TrimSpace(*siteURL) == "" {
 		host, port, err := config.SplitListen(*listen)
 		if err != nil {
-			fmt.Fprintf(os.Stderr, "jotty init: %v\n", err)
+			fmt.Fprintf(stderr, "jotty init: %v\n", err)
 			return 1
 		}
 		if host == "" || host == "0.0.0.0" || host == "::" {
@@ -159,15 +167,15 @@ func cmdInit(args []string) int {
 	}
 	u, err := ops.Init(*dataDir, *listen, *siteURL, *username, *password, *displayName)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "jotty init: %v\n", err)
+		fmt.Fprintf(stderr, "jotty init: %v\n", err)
 		return 1
 	}
-	fmt.Printf("初始化完成：owner=%s（ID %d），监听 %s，站点地址 %s\n", u.Username, u.ID, *listen, *siteURL)
+	fmt.Fprintf(stdout, "初始化完成：owner=%s（ID %d），监听 %s，站点地址 %s\n", u.Username, u.ID, *listen, *siteURL)
 	return 0
 }
 
-func cmdPasswd(args []string) int {
-	fs := newFS("passwd")
+func cmdPasswd(args []string, stdout, stderr io.Writer) int {
+	fs := newFS("passwd", stderr)
 	dataDir := fs.String("data-dir", defaultDataDir(), "数据目录")
 	username := fs.String("username", "", "用户名")
 	password := fs.String("password", "", "新密码（8–72 字符）")
@@ -178,15 +186,15 @@ func cmdPasswd(args []string) int {
 		return 2
 	}
 	if err := ops.Passwd(*dataDir, *username, *password); err != nil {
-		fmt.Fprintf(os.Stderr, "jotty passwd: %v\n", err)
+		fmt.Fprintf(stderr, "jotty passwd: %v\n", err)
 		return 1
 	}
-	fmt.Printf("已重置 %s 的密码，并吊销其全部会话\n", *username)
+	fmt.Fprintf(stdout, "已重置 %s 的密码，并吊销其全部会话\n", *username)
 	return 0
 }
 
-func cmdBackup(args []string) int {
-	fs := newFS("backup")
+func cmdBackup(args []string, stdout, stderr io.Writer) int {
+	fs := newFS("backup", stderr)
 	dataDir := fs.String("data-dir", defaultDataDir(), "数据目录")
 	out := fs.String("out", "", "备份 zip 输出路径（必须在数据目录之外）")
 	if err := fs.Parse(args); err != nil {
@@ -197,15 +205,15 @@ func cmdBackup(args []string) int {
 	}
 	path, err := ops.Backup(*dataDir, *out)
 	if err != nil {
-		fmt.Fprintf(os.Stderr, "jotty backup: %v\n", err)
+		fmt.Fprintf(stderr, "jotty backup: %v\n", err)
 		return 1
 	}
-	fmt.Printf("备份完成：%s\n", path)
+	fmt.Fprintf(stdout, "备份完成：%s\n", path)
 	return 0
 }
 
-func cmdRestore(args []string) int {
-	fs := newFS("restore")
+func cmdRestore(args []string, stdout, stderr io.Writer) int {
+	fs := newFS("restore", stderr)
 	dataDir := fs.String("data-dir", defaultDataDir(), "数据目录")
 	from := fs.String("from", "", "备份 zip 路径")
 	if err := fs.Parse(args); err != nil {
@@ -215,13 +223,13 @@ func cmdRestore(args []string) int {
 		return 2
 	}
 	if strings.TrimSpace(*from) == "" {
-		fmt.Fprintln(os.Stderr, "jotty restore: 缺少 --from 参数")
+		fmt.Fprintln(stderr, "jotty restore: 缺少 --from 参数")
 		return 2
 	}
 	if err := ops.Restore(*dataDir, *from); err != nil {
-		fmt.Fprintf(os.Stderr, "jotty restore: %v\n", err)
+		fmt.Fprintf(stderr, "jotty restore: %v\n", err)
 		return 1
 	}
-	fmt.Printf("恢复完成：%s\n", *dataDir)
+	fmt.Fprintf(stdout, "恢复完成：%s\n", *dataDir)
 	return 0
 }

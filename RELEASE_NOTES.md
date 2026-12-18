@@ -1,3 +1,32 @@
+# Jotty v0.20.4（代码质量批次 3：CLI/JS 单测、仓库内 e2e 冒烟与 CI 门禁）
+
+本版是「代码质量提升 + 逻辑审查」阶段的第三批（测试与 CI 护栏），不改变页面交互、后端接口或数据库结构，升级无需手动迁移。
+
+## 改进
+
+- **CLI 测试**：`cmd/jotty` 入口支持注入输出流（`runWithIO`，`main` 行为不变），新增 `cmd/jotty/main_test.go` 覆盖 `version` / `--version` / `-v`、`help`、未知命令、各子命令 flag 错误与 `-h`、`init`（自动推导站点地址、重复安装、非法 listen / site-url / 用户名 / 密码）、`passwd`（未知用户失败、改密后校验存储哈希）、`backup`（缺失 `--out`、输出在数据目录内被拒、真实备份）、`restore`（缺失 `--from`、坏压缩包、恢复后配置与 owner 可读）；`cmd/jotty` 覆盖率 **0% → 76.8%**。
+- **前端纯函数单测**：新增 `web/static/js/core.js`（`layout.html` 中先于 `app.js` 模块加载，挂载 `window.JottyCore`，同时支持 CommonJS 供 Node 测试），抽出 `extractTags`、`isRealNoteCard`、`reconcileReactionResponse` 三个无 DOM 依赖的纯函数；`app.js` 保留同名函数并委托给 `JottyCore`，行为不变（含 `node:test` 的 9 个用例，覆盖标签提取/去重/8 个上限、真实/演示卡片判定、反应响应校准与异常回退）。
+- **仓库内 e2e 冒烟脚本**：新增 `scripts/e2e/smoke.py`，自动构建临时二进制、初始化随机端口的临时实例并用 Playwright 真实 Chromium（1440×900）走完：登录 → 发布真实笔记 → 添加表情反应 → 取消失败回滚 → 新增失败回滚 → 三连点仅 1 次请求 → 置顶 / 刷新持久化 → 内联编辑与标签同步 → 取消置顶，共 **25 项断言**；失败时保留临时目录、截图与 `server.log`。脚本不放进默认 CI，作为发版前本地补充验证。
+- **CI 门禁**：`.github/workflows/ci.yml` 增加 `gofmt -l` 零输出检查、`staticcheck@v0.8.2`、前端 `node --check` 与 `node --test tests/js/core.test.js`、`scripts/check-coverage.py` 逐包覆盖率下限（cmd/jotty 70%、auth 65%、config 70%、markdown 85%、media 70%、ops 68%、server 70%，基于当前基线留余量并检测包缺失）。
+- **清理 staticcheck 存量告警（13 处）**：删除 7 个未使用函数（`(*App).demoMode`、`dbNow`、`bindRequestKeys`、`errIsNotFound`、`randomHexOrEmpty`、`allVisibleTags`、`visibleTagNames`）及随之无用的导入；修复 3 处测试里赋值后未使用的变量（`m2_test.go`、`m4_test.go`、`server_test.go`）；3 处「Jotty 已安装」品牌名大写错误文案（ST1005）以 `//lint:ignore ST1005` 保留原文案不改用户提示。新增 `internal/server/v0204_test.go` 静态守卫（`core.js` 加载顺序与委托、CI 门禁与批次 3 文件存在）。
+- **文档**：README 更新当前版本、开发与测试命令（gofmt / staticcheck / 覆盖率门禁 / node:test / e2e 脚本）、仓库结构、CI 说明、路线图与 v0.20.4 手测清单。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 通过；`staticcheck ./...` 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；`python scripts/check-coverage.py coverage.txt` 通过：cmd/jotty 76.8%（≥70）、auth 67.0%（≥65）、config 72.6%（≥70）、markdown 87.5%（≥85）、media 73.3%（≥70）、ops 70.1%（≥68）、server 72.9%（≥70）。
+- `node --check` 检查 `core.js` / `app.js` / `pjax.js` 通过；`node --test tests/js/core.test.js` 9/9 通过。
+- `python scripts/e2e/smoke.py` 真实 Chromium 冒烟通过：`E2E SMOKE PASSED (25 checks)`。
+- `bash -n install.sh` 通过；linux amd64 / arm64 交叉编译通过。
+- 真机手测见 README「服务器手测清单（v0.20.4）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.20.4`。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.20.3（代码质量批次 1：清理死代码、统一真实/演示判定、表情反应失败回滚）
 
 本版是「代码质量提升 + 逻辑审查」阶段的第一批，只做低风险清理与表情反应失败路径修正；数据库结构、后端接口与页面结构均无变化，升级无需手动迁移。

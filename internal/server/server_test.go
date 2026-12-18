@@ -358,7 +358,7 @@ func TestRuntimePortRebind(t *testing.T) {
 	}
 
 	// Invalid address is rejected with 400.
-	resp, body = postForm(t, c, base+"/admin/system/listen", url.Values{"_csrf": {sysCSRF}, "listen_addr": {"not-an-address"}})
+	resp, _ = postForm(t, c, base+"/admin/system/listen", url.Values{"_csrf": {sysCSRF}, "listen_addr": {"not-an-address"}})
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("invalid rebind = %d, want 400", resp.StatusCode)
 	}

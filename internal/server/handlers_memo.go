@@ -2,7 +2,6 @@ package server
 
 import (
 	"encoding/json"
-	"errors"
 	"net/http"
 	"strconv"
 	"strings"
@@ -406,6 +405,3 @@ func allowedEmoji(e string) bool {
 	}
 	return false
 }
-
-// errIsNotFound reports the store sentinel without leaking details.
-func errIsNotFound(err error) bool { return errors.Is(err, store.ErrNotFound) }

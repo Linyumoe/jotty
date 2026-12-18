@@ -9,7 +9,6 @@ import (
 	"time"
 
 	"github.com/Linyumoe/jotty/internal/auth"
-	"github.com/Linyumoe/jotty/internal/db"
 	"github.com/Linyumoe/jotty/internal/store"
 )
 
@@ -727,6 +726,3 @@ func writeJSON(w http.ResponseWriter, status int, v any) {
 	w.WriteHeader(status)
 	_ = json.NewEncoder(w).Encode(v)
 }
-
-// dbNow is a tiny indirection so handler files share the database time format.
-func dbNow() string { return db.Now() }

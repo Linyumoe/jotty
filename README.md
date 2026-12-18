@@ -2,12 +2,13 @@
 
 Jotty 是一个可以自己托管的碎片笔记站：Go 单二进制、内嵌 SQLite（纯 Go，WAL，无 cgo）、服务端渲染 + 原生 JS 的 Material Design 3 界面，支持动态取色与完整的浅色 / 深色主题。
 
-> 当前版本：**v0.20.3（生产版，版本号不带 `-m1` 后缀）**（代码质量批次 1：死代码清理 + 真实/演示判定统一 + 表情反应失败回滚） · 当前里程碑：**M5（功能已完成，进入生产版本线）**。M1 已交付全站 UI、演示数据集、安装向导、`jotty init`、登录会话、账户设置、后台系统页运行时改端口、`install.sh` 一键脚本与 CI/Release。M2 已把笔记发布 / 编辑 / 删除 / 置顶、三档可见性、Markdown 安全渲染、标签 / 搜索、表情反应、用户主页热力图与 RSS 接上真实 SQLite 数据，并补齐 CSRF 与限流。M3 已接上真实图片上传管线（WebP 三档 + GIF + 配额 + 受控媒体路由 + 灯箱按需取图）与自定义头像（上传 / 更换 / 恢复默认 + 全站即时更新）。M4 已交付后台完整管理（成员 / 头衔 / 内容 / 导出 / 日志 / 系统）、全站头衔展示与一键修复站点信息 pjax 实时同步。M5 已交付回收站（软删除 7 天 / 恢复 / 彻底删除清文件）、后台轻量统计 + 无 Cookie 日 PV/UV（每日盐哈希 IP+UA、保留 90 天）、PWA（manifest + 仅缓存 `/assets/` 的 Service Worker + 离线草稿）与个人 API Token（仅存哈希、只显示一次、`POST /api/v1/memos` 60 次/小时）。**v0.19.0-m1** 补全 M2 遗留的「时间线滚动到底按需加载更多」（keyset 游标分页 + 新卡片 ≤6 错峰 + 无 JS 回退链接），并让**已安装的正式前台只读取真实数据库数据**——M1 演示数据不再混入首页 / 搜索 / 详情 / 主页 / RSS / 后台日志；**v0.20.0** 起进入生产版本线（版本号不再带 `-m1`）：后台「管理后台」右侧新增「回到首页」、令牌空名校验提示且吊销后移出列表、新卡片即时使用当前头像 / 头衔 / 置顶标识、编辑后标签与可见性同步、手机卡片身份行换行不再截断昵称与 `@用户名`；**v0.20.1** 修复桌面端滚动到底部后点开灯箱时 sticky 侧边栏被顶出屏幕（滚动锁由 `<body>` 移到 `<html>`，关闭灯箱后还原滚动位置）；**v0.20.2** 修复真实笔记上加 / 取消表情反应误弹「演示模式」提示，以及取消最后一个反应未写入数据库、刷新后复现的问题；**v0.20.3** 进入代码质量提升阶段（批次 1）：清理 `app.js` 死代码，发布 / 编辑 Toast 统一以 `isRealNote(card)` 判断真实笔记与演示卡片，表情反应持久化失败时回滚乐观 UI 并提示错误、请求期间忽略快速连点并以服务端返回的 `active/count` 校准；候选功能见文末 [里程碑范围与路线图](#里程碑范围与路线图)。
+> 当前版本：**v0.20.4（生产版，版本号不带 `-m1` 后缀）**（代码质量批次 3：CLI/JS 单测 + 仓库内 e2e 冒烟 + CI 门禁） · 当前里程碑：**M5（功能已完成，进入生产版本线）**。M1 已交付全站 UI、演示数据集、安装向导、`jotty init`、登录会话、账户设置、后台系统页运行时改端口、`install.sh` 一键脚本与 CI/Release。M2 已把笔记发布 / 编辑 / 删除 / 置顶、三档可见性、Markdown 安全渲染、标签 / 搜索、表情反应、用户主页热力图与 RSS 接上真实 SQLite 数据，并补齐 CSRF 与限流。M3 已接上真实图片上传管线（WebP 三档 + GIF + 配额 + 受控媒体路由 + 灯箱按需取图）与自定义头像（上传 / 更换 / 恢复默认 + 全站即时更新）。M4 已交付后台完整管理（成员 / 头衔 / 内容 / 导出 / 日志 / 系统）、全站头衔展示与一键修复站点信息 pjax 实时同步。M5 已交付回收站（软删除 7 天 / 恢复 / 彻底删除清文件）、后台轻量统计 + 无 Cookie 日 PV/UV（每日盐哈希 IP+UA、保留 90 天）、PWA（manifest + 仅缓存 `/assets/` 的 Service Worker + 离线草稿）与个人 API Token（仅存哈希、只显示一次、`POST /api/v1/memos` 60 次/小时）。**v0.19.0-m1** 补全 M2 遗留的「时间线滚动到底按需加载更多」（keyset 游标分页 + 新卡片 ≤6 错峰 + 无 JS 回退链接），并让**已安装的正式前台只读取真实数据库数据**——M1 演示数据不再混入首页 / 搜索 / 详情 / 主页 / RSS / 后台日志；**v0.20.0** 起进入生产版本线（版本号不再带 `-m1`）：后台「管理后台」右侧新增「回到首页」、令牌空名校验提示且吊销后移出列表、新卡片即时使用当前头像 / 头衔 / 置顶标识、编辑后标签与可见性同步、手机卡片身份行换行不再截断昵称与 `@用户名`；**v0.20.1** 修复桌面端滚动到底部后点开灯箱时 sticky 侧边栏被顶出屏幕（滚动锁由 `<body>` 移到 `<html>`，关闭灯箱后还原滚动位置）；**v0.20.2** 修复真实笔记上加 / 取消表情反应误弹「演示模式」提示，以及取消最后一个反应未写入数据库、刷新后复现的问题；**v0.20.3** 进入代码质量提升阶段（批次 1）：清理 `app.js` 死代码，发布 / 编辑 Toast 统一以 `isRealNote(card)` 判断真实笔记与演示卡片，表情反应持久化失败时回滚乐观 UI 并提示错误、请求期间忽略快速连点并以服务端返回的 `active/count` 校准；**v0.20.4** 完成代码质量批次 3：`cmd/jotty` CLI 测试（覆盖率 0% → 76.8%）、`core.js` 纯函数 `node:test` 单测、仓库内 `scripts/e2e/smoke.py` 真实浏览器冒烟脚本，CI 新增 `gofmt` / `staticcheck` / 覆盖率下限门禁，并清理 13 处 `staticcheck` 存量告警（7 个未使用函数、3 处测试无效赋值、3 处品牌名大写文案改为 lint 注释保留原样）；候选功能见文末 [里程碑范围与路线图](#里程碑范围与路线图)。
 
 ---
 
 ## 功能特性
 
+- **v0.20.4 测试与 CI 护栏（批次 3）**：① **CLI 测试**：`cmd/jotty/main_test.go` 覆盖 `version` / `help` / 未知命令 / 各子命令 flag 错误与 `-h`、`init`（含自动推导站点地址、重复安装与非法参数）、`passwd`、`backup`（缺失 `--out`、输出在数据目录内、正常备份）、`restore`（缺失 `--from`、坏压缩包、恢复后可读），`runWithIO` 让 stdout/stderr 与退出码可在无子进程下断言；`cmd/jotty` 覆盖率 0% → **76.8%**。② **前端纯函数单测**：新增 `web/static/js/core.js`（在 `layout.html` 里先于 `app.js` 模块加载，`window.JottyCore`；同时支持 CommonJS），抽出 `extractTags`、`isRealNoteCard`、`reconcileReactionResponse`，`app.js` 保留同名包装并委托给 core；`tests/js/core.test.js` 用 Node 自带 `node:test` 写 9 个用例（标签提取/去重/上限、真实卡片判定、反应响应校准与回退）。③ **仓库内 e2e 冒烟**：`scripts/e2e/smoke.py` 自动构建临时二进制、初始化随机端口临时实例、用 Playwright 真实 Chromium（1440×900）走完登录 → 发布 → 加反应 → 失败回滚（取消/新增）→ 三连点仅 1 次请求 → 置顶 → 内联编辑与标签同步 → 取消置顶，共 25 项断言，失败保留截图与日志。④ **CI 门禁**：`ci.yml` 增加 `gofmt -l`、`staticcheck@v0.8.2`、JS 语法检查、`node --test tests/js/core.test.js`、`scripts/check-coverage.py` 逐包覆盖率下限（cmd/jotty 70%、auth 65%、config 70%、markdown 85%、media 70%、ops 68%、server 70%，留有小幅余量并防止包缺失）。⑤ **清理 staticcheck 存量告警**：删除 7 个未使用的函数（`demoMode`、`dbNow`、`bindRequestKeys`、`errIsNotFound`、`randomHexOrEmpty`、`allVisibleTags`、`visibleTagNames`）、3 处测试里赋值后未使用的变量、对 3 处「Jotty 已安装」品牌名大写错误文案加 `//lint:ignore ST1005` 保留原提示；新增 `v0204_test.go` 静态守卫。
 - **v0.20.3 质量清理（死代码 · 单一真实/演示判定 · 反应失败回滚）**：清理 `web/static/js/app.js` 中无实际作用的 `pendingReactions` Map、空壳 `triggerPillInCard()`、`void active` 与从未被读取的 `demoFlashShown` / `showFlashForDemo()`，并简化 `handlePickReaction()` 的重复分支；发布 / 编辑 Toast 不再用 `saved` 响应对象判空，而是统一调用 `isRealNote(card)`（真实笔记有数字 `data-note-id` 且非 demo/local 卡片）区分「已发布 / 已保存」与演示提示；表情反应持久化（`persistReaction`）失败时不再静默吞错——乐观 UI 回滚到点击前状态（取消最后一个反应时胶囊在服务端确认前保持不可见但留在原位，失败可原位恢复；新增反应失败则移除新胶囊），并弹出错误 Toast；同一胶囊请求进行中忽略重复点击，成功响应以服务端 `active` / `count` 为准校准，`aria-label` 同步更新。另外用 `gofmt` 统一了 5 个 Go 文件的格式。新增 `v0203_test.go` 静态守卫，并用真实 Chromium（Playwright，1440×900）复验发布、加 / 取消反应、失败回滚、快速连点、置顶与编辑持久化。
 - **v0.20.2 修复（表情反应提示与持久化）**：真实笔记（`data-demo="0"` 且有数字 `data-note-id`）上添加或取消表情反应不再弹出「演示模式：表情反应仅在本页预览」——`reactionToastOnce(card)` 先用 `isRealNote(card)` 判断，真实笔记直接返回，只有未安装预览 / 本地演示卡片才提示；取消最后一个反应时先调用 `persistReaction(pill, false)` 再执行缩退移除并提前返回（此前先移除后 `return`，没有发出 `POST /memo/{id}/react`，导致刷新后该反应「复活」）。真实笔记的反应仍通过 `POST /memo/{id}/react` 写入 SQLite，刷新 / 换设备后保持。新增 `v0202_test.go` 守卫。
 - **v0.20.1 修复（灯箱滚动锁 · 桌面侧边栏不再飞出）**：打开灯箱时不再给 `<body>` 设 `overflow:hidden`（本站 `html{overflow-x:clip}`，给 `body` 加 `overflow:hidden` 会把 `<body>` 变成独立滚动容器，`position:sticky; top:0; height:100dvh` 的桌面侧边栏随之改为相对文档顶部定位——页面滚动到底部后打开灯箱，logo / 搜索 / 日历被顶出屏幕、底部身份行飞到屏幕中间）。现改为在根滚动容器 `<html>` 上加 `is-scroll-locked`（`overflow:hidden`，配合 `scrollbar-gutter:stable` 不产生宽度跳动），记录并还原 `scrollY`，还原时临时关闭 `scroll-behavior:smooth` 避免滚动动画；`html` 滚动位置保持时 sticky 侧边栏始终贴住视口顶部、身份行留在底部，关闭灯箱 / Esc 后回到原滚动位置。新增 `v0201_test.go` 守卫。
@@ -281,9 +282,20 @@ data/
 要求 Go ≥ 1.22（`go.mod` 中使用当前工具链版本）。前端无需构建步骤即可运行；只有修改动态取色 vendor 或全量色板 token 时才需要 Node 脚本：
 
 ```bash
-# 语法检查与测试
+# 格式 / 静态检查 / 测试（CI 同款门禁）
+gofmt -l .                              # 必须无输出
 go vet ./...
-go test ./...
+staticcheck ./...                       # go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+go test ./... -count=1 -cover > coverage.txt
+python3 scripts/check-coverage.py coverage.txt   # 逐包覆盖率下限
+
+# 前端语法与纯函数单测（Node 自带 node:test，无需 npm install）
+for f in web/static/js/core.js web/static/js/app.js web/static/js/pjax.js; do node --check "$f"; done
+node --test tests/js/core.test.js
+
+# 真实浏览器 e2e 冒烟（可选，本地发版前跑；需要 Go + Python playwright + Chromium）
+python scripts/e2e/smoke.py             # 自动构建临时二进制、起临时实例、25 项断言
+# 若浏览器未安装：pip install playwright && python -m playwright install chromium
 
 # pjax.js 体积预算检查：原始文件 gzip 后必须 ≤ 8192 B（SPEC §288 / 第 28 条硬红线）。
 # 口径以 CI 的 Go compress/gzip(BestCompression) 为准，由 TestPjaxGzipBudget 强制守卫；
@@ -309,7 +321,7 @@ go build -o jotty ./cmd/jotty
 
 所有动效（页面切换、pjax、菜单 / 弹窗 / Toast、列表编排）与动效验收统一走 `jotty-motion` 技能（用户级 `~/.workbuddy/skills/jotty-motion/`，项目级 `.workbuddy/skills/jotty-motion/`，两份内容一致），**动手前必须先加载**。该技能把 SPEC §3.13、§3.17 与 v3.9–v3.16 的动效硬性条款、MD3 token 与验收流程合成可执行手册；需要严格审查、全局审计或删掉多余动画时，再叠加 `review-animations` / `improve-animations` / `remove-animations`。红线摘要：只用 `transform` / `opacity`、不出现空白帧、最小重绘、动画只作用于变化区块、默认克制版过渡、`prefers-reduced-motion` 随动画交付、不引第三方动效库。
 
-**验收方式（v3.16 #44，硬性）**：本项目**不安装、不依赖** Playwright / Browser Use 等浏览器自动化环境；动效与布局验收以 **代码审查 + `go test`/httptest + 静态 HTML/API 检查 + 真机手测** 为准。不得因为本机没有浏览器自动化环境而暂停实现或把未验证项当作完成——未手测的项必须在交付说明里如实列为「待真机验收」。
+**验收方式（SPEC §3.16 #44 为历史条款）**：当前项目仍以 **代码审查 + `go test`/httptest + 静态回归断言 + 真机手测** 为主；自 v0.20.4 起仓库内提供可选的 `scripts/e2e/smoke.py`（Playwright 驱动真实 Chromium）作为发版前的自动化补充，不引入运行时依赖，也不替代部署后的真机手测。未手测的项仍须在交付说明里如实列为「待真机验收」。
 
 仓库结构：
 
@@ -323,18 +335,20 @@ internal/ops/          安装、改密、备份、恢复
 internal/markdown/     Markdown 渲染与 XSS 清洗
 internal/demo/         内置演示数据集与演示图片/笔记（v0.19.0-m1 起仅未安装预览可用，正式前台不读取）
 internal/server/       HTTP 路由、页面模型、后台与 API 处理
-web/                   embed 的模板、CSS、JS（含自写 pjax.js / app.js / vendor mcu.js）、演示资源
-scripts/               动态取色构建脚本
+web/                   embed 的模板、CSS、JS（含 core.js 纯函数 / 自写 pjax.js / app.js / vendor mcu.js）、演示资源
+tests/js/              Node 自带 node:test 前端纯函数单测（core.test.js）
+scripts/               动态取色构建脚本、check-coverage.py 覆盖率门禁、e2e/smoke.py 真实浏览器冒烟
 .workbuddy/skills/     项目级 jotty-motion 动效技能（与用户级 ~/.workbuddy/skills/jotty-motion 一致）
 install.sh             一键安装 / 管理脚本
 jotty.service          systemd 单元示例
-.github/workflows/     CI（vet / test / 交叉编译）与 Release（双架构产物）
+.github/workflows/     CI（gofmt / vet / staticcheck / JS 检查与单测 / 覆盖率门禁 / 交叉编译）与 Release（双架构产物）
 ```
 
 ### CI / Release
 
-- 推送到 `main` 或提交 PR：运行 `go vet ./...`、`go test ./...`、交叉编译 linux amd64/arm64，并检查 `install.sh` 语法。
+- 推送到 `main` 或提交 PR：`gofmt -l` 零输出、`go vet ./...`、`staticcheck ./...`、JS `node --check` 与 `node --test tests/js/core.test.js`、`go test ./... -cover` + `scripts/check-coverage.py` 逐包覆盖率下限、交叉编译 linux amd64/arm64，并检查 `install.sh` 语法。
 - 推送 `v*` 标签：构建并发布 GitHub Release，产物包含 `jotty-linux-amd64`、`jotty-linux-arm64`、`SHA256SUMS`、`jotty.service`、`install.sh`。
+- 真实浏览器 e2e（`scripts/e2e/smoke.py`）不放进默认 CI：它需要下载 Chromium、耗时更长；发版前本地运行，失败时保留临时目录内的截图与 `server.log`。
 
 ---
 
@@ -364,12 +378,23 @@ jotty.service          systemd 单元示例
 
 **v0.20.3 质量批次 1 已可用（v0.20.2 之后）**：代码质量提升阶段第一批，只做低风险清理与表情反应失败路径修正，不改数据库与后端接口。① 清理 `app.js` 死代码：移除只读不写的 `pendingReactions` Map（及其在 `cancelInlineEditor` 的空分支）、空壳 `triggerPillInCard()` 及置顶路径调用、`persistReaction` 里的 `void active`、从未被读取的 `demoFlashShown` / `showFlashForDemo()`；`handlePickReaction` 两个完全相同分支合并。② 统一真实 / 演示判定入口：发布与编辑的成功 Toast 由 `saved ? ... : ...` 改为 `isRealNote(card)` / `isRealNote(st.editingCard)`，与置顶、删除、反应提示保持同一口径；编辑路径不再保留未使用的 `saved` 变量。③ 表情反应失败回滚：`persistReaction` 失败时恢复点击前 `aria-pressed` / 计数 / 样式并弹出错误 Toast（离线文案单独提示），新增反应失败则移除新建胶囊；取消最后一个反应时真实笔记胶囊在服务端确认前保持不可见但留在原位，失败可原位恢复；成功时以服务端返回的 `active` / `count` 校准并同步 `aria-label`。④ 并发保护：同一胶囊请求进行中（`data-pending="1"`）或退出中忽略重复点击，避免连点与 toggle 接口竞态。⑤ 修复 `gofmt -l` 报告的 5 个 Go 文件格式。新增 `v0203_test.go` 静态守卫；真实 Chromium（Playwright 1440×900）实测发布 → 加反应 → 失败回滚 → 新增失败回滚 → 三连点仅 1 次请求 → 置顶 → 编辑 → 取消置顶全部通过，刷新后状态持久且无未捕获页面错误。
 
+**v0.20.4 质量批次 3 已可用（v0.20.3 之后）**：补齐测试护栏与 CI 门禁，不改变任何页面交互或后端接口。① `cmd/jotty` 新增 `main_test.go`，CLI 入口支持注入 `io.Writer`（`runWithIO`），覆盖版本 / 帮助 / 未知命令 / flag 错误 / init 推导站点地址与非法参数 / passwd 改密并校验哈希 / backup 输出限制与真实备份 / restore 缺失参数与坏包 / 恢复后可读；`cmd/jotty` 覆盖率 **0% → 76.8%**。② 前端抽出 `web/static/js/core.js`（先于 `app.js` 加载，`window.JottyCore` + CommonJS 导出），承载 `extractTags` / `isRealNoteCard` / `reconcileReactionResponse`，`tests/js/core.test.js` 用 `node:test` 写 9 个单测并全部通过。③ 新增 `scripts/e2e/smoke.py` 真实 Chromium e2e 冒烟脚本（25 项断言全部通过）。④ CI 增加 `gofmt`、`staticcheck@v0.8.2`、JS 语法与单测、`scripts/check-coverage.py` 逐包覆盖率门禁（当前余量：cmd/jotty +6.8%、auth +2.0%、config +2.6%、markdown +2.5%、media +3.3%、ops +2.1%、server +2.9%）。⑤ 清理 staticcheck 13 处存量告警：删除 7 个未使用函数、3 处测试无效赋值、3 处品牌名大写文案用 `//lint:ignore ST1005` 保留原样；新增 `v0204_test.go` 静态守卫。`go vet` / `go test ./... -count=1` / `staticcheck ./...` / `gofmt -l .` / `node --check` / `node --test` / `bash -n install.sh` 全部通过。
+
 **待真机手测（v0.19.0-m1，本机无自动化浏览器，按 SPEC §9 第 44 条）**：按 README「服务器手测清单（v0.19.0-m1）」在真机浏览器逐项确认——滚动到底自动加载与「加载更多」按钮、加载失败重试、筛选 / 搜索 / 日期组合下续页、无 JS 回退与「回到最新」、新卡片 ≤6 错峰观感与 reduced-motion 降级、手机 360 / 390 / 412px 无横向滚动；以及确认正式站点首页 / 搜索 / 详情 / 主页 / RSS / 后台日志不再出现演示数据。上述分页逻辑、可见性隔离、演示数据隔离与静态接线已由 httptest + 静态断言覆盖，其余须真机确认。
 
 **待真机手测（M5，本机无自动化浏览器，按 SPEC §9 第 44 条）**：真机浏览器中 Service Worker 的注册 / 更新 / 激活（DevTools → Application → Service Workers）、断网后静态资源命中缓存而 HTML 仍显示网络错误、`/assets/` 命中缓存后线上发布新版本可自动更新；360 / 390 / 412px 下 `/settings` 的 API 令牌区（一次性明文提示 + 复制按钮）、`/recycle` 与 `/admin/recycle` 的卡片、按钮与确认弹窗无横向滚动、无溢出；`/recycle` 行图与 `admin_dashboard` 访问统计在窄屏下的单列降级；离线草稿在真机浏览器的输入、刷新恢复、切换可见性后的恢复与取消编辑清除草稿；PWA「添加到主屏幕」后的图标与主题色表现。上述按静态断言 + httptest 覆盖可自动化部分，其余须真机确认。
 
 **v0.19.0-m1 补全（v0.18.0-m1 之后）**：① 时间线滚动到底加载更多——首页每批 20 条，`GET /timeline?before=<keyset 游标>` 返回下一批日期分组 HTML 片段，`IntersectionObserver` 接近底部自动拉取 + 「加载更多」按钮；游标按 `(pinned, created_at, id)` 定位，筛选 `q/tag/date` 组合下不重不漏、新发布笔记不打断已加载批次；非法游标回退首批；只展开当前批次卡片；新卡片仅新增的 ≤6 张错峰（320ms / 28ms），`prefers-reduced-motion` 淡入降级；pjax 切换会中止在途请求与旧观察器；无 JS 时链接整页加载 `?before=` 并给「回到最新」；`/timeline` 不计入 PV/UV。② 正式前台只渲染真实数据——已安装站点不再合并 M1 演示便签 / 演示作者 / 演示日志；demo 数据仅未安装预览可用。新增 `home_pagination_test.go` 覆盖游标分页顺序与续页、筛选组合分页、插入新笔记不重复、非法游标退化、无 JS 回退、可见性隔离（访客 / 成员 / 他人仅自己）、演示数据隔离与模板 / JS / CSS 接线。已通过 `go vet` / `go test ./...`、`node --check`、`bash -n install.sh` 与 linux amd64 / arm64 交叉编译。
 **已知限制（v0.19.0-m1）**：① 回收站条目保留 7 天期间图片仍占磁盘与配额（见「回收站与磁盘占用」）；② 离线草稿只存在当前浏览器 `localStorage`，不跨设备同步，清理站点数据即丢失；③ 个人 API Token 目前只有 `POST /api/v1/memos` 一个接口（不含读取 / 编辑 / 删除 / 媒体上传），每个令牌 60 次/小时；④ Service Worker 仅缓存带哈希的 `/assets/` 静态资源，不提供离线页面 / 离线读笔记（离线仅保证已加载静态资源与草稿输入）；⑤ 访问统计为服务端页面级计数，无客户端 JS 埋点（禁用 JS 的访问也计入 PV），UV 依赖 IP+UA 哈希，同一 NAT 不同设备可被区分为不同 UV、同一设备换 UA 会被计为新 UV；⑥ 邀请码注册、TOTP、ZIP 导入、编辑历史、用户简介等候选功能按 SPEC §3.16 属可选，未在本版实现；随机漫游 / 那年今日按 v3.21 已取消；⑦ 图片上传的前端压缩依赖浏览器 `createImageBitmap` / WebP 编码能力，老旧浏览器回退原始文件由服务端校验兜底；⑧ 每日维护任务随进程运行（启动后执行一次，此后每 24 小时执行），进程长期停止期间到期的回收站笔记与统计裁剪会在下次启动后补跑；⑨ 时间线分页在每批内精确计数与过滤，超大笔记量（数千条以上）每次首页请求仍需扫描全部可见真实行的正文 / 标签以完成筛选与侧栏计数，个人站点规模下无碍；⑩ 详情 / 用户主页 / RSS / 后台概览仍使用原有 200 条上限的有界窗口（本次只把首页时间线与侧栏计数改为全量读取）。
+
+---
+
+## 服务器手测清单（v0.20.4，上线前逐项确认）
+
+1. **升级**：`sudo jotty` 选 2 更新到 `v0.20.4`，自动备份、健康检查与回滚机制正常；数据库无需迁移。
+2. **页面加载与回归**：打开首页 → 浏览器控制台（Console / Network）无 `core.js` 404 或未捕获错误；发布一条新笔记、添加/取消表情反应、置顶、编辑各走一遍，Toast 与刷新持久化正常（与 v0.20.3 一致）。
+3. **CLI 冒烟**：服务器上执行 `jotty version` 显示 `jotty v0.20.4`；`jotty --help` 正常；`jotty backup --data-dir <数据目录> --out /tmp/jotty-test.zip` 成功生成备份并删除临时文件（不要在生产 `data/` 上跑 restore）。
+4. **发版脚本（可选）**：如在部署机或开发机运行 `python scripts/e2e/smoke.py`，确认输出 `E2E SMOKE PASSED (25 checks)`。
 
 ---
 

@@ -335,7 +335,7 @@ func TestM4TitleWearSettings(t *testing.T) {
 	}
 
 	// Wear another ungranted title -> 403, previous choice kept.
-	resp, data = m4JSONPost2(t, aliceClient, base+"/settings/title", url.Values{
+	resp, _ = m4JSONPost2(t, aliceClient, base+"/settings/title", url.Values{
 		"_csrf": {aliceCSRF}, "title_id": {itoa(int(t2))},
 	})
 	if resp.StatusCode != http.StatusForbidden {

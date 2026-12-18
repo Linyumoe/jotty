@@ -16,8 +16,3 @@ func ensureDir0700(dir string) error {
 	_ = os.Chmod(dir, 0o700)
 	return nil
 }
-
-func randomHexOrEmpty(n int) string {
-	// kept for small non-security identifiers; security tokens live in internal/auth
-	return ""
-}

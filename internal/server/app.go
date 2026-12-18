@@ -424,8 +424,6 @@ func (a *App) newBase(r *http.Request, page, title, active string) PageBase {
 	}
 }
 
-func (a *App) demoMode() bool { return true }
-
 // --- templates ---
 
 var pageTemplates = []string{

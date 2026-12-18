@@ -6,7 +6,6 @@ import (
 	"crypto/sha256"
 	"database/sql"
 	"encoding/hex"
-	"encoding/json"
 	"errors"
 	"fmt"
 	"io"
@@ -585,17 +584,6 @@ func (a *App) handleAvatarReset(w http.ResponseWriter, r *http.Request) {
 	}
 	a.adminLog(r, "avatar.reset", "恢复默认头像")
 	writeMediaResult(w, http.StatusOK, mediaResponse{OK: true, Message: "已恢复默认头像"})
-}
-
-// bindRequestKeys reads the imageKeys array from a JSON write body.
-func bindRequestKeys(body []byte) []string {
-	var v struct {
-		ImageKeys []string `json:"imageKeys"`
-	}
-	if err := json.Unmarshal(body, &v); err != nil {
-		return nil
-	}
-	return v.ImageKeys
 }
 
 // cleanupPendingImages removes pending images older than 24h (called by the

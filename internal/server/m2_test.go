@@ -250,7 +250,7 @@ func TestM2ReactionsAndRateLimit(t *testing.T) {
 		t.Fatalf("non-whitelist emoji = %d", resp.StatusCode)
 	}
 	// Reaction on a private note by guest returns 404 (no existence leak).
-	resp, data = m2JSONPost(t, owner, base+"/memo/new", map[string]any{
+	_, data = m2JSONPost(t, owner, base+"/memo/new", map[string]any{
 		"content": "私密", "visibility": "private",
 	}, csrf)
 	privID := int64(data["id"].(float64))

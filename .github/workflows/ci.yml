@@ -21,11 +21,42 @@ jobs:
           go-version-file: go.mod
           cache: true
 
+      - name: Set up Node
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Check gofmt
+        run: |
+          files="$(gofmt -l .)"
+          if [ -n "$files" ]; then
+            echo "The following Go files need gofmt:"
+            echo "$files"
+            exit 1
+          fi
+
       - name: Vet
         run: go vet ./...
 
-      - name: Test
-        run: go test ./...
+      - name: Staticcheck
+        run: |
+          go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+          "$(go env GOPATH)/bin/staticcheck" ./...
+
+      - name: JS syntax check
+        run: |
+          for f in web/static/js/core.js web/static/js/app.js web/static/js/pjax.js; do
+            node --check "$f"
+          done
+
+      - name: JS unit tests
+        run: node --test tests/js/core.test.js
+
+      - name: Test with coverage gate
+        run: |
+          set -euo pipefail
+          go test ./... -count=1 -cover | tee coverage.txt
+          python3 scripts/check-coverage.py coverage.txt
 
       - name: Build linux/amd64
         env:

@@ -12,6 +12,10 @@ const boot = (() => {
   }
 })();
 
+// Pure helpers live in core.js (classic script loaded before this module) so
+// they can be unit-tested with node:test without a browser.
+const JottyCore = window.JottyCore || {};
+
 const $ = (sel, root = document) => root.querySelector(sel);
 const $$ = (sel, root = document) => Array.from(root.querySelectorAll(sel));
 const reduceMotion = () =>
@@ -1222,13 +1226,11 @@ async function memoPOST(url, payload) {
 }
 
 // Single source of truth for the "real persisted note vs preview-only demo
-// card" branch: a card is real only when it is not flagged as demo/local and
-// carries a numeric server note id. Every optimistic mutation, toast and
-// persistence decision must go through this predicate.
+// card" branch: the predicate itself lives in JottyCore (unit-tested by
+// node:test); every optimistic mutation, toast and persistence decision goes
+// through this wrapper.
 function isRealNote(card) {
-  if (!card) return false;
-  if (card.dataset.demo === '1' || card.dataset.localNote) return false;
-  return !!(card.dataset.noteId && /^\d+$/.test(card.dataset.noteId));
+  return JottyCore.isRealNoteCard(card);
 }
 
 async function loadPreview(editor) {
@@ -1302,13 +1304,7 @@ function setPublishState(btn, state) {
 let demoReactionToastShown = false;
 
 function extractTags(text) {
-  const out = [];
-  const re = /(?:^|\s)#([^\s#]{1,30})/g;
-  let m;
-  while ((m = re.exec(text))) {
-    if (!out.includes(m[1])) out.push(m[1]);
-  }
-  return out.slice(0, 8);
+  return JottyCore.extractTags(text);
 }
 
 // M3: render the uploaded images into a locally-built card with the SAME
@@ -2225,13 +2221,10 @@ function persistReaction(pill, active) {
       delete pill.dataset.pending;
       delete pill._reactionPrev;
       if (!pill.isConnected) return;
-      const nextActive = data && typeof data.active === 'boolean' ? data.active : active;
-      const nextCount = data && typeof data.count === 'number'
-        ? data.count
-        : (parseInt(pill.dataset.count || '0', 10) || 0);
-      if (nextCount <= 0) { pill.remove(); return; }
+      const next = JottyCore.reconcileReactionResponse(active, pill.dataset.count, data);
+      if (next.count <= 0) { pill.remove(); return; }
       clearReactionLeaving(pill);
-      setPillState(pill, nextActive, nextCount);
+      setPillState(pill, next.active, next.count);
     })
     .catch((err) => {
       delete pill.dataset.pending;

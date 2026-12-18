@@ -816,43 +816,6 @@ func (a *App) findVisibleNote(viewer *ViewerView, id int64, now time.Time) *Note
 	return nil
 }
 
-// allVisibleTags returns unique visible tags with counts (case-insensitive key, original casing).
-func allVisibleTags(notes []NoteView) []TagCount {
-	order := []string{}
-	counts := map[string]int{}
-	names := map[string]string{}
-	for _, n := range notes {
-		for _, t := range n.Tags {
-			k := strings.ToLower(t)
-			if _, ok := counts[k]; !ok {
-				order = append(order, k)
-				names[k] = t
-			}
-			counts[k]++
-		}
-	}
-	out := make([]TagCount, 0, len(order))
-	for _, k := range order {
-		out = append(out, TagCount{Name: names[k], Count: counts[k]})
-	}
-	sort.SliceStable(out, func(i, j int) bool {
-		if out[i].Count != out[j].Count {
-			return out[i].Count > out[j].Count
-		}
-		return strings.ToLower(out[i].Name) < strings.ToLower(out[j].Name)
-	})
-	return out
-}
-
-func visibleTagNames(notes []NoteView) []string {
-	tags := allVisibleTags(notes)
-	out := make([]string, 0, len(tags))
-	for _, t := range tags {
-		out = append(out, t.Name)
-	}
-	return out
-}
-
 // NoteGroup is a date-grouped batch of cards.
 type NoteGroup struct {
 	Key     string

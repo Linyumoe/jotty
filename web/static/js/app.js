@@ -1085,6 +1085,29 @@ async function fetchPreview(content) {
   return (data && typeof data.html === 'string') ? data.html : '';
 }
 
+// M2: persist memo mutations to the real backend while keeping the M1 optimistic
+// animation. Non-fatal: a failure shows an error toast but never breaks the UI.
+async function memoPOST(url, payload) {
+  const res = await fetch(url, {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { 'Content-Type': 'application/json', 'X-CSRF-Token': boot.csrf || '' },
+    body: JSON.stringify(payload || {}),
+  });
+  let data = null;
+  try { data = await res.json(); } catch (e) { /* ignore */ }
+  if (!res.ok) throw new Error((data && data.message) || `操作失败（${res.status}）`);
+  return data || {};
+}
+
+// M2: a card is a persisted real note only when it has a numeric id and is not
+// flagged as a demo/local card. Demo notes keep preview-only behaviour.
+function isRealNote(card) {
+  if (!card) return false;
+  if (card.dataset.demo === '1' || card.dataset.localNote) return false;
+  return !!(card.dataset.noteId && /^\d+$/.test(card.dataset.noteId));
+}
+
 async function loadPreview(editor) {
   const ta = $('[data-editor-input]', editor);
   const pane = $('[data-editor-preview]', editor);
@@ -1319,6 +1342,19 @@ async function publishEditor(editor) {
   try {
     const html = await fetchPreview(content);
     await new Promise((resolve) => setTimeout(resolve, reduceMotion() ? 120 : 420));
+    const noteId = st.editingCard ? st.editingCard.dataset.noteId : null;
+    const isReal = isRealNote(st.editingCard);
+    // M2: real notes persist; locally-created demo cards keep preview-only behaviour.
+    let saved = null;
+    if (isReal) {
+      try {
+        saved = await memoPOST('/memo/' + encodeURIComponent(noteId) + '/edit', { content, visibility: st.vis || 'public' });
+      } catch (err) {
+        setPublishState(btn, 'idle');
+        toast(err.message || '保存失败，请稍后重试', 'error');
+        return;
+      }
+    }
     if (st.editingCard) {
       const card = st.editingCard;
       const contentEl = $('[data-note-content]', card);
@@ -1326,18 +1362,36 @@ async function publishEditor(editor) {
       card.dataset.raw = content;
       const timeEl = $('.note-card__time time', card);
       if (timeEl) { timeEl.textContent = '刚刚'; timeEl.setAttribute('datetime', new Date().toISOString()); }
+      if (saved) card.dataset.visibility = st.vis || 'public';
       makeFoldable(card);
       setPublishState(btn, 'success');
       await new Promise((resolve) => setTimeout(resolve, reduceMotion() ? 80 : 560));
       closeInlineEditor(editor);
       setPublishState(btn, 'idle');
-      toast('演示模式：编辑已在页面预览，刷新后不会保存', 'info');
+      toast(saved ? '已保存' : '演示模式：编辑已在页面预览，刷新后不会保存', saved ? 'success' : 'info');
       showFlashForDemo();
       return;
+    }
+    // M2: persist the new note first so the card can carry its real id.
+    saved = null;
+    if (boot.viewer) {
+      try {
+        saved = await memoPOST('/memo/new', { content, visibility: st.vis || 'public' });
+      } catch (err) {
+        setPublishState(btn, 'idle');
+        toast(err.message || '发布失败，请稍后重试', 'error');
+        return;
+      }
     }
     // New note: insert optimistic preview card at the top of today's group.
     setEditorVisibility(editor, st.vis || 'public');
     const card = buildLocalCard(html, content, st.vis || 'public');
+    if (saved && saved.id) {
+      card.dataset.noteId = String(saved.id);
+      card.id = 'note-' + saved.id;
+      const ta = $('.note-card__time', card);
+      if (ta) { ta.href = '/m/' + saved.id; }
+    }
     const timeline = document.getElementById('timeline');
     if (timeline) {
       const empty = $('.empty-state', timeline);
@@ -1375,7 +1429,7 @@ async function publishEditor(editor) {
     await new Promise((resolve) => setTimeout(resolve, reduceMotion() ? 80 : 620));
     resetEditorAfterPublish(editor);
     setPublishState(btn, 'idle');
-    toast('演示模式：已在新卡片中预览，M1 不写入数据库', 'info');
+    toast(saved ? '笔记已发布' : '演示模式：已在新卡片中预览，M1 不写入数据库', saved ? 'success' : 'info');
     showFlashForDemo();
   } catch (err) {
     setPublishState(btn, 'idle');
@@ -1713,9 +1767,18 @@ function flipReorder(container, mutate) {
   });
 }
 
-function togglePin(card, btn) {
+async function togglePin(card, btn) {
   const pinned = btn.getAttribute('aria-pressed') === 'true';
   const next = !pinned;
+  const noteId = card.dataset.noteId;
+  if (isRealNote(card)) {
+    try {
+      await memoPOST('/memo/' + encodeURIComponent(noteId) + '/pin', {});
+    } catch (err) {
+      toast(err.message || '操作失败', 'error');
+      return;
+    }
+  }
   btn.setAttribute('aria-pressed', next ? 'true' : 'false');
   btn.classList.toggle('is-active', next);
   btn.dataset.tooltip = next ? '取消置顶' : '置顶';
@@ -1751,7 +1814,7 @@ function togglePin(card, btn) {
       }
     });
   }
-  toast('演示模式：置顶仅在本页预览，刷新后不会保存', 'info', 2400);
+  toast(isRealNote(card) ? (next ? '已置顶' : '已取消置顶') : '演示模式：置顶仅在本页预览，刷新后不会保存', 'info', 2400);
 }
 
 function triggerPillInCard(card, text) {
@@ -1787,6 +1850,23 @@ function animateReactionPill(pill) {
   }
 }
 
+// M2: persist a reaction toggle for real notes (fire-and-forget, UI already updated).
+function persistReaction(pill, active) {
+  const card = pill.closest('.note-card');
+  const noteId = card && card.dataset.noteId;
+  if (!isRealNote(card)) return;
+  memoPOST('/memo/' + encodeURIComponent(noteId) + '/react', { emoji: pill.dataset.emoji })
+    .then((data) => {
+      if (data && typeof data.count === 'number') {
+        pill.dataset.count = String(data.count);
+        const c = $('.reaction-pill__count', pill);
+        if (c) c.textContent = String(data.count);
+      }
+      void active;
+    })
+    .catch(() => { /* keep optimistic UI */ });
+}
+
 function setPillState(pill, active, count) {
   pill.setAttribute('aria-pressed', active ? 'true' : 'false');
   pill.dataset.count = String(count);
@@ -1816,9 +1896,11 @@ function toggleReactionPill(pill) {
       return;
     }
     setPillState(pill, false, count);
+    persistReaction(pill, false);
   } else {
     count += 1;
     setPillState(pill, true, count);
+    persistReaction(pill, true);
   }
   animateReactionPill(pill);
   reactionToastOnce();
@@ -1899,6 +1981,7 @@ function handlePickReaction(reactions, emoji) {
   else reactions.appendChild(pill);
   animateReactionPill(pill);
   reactionToastOnce();
+  persistReaction(pill, true);
 }
 
 function initReactions() {
@@ -2113,6 +2196,15 @@ document.addEventListener('click', async (e) => {
       danger: true,
     });
     if (!ok) return;
+    const noteId = card.dataset.noteId;
+    if (isRealNote(card)) {
+      try {
+        await memoPOST('/memo/' + encodeURIComponent(noteId) + '/delete', {});
+      } catch (err) {
+        toast(err.message || '删除失败，请稍后重试', 'error');
+        return;
+      }
+    }
     const list = card.parentElement;
     const cards = list ? $$('.note-card', list).filter((c) => c !== card) : [];
     const first = new Map();
@@ -2134,7 +2226,7 @@ document.addEventListener('click', async (e) => {
       }, { once: true });
       setTimeout(() => { if (card.isConnected) card.remove(); }, 380);
     }
-    toast('演示模式：笔记未真正删除（M2 接入真实删除）', 'info');
+    toast(isRealNote(card) ? '笔记已删除' : '演示模式：笔记未真正删除（M2 接入真实删除）', 'info');
     return;
   }
 });

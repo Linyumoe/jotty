@@ -1,5 +1,5 @@
 {{define "note_card"}}
-<article class="note-card{{if .Pinned}} is-pinned{{end}}" id="note-{{.ID}}" data-note-id="{{.ID}}" data-created="{{.TimeISO}}" data-visibility="{{.Visibility}}" data-pinned="{{if .Pinned}}1{{else}}0{{end}}" data-owned="{{if .IsOwn}}1{{else}}0{{end}}" data-detail-url="{{.DetailURL}}" data-raw="{{.ContentRaw}}" data-action-count="{{.ActionCount}}" style="view-transition-name: note-{{.ID}}">
+<article class="note-card{{if .Pinned}} is-pinned{{end}}" id="note-{{.ID}}" data-note-id="{{.ID}}" data-created="{{.TimeISO}}" data-visibility="{{.Visibility}}" data-pinned="{{if .Pinned}}1{{else}}0{{end}}" data-owned="{{if .IsOwn}}1{{else}}0{{end}}" data-detail-url="{{.DetailURL}}" data-raw="{{.ContentRaw}}" data-action-count="{{.ActionCount}}" data-demo="{{if .IsDemo}}1{{else}}0{{end}}" style="view-transition-name: note-{{.ID}}">
   {{/* v3.27 #57 (overrides v3.26 single-line): three-breakpoint TWO-LINE
        identity area. Left = avatar + two stacked lines: line 1 name (ellipsis,
        never wraps) + title/owner badge + @handle; line 2 time link (subtle,

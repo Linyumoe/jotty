@@ -1,0 +1,169 @@
+package server
+
+import (
+	"context"
+	"html/template"
+	"sort"
+	"time"
+
+	"github.com/Linyumoe/jotty/internal/demo"
+	"github.com/Linyumoe/jotty/internal/markdown"
+	"github.com/Linyumoe/jotty/internal/store"
+)
+
+// buildNoteFromMemo converts a real memo row into the same NoteView the demo
+// renderer produces, so cards/details/profile/feed share one template path.
+func (a *App) buildNoteFromMemo(ctx context.Context, m *store.Memo, viewer *ViewerView, now time.Time, author AuthorView) NoteView {
+	html := a.md.Render(m.Content)
+	plain := markdown.PlainText(html)
+	loc := a.loc
+	created := parseStoredTime(m.CreatedAt)
+	nv := NoteView{
+		ID:              m.ID,
+		Author:          author,
+		ContentHTML:     template.HTML(html),
+		ContentRaw:      m.Content,
+		Plain:           plain,
+		CreatedAt:       created,
+		TimeISO:         created.UTC().Format("2006-01-02T15:04:05Z"),
+		TimeText:        relTime(created, now, loc),
+		TimeAbs:         formatAbs(created, loc),
+		Visibility:      m.Visibility,
+		Tags:            markdown.ExtractTags(m.Content),
+		Pinned:          m.Pinned,
+		Foldable:        markdown.CountChars(plain) > 600 || estimateLines(m.Content) > 12,
+		IsOwn:           viewer != nil && viewer.ID == m.UserID,
+		IsDemo:          false,
+		DetailURL:       "/m/" + int64Str(m.ID),
+		CharCount:       markdown.CountChars(plain),
+		PinnedLabel:     "置顶",
+	}
+	if m.Pinned {
+		nv.PinnedLabel = "取消置顶"
+	}
+	nv.VisibilityLabel, nv.VisibilityIcon = visibilityMeta(m.Visibility)
+
+	// Reactions from the database + the viewer's active set.
+	actorKey := ""
+	if viewer != nil {
+		actorKey = "u:" + int64Str(viewer.ID)
+	}
+	if rows, err := store.ReactionCounts(ctx, a.DB(), m.ID); err == nil {
+		active := map[string]bool{}
+		if actorKey != "" {
+			if am, aerr := store.ActiveReactions(ctx, a.DB(), m.ID, actorKey); aerr == nil {
+				active = am
+			}
+		}
+		for _, row := range rows {
+			nv.Reactions = append(nv.Reactions, ReactionView{Emoji: row.Emoji, Count: row.Count, Active: active[row.Emoji]})
+			nv.ReactionTotal += row.Count
+		}
+	}
+	applyPermissions(&nv, viewer)
+	return nv
+}
+
+func authorViewFromMemo(m *store.Memo, viewer *ViewerView) AuthorView {
+	display := m.DisplayName
+	if display == "" {
+		display = m.Username
+	}
+	av := AuthorView{
+		ID:          m.UserID,
+		Username:    m.Username,
+		DisplayName: display,
+		Role:        m.Role,
+		IsOwner:     m.Role == "owner",
+		IsViewer:    viewer != nil && viewer.ID == m.UserID,
+		Avatar: AvatarView{
+			Initial: initialOf(display),
+			Color:   demo.AvatarColor(m.Username),
+			Name:    display,
+			Size:    "sm",
+		},
+		ProfileURL: "/u/" + m.Username,
+	}
+	if m.AvatarKey.Valid && m.AvatarKey.String != "" {
+		av.Avatar.URL = "/avatar/" + m.AvatarKey.String + "/thumb"
+	}
+	if m.TitleID.Valid && m.TitleName.Valid {
+		av.Title = &TitleView{ID: m.TitleID.Int64, Name: m.TitleName.String, Color: m.TitleColor.String}
+	}
+	return av
+}
+
+// visibleRealNotes returns real DB memos scoped by visibleTo for the viewer.
+func (a *App) visibleRealNotes(ctx context.Context, viewer *ViewerView, now time.Time) []NoteView {
+	sqlDB := a.DB()
+	if sqlDB == nil || !a.Installed() {
+		return nil
+	}
+	viewerID := int64(0)
+	if viewer != nil {
+		viewerID = viewer.ID
+	}
+	rows, err := store.ListMemos(ctx, sqlDB, store.MemoFilter{ViewerID: viewerID, Limit: 200})
+	if err != nil {
+		return nil
+	}
+	out := make([]NoteView, 0, len(rows))
+	for i := range rows {
+		m := &rows[i]
+		out = append(out, a.buildNoteFromMemo(ctx, m, viewer, now, authorViewFromMemo(m, viewer)))
+	}
+	return out
+}
+
+// visibleNotes is the unified read path: real memos first, then M1 demo notes.
+// M2 keeps the demo dataset for the preview site; real notes are persisted and
+// fully visible-scoped. Both are merged and sorted pinned-first/newest.
+func (a *App) visibleNotes(ctx context.Context, viewer *ViewerView, now time.Time) []NoteView {
+	out := a.visibleRealNotes(ctx, viewer, now)
+	out = append(out, a.visibleDemoNotes(viewer, now)...)
+	sortNotes(out)
+	return out
+}
+
+// findNoteByID looks up a real memo first (visibility-scoped), then demo notes.
+func (a *App) findNoteByID(ctx context.Context, viewer *ViewerView, id int64, now time.Time) *NoteView {
+	sqlDB := a.DB()
+	if sqlDB != nil && a.Installed() {
+		viewerID := int64(0)
+		if viewer != nil {
+			viewerID = viewer.ID
+		}
+		if m, err := store.GetVisibleMemo(ctx, sqlDB, id, viewerID); err == nil {
+			nv := a.buildNoteFromMemo(ctx, m, viewer, now, authorViewFromMemo(m, viewer))
+			return &nv
+		}
+	}
+	return a.findVisibleNote(viewer, id, now)
+}
+
+func int64Str(n int64) string {
+	if n == 0 {
+		return "0"
+	}
+	neg := n < 0
+	if neg {
+		n = -n
+	}
+	var buf [20]byte
+	i := len(buf)
+	for n > 0 {
+		i--
+		buf[i] = byte('0' + n%10)
+		n /= 10
+	}
+	if neg {
+		i--
+		buf[i] = '-'
+	}
+	return string(buf[i:])
+}
+
+// sort by newest for heatmap note lists (real notes appended after demo).
+func sortByCreatedDesc(notes []NoteView) {
+	sort.SliceStable(notes, func(i, j int) bool { return notes[i].CreatedAt.After(notes[j].CreatedAt) })
+}

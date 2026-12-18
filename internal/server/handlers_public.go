@@ -127,7 +127,7 @@ func filterNotes(all []NoteView, q, tag string) []NoteView {
 func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	viewer := viewerFromCtx(r)
-	all := a.visibleDemoNotes(viewer, now)
+	all := a.visibleNotes(r.Context(), viewer, now)
 
 	q := truncateRunes(strings.TrimSpace(r.URL.Query().Get("q")), 100)
 	q = strings.TrimSuffix(q, "…")
@@ -211,12 +211,12 @@ func (a *App) handleDetail(w http.ResponseWriter, r *http.Request) {
 	}
 	now := time.Now()
 	viewer := viewerFromCtx(r)
-	note := a.findVisibleNote(viewer, id, now)
+	note := a.findNoteByID(r.Context(), viewer, id, now)
 	if note == nil {
 		a.handleNotFound(w, r)
 		return
 	}
-	all := a.visibleDemoNotes(viewer, now)
+	all := a.visibleNotes(r.Context(), viewer, now)
 	var related []NoteView
 	for _, n := range all {
 		if n.ID == note.ID {
@@ -322,7 +322,7 @@ func (a *App) handleProfile(w http.ResponseWriter, r *http.Request) {
 		joined = "2024 年 3 月"
 	}
 
-	allVisible := a.visibleDemoNotes(viewer, now)
+	allVisible := a.visibleNotes(r.Context(), viewer, now)
 	var mine []NoteView
 	for _, n := range allVisible {
 		if n.Author.ID == authorID && strings.EqualFold(n.Author.Username, author.Username) {
@@ -331,6 +331,30 @@ func (a *App) handleProfile(w http.ResponseWriter, r *http.Request) {
 	}
 
 	hm := a.buildHeatmap(author.Username, mine, now, isDemo)
+	// M2: for real users, compute heatmap counts from the same visibleTo SQL
+	// scope (Asia/Shanghai natural days) so guest/login/author totals never leak.
+	if !isDemo && a.DB() != nil {
+		viewerID := int64(0)
+		if viewer != nil {
+			viewerID = viewer.ID
+		}
+		if counts, cerr := store.HeatmapCounts(r.Context(), a.DB(), authorID, viewerID); cerr == nil {
+			byDate := map[string]int{}
+			for _, c := range counts {
+				byDate[c.Day] = c.Count
+			}
+			fill := make([]NoteView, 0)
+			for _, cell := range hm.Cells {
+				if cell.Future {
+					continue
+				}
+				for i := 0; i < byDate[cell.Date]; i++ {
+					fill = append(fill, NoteView{CreatedAt: parseStoredTime(cell.Date + "T00:00:00Z")})
+				}
+			}
+			hm = a.buildHeatmap(author.Username, fill, now, false)
+		}
+	}
 
 	// ?date= filter (ignored silently if malformed or outside the 12-month window).
 	dateFilter, ok := a.parseDateParam(r.URL.Query().Get("date"), now)
@@ -428,7 +452,7 @@ func (a *App) handleFeed(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	loc := a.loc
 	// Feeds only ever expose public notes (guest visibility).
-	all := a.visibleDemoNotes(nil, now)
+	all := a.visibleNotes(r.Context(), nil, now)
 	tag := strings.TrimSpace(r.URL.Query().Get("tag"))
 	var picked []NoteView
 	for _, n := range all {
@@ -446,6 +470,8 @@ func (a *App) handleFeed(w http.ResponseWriter, r *http.Request) {
 		}
 		picked = append(picked, n)
 	}
+	// The feed is strictly newest-first public notes (not pinned-first).
+	sortByCreatedDesc(picked)
 	if len(picked) > 20 {
 		picked = picked[:20]
 	}

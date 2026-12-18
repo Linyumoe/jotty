@@ -505,7 +505,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 	if base.Site.Title == "" {
 		base.Site = a.siteView(now)
 	}
-	visible := a.visibleDemoNotes(base.Viewer, now)
+	visible := a.visibleNotes(context.Background(), base.Viewer, now)
 	boot := BootConfig{
 		CSRF:             base.CSRFToken,
 		Page:             base.Page,
@@ -950,6 +950,11 @@ func (a *App) buildRouter() http.Handler {
 	r.Post("/install.php", a.handleInstallPost)
 
 	r.Get("/m/{id}", a.handleDetail)
+	r.Post("/memo/new", a.handleMemoCreate)
+	r.Post("/memo/{id}/edit", a.handleMemoEdit)
+	r.Post("/memo/{id}/delete", a.handleMemoDelete)
+	r.Post("/memo/{id}/pin", a.handleMemoPin)
+	r.Post("/memo/{id}/react", a.handleMemoReact)
 	r.Get("/u/{username}", a.handleProfile)
 	r.Get("/search", a.handleSearch)
 	r.Get("/feed.xml", a.handleFeed)

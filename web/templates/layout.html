@@ -39,7 +39,9 @@
       if (cache && cache.seed === seed && cache.varsByMode && cache.varsByMode[resolved]) {
         var s = document.createElement('style');
         s.id = 'jotty-dynamic-theme';
-        s.textContent = ':root{' + cache.varsByMode[resolved] + '}';
+        // Match tokens.css dark-block specificity (:root[data-theme="dark"]);
+        // a plain :root would be overridden and the cached seed lost in dark mode.
+        s.textContent = ':root[data-theme]{' + cache.varsByMode[resolved] + '}';
         document.head.appendChild(s);
         var m = document.querySelector('meta[name="theme-color"]');
         if (m && cache.themeColor) m.setAttribute('content', cache.themeColor);

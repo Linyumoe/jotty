@@ -216,7 +216,11 @@ function applyTheme(pref, seed, { persist = false } = {}) {
       styleEl.id = 'jotty-dynamic-theme';
       document.head.appendChild(styleEl);
     }
-    styleEl.textContent = `:root{${varsFromTheme(active)}}`;
+    // :root[data-theme] (0,2,0) is required: tokens.css defines the dark
+    // palette under :root[data-theme="dark"] (also 0,2,0). A plain :root
+    // (0,1,0) loses that tie to the stylesheet and the new seed colour is
+    // silently masked in dark mode while light mode still works.
+    styleEl.textContent = `:root[data-theme]{${varsFromTheme(active)}}`;
     const meta = document.querySelector('meta[name="theme-color"]');
     if (meta && active.themeColor) meta.setAttribute('content', active.themeColor);
     if (persist) {

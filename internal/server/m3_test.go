@@ -488,6 +488,53 @@ func TestM3QuotaAndStaticContracts(t *testing.T) {
 	}
 }
 
+// Regression guard for real-device feedback: zoom was janky and the sticky rail
+// rendered at half height with the lightbox open. Both came from a whole-page
+// View Transition (page snapshot) plus blur/transform keyframes fighting the
+// inline zoom transform. Keep the lightbox paint local and transform-owned.
+func TestM3LightboxMotionRegressions(t *testing.T) {
+	js := readStatic(t, "js/app.js")
+	start := strings.Index(js, "function openLightbox(tile) {")
+	if start < 0 {
+		t.Fatal("app.js missing openLightbox")
+	}
+	end := strings.Index(js[start:], "\n}")
+	if end < 0 {
+		t.Fatal("openLightbox body not bounded")
+	}
+	body := js[start : start+end]
+	if strings.Contains(body, "startViewTransition") || strings.Contains(body, "viewTransitionName") {
+		t.Error("openLightbox must not snapshot the whole page (halves the sticky rail + janks zoom)")
+	}
+	for _, needle := range []string{"lightbox.img.style.willChange", "transform 160ms"} {
+		if !strings.Contains(js, needle) {
+			t.Errorf("app.js missing %q", needle)
+		}
+	}
+
+	css := readStatic(t, "css/app.css")
+	if strings.Contains(css, "backdrop-filter: blur(12px)") {
+		t.Error("lightbox backdrop must not blur the full screen during zoom")
+	}
+	in := strings.Index(css, "@keyframes lightbox-img-in")
+	if in < 0 {
+		t.Fatal("app.css missing lightbox-img-in")
+	}
+	end = strings.Index(css[in:], "\n}")
+	if end < 0 {
+		t.Fatal("lightbox-img-in body not bounded")
+	}
+	kf := css[in : in+end]
+	for _, bad := range []string{"filter:", "transform:", "blur("} {
+		if strings.Contains(kf, bad) {
+			t.Errorf("lightbox-img-in must be opacity-only, found %q", bad)
+		}
+	}
+	if !strings.Contains(kf, "opacity") {
+		t.Error("lightbox-img-in must fade opacity")
+	}
+}
+
 // contextBackground lets this test file share the package helper without an
 // extra import alias; it is defined in handlers_media.go as var context.Background.
 var contextBackground = context.Background

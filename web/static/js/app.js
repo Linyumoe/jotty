@@ -2389,7 +2389,10 @@ function lbEnsureFull() {
 function lbApplyTransform(animate = false) {
   if (!lightbox.img) return;
   if (lightbox.scale > 1 && !lightbox.currentIsGif) lbEnsureFull();
-  lightbox.img.style.transition = animate && !reduceMotion() ? 'transform 220ms cubic-bezier(0.2, 0, 0, 1)' : 'none';
+  // jotty-motion: will-change only while actually zoomed, on the element that
+  // really transforms. Never leave it pinned on the stage at rest.
+  lightbox.img.style.willChange = lightbox.scale > 1 ? 'transform' : '';
+  lightbox.img.style.transition = animate && !reduceMotion() ? 'transform 160ms cubic-bezier(0.2, 0, 0, 1)' : 'none';
   lightbox.img.style.transform = `translate(${lightbox.tx}px, ${lightbox.ty}px) scale(${lightbox.scale})`;
 }
 
@@ -2516,36 +2519,14 @@ function openLightbox(tile) {
   const tiles = $$('.media-tile', container);
   lightbox.tiles = tiles;
   const index = Math.max(0, tiles.indexOf(tile));
-  const eq = window.matchMedia && window.matchMedia('(min-width: 720px)').matches;
-  const thumbImg = $('img', tile);
-  const canVT = !!document.startViewTransition && !reduceMotion() && eq && thumbImg && lightbox.img;
-  const reveal = () => {
-    lightbox.root.hidden = false;
-    lightbox.root.setAttribute('aria-hidden', 'false');
-    document.body.style.overflow = 'hidden';
-    lbShow(index);
-    closeReactionPicker();
-  };
-  if (canVT) {
-    const name = 'jotty-media';
-    thumbImg.style.viewTransitionName = name;
-    try {
-      const vt = document.startViewTransition(() => {
-        thumbImg.style.viewTransitionName = '';
-        reveal();
-        lightbox.img.style.viewTransitionName = name;
-      });
-      const cleanup = () => { lightbox.img.style.viewTransitionName = ''; thumbImg.style.viewTransitionName = ''; };
-      if (vt && vt.finished && vt.finished.finally) vt.finished.finally(cleanup);
-      else setTimeout(cleanup, 600);
-      vt.updateCallbackDone?.catch?.(() => {});
-    } catch (err) {
-      thumbImg.style.viewTransitionName = '';
-      reveal();
-    }
-  } else {
-    reveal();
-  }
+  // No whole-page View Transition here: it snapshots the document (breaking the
+  // sticky 100dvh rail into half height) and composites a full-screen blur while
+  // zooming. The backdrop + image fade in locally instead — no page repaint.
+  lightbox.root.hidden = false;
+  lightbox.root.setAttribute('aria-hidden', 'false');
+  document.body.style.overflow = 'hidden';
+  lbShow(index);
+  closeReactionPicker();
   $('[data-lightbox-close]', lightbox.root)?.focus?.();
 }
 
@@ -2559,6 +2540,8 @@ function closeLightbox() {
     document.body.style.overflow = '';
     lightbox.img.removeAttribute('src');
     lightbox.img.style.transform = '';
+    lightbox.img.style.willChange = '';
+    lightbox.img.style.transition = '';
     lightbox.tiles = [];
     lightbox.scale = 1;
     lightbox.tx = 0;

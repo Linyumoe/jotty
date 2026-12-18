@@ -1263,16 +1263,18 @@ a.heat-cell.is-selected { background: var(--md-primary); }
 .toast--info .toast__icon { color: #b6c4ff; }
 
 .lightbox { position: fixed; inset: 0; z-index: 110; display: flex; align-items: center; justify-content: center; }
-.lightbox__backdrop { position: absolute; inset: 0; background: rgba(8, 6, 12, 0.84); backdrop-filter: blur(12px); -webkit-backdrop-filter: blur(12px); animation: fade-in 240ms var(--ease-standard) both; }
+.lightbox__backdrop { position: absolute; inset: 0; background: rgba(8, 6, 12, 0.88); animation: fade-in 160ms var(--ease-standard) both; }
 .lightbox__stage {
   position: relative; z-index: 1; max-width: 92vw; max-height: 84vh; touch-action: none; cursor: grab;
-  display: flex; align-items: center; justify-content: center; will-change: transform;
+  display: flex; align-items: center; justify-content: center;
 }
 .lightbox__stage.is-dragging { cursor: grabbing; }
 .lightbox__img {
   display: block; max-width: 92vw; max-height: 84vh; object-fit: contain; border-radius: 14px;
   box-shadow: 0 24px 70px rgba(0, 0, 0, 0.55); user-select: none; -webkit-user-drag: none; background: #111;
-  animation: lightbox-img-in 420ms var(--ease-decel) both;
+  /* opacity-only entrance: transform stays fully owned by lbApplyTransform,
+     otherwise a `both` keyframe would pin scale(1) and fight zoom. */
+  animation: lightbox-img-in 160ms var(--ease-standard) both;
 }
 .lightbox.is-closing .lightbox__backdrop { animation: fade-out 200ms var(--ease-accel) both; }
 .lightbox.is-closing .lightbox__img { animation: lightbox-img-out 220ms var(--ease-accel) both; }
@@ -1376,12 +1378,13 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   from { opacity: 0; transform: scale(0.5) rotate(-20deg); }
   to { opacity: 1; transform: scale(1) rotate(0); }
 }
+/* opacity-only: no transform / no filter (jotty-motion red line + zoom must win). */
 @keyframes lightbox-img-in {
-  from { opacity: 0; transform: scale(0.86); filter: blur(6px); }
-  to { opacity: 1; transform: scale(1); filter: blur(0); }
+  from { opacity: 0; }
+  to { opacity: 1; }
 }
 @keyframes lightbox-img-out {
-  to { opacity: 0; transform: scale(0.9); }
+  to { opacity: 0; }
 }
 @keyframes vt-fade-out { from { opacity: 1; } to { opacity: 0.2; } }
 @keyframes vt-fade-in { from { opacity: 0.2; } to { opacity: 1; } }
@@ -2513,5 +2516,6 @@ body.sidebar-open .sidebar-scrim {
 .lightbox__img { transition: opacity 140ms var(--ease-standard); }
 @media (prefers-reduced-motion: reduce) {
   .editor__image-progress::after { animation: none; width: 100%; }
+  .lightbox__img { animation-duration: 0.01ms !important; }
   .lightbox__img, .lightbox__play { transition: none !important; }
 }

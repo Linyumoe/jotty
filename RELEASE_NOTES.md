@@ -1,3 +1,38 @@
+# Jotty v0.23.1（外链 logo 间距微调 + 移除移动端写笔记 FAB）
+
+本版是针对 v0.23.0 的两处界面微调：给外链品牌 Logo 与前置文字之间补一点间距，并去掉移动端右下角的「写笔记」悬浮按钮。无需数据库迁移。
+
+## 改进
+
+### 外链品牌 Logo 左侧留白
+- `.link-logo` 原先只有 `margin-right: 0.32em`，当链接紧跟在普通文字后（例如 `这是[GitHub](https://github.com)`）时，Logo 与前面的「这是」贴在一起。
+- 现改为 `margin: 0 0.32em 0 0.3em`（16px 正文下左约 4.5px、右约 4.8px），前置文字与 Logo、Logo 与链接文字两侧留白均衡；卡片、详情、编辑器预览共用同一规则，深色主题白底 tile 不受影响。
+
+### 移除移动端「写笔记」悬浮按钮
+- 删除 `layout.html` 中的 `[data-fab-editor]` 按钮、`app-boot.js` 中对应的点击展开编辑器并滚动聚焦事件块，以及 `app.css` 全部 `.fab--editor` 规则（含两处 `@media (max-width: 599px)` 覆盖）。
+- 仅保留 `.fab--top`「回到顶部」按钮；手机端不再需要给写笔记按钮让位，其底部位置从 `max(74px, calc(env(safe-area-inset-bottom) + 66px))` 改为 `max(18px, env(safe-area-inset-bottom))`，右侧仍为 `16px`。
+
+### 测试与文档
+- 新增 `internal/server/v0231_test.go` 静态守卫：`.link-logo` 左右 margin、CSS / 模板 / JS 不再包含 `.fab--editor` / `data-fab-editor` / `fabEditor`、两处手机断点 `.fab--top` 底距为 18px 且无 74px 偏移、`layout.html` 仍保留 `data-back-to-top`。
+- README 更新当前版本、功能特性、状态段与「服务器手测清单（v0.23.1）」。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 通过；`staticcheck ./...` 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；覆盖率门禁通过：cmd/jotty 76.8%、auth 67.0%、config 72.6%、markdown 93.0%、media 73.3%、ops 70.1%、server 73.2%。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14 通过。
+- `python scripts/e2e/smoke.py` 真实 Chromium（1440×900）通过：`E2E SMOKE PASSED (42 checks)`。
+- Playwright 实拍复核：桌面 1440×900 外链 logo 计算样式 `margin-left: 4.5px / margin-right: 4.8px`，卡片「这是 ⬡ GitHub 和 ▣ B站链接」间距正常；手机 390×844 页面不存在 `[data-fab-editor]`，滚动后仅 `.fab--top` 可见（`bottom: 18, right: 16`），横向溢出 0，无未捕获页面错误。
+- `bash -n install.sh` 通过；linux amd64 / arm64 交叉编译通过；`pjax.js` gzip 8135 B（预算 8192 B）。
+- 真机手测见 README「服务器手测清单（v0.23.1）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.23.1`；本版无数据库迁移。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.23.0（标签浮层、外链品牌 Logo、发布按钮修复）
 
 本版把标签入口从正文下方移到底部操作栏的图标按钮 + 浮层，为 Markdown 外链加上常见站点品牌色 Logo，并修复桌面端发布按钮点击后变成「发布发布」且换行增高的问题。无需数据库迁移。

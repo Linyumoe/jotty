@@ -250,22 +250,6 @@ function init() {
     btn.addEventListener('click', () => openThemeDialog(btn));
   });
 
-  // Timeline FAB (mobile, home only): expand editor and scroll it into view.
-  const fabEditor = $('[data-fab-editor]');
-  if (fabEditor) {
-    fabEditor.addEventListener('click', () => {
-      const editor = $('[data-editor]');
-      if (editor) {
-        editor.classList.remove('is-collapsed');
-        if (editor.scrollIntoView) editor.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' });
-        const ta = $('[data-editor-input]', editor);
-        if (ta) setTimeout(() => ta.focus(), reduceMotion() ? 0 : 160);
-      } else {
-        window.location.href = '/#editor';
-      }
-    });
-  }
-
   document.addEventListener('keydown', handleGlobalKeys);
   staggerCards();
   guardForms();

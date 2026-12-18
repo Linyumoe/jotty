@@ -835,7 +835,7 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 .markdown-body a:hover { text-decoration-color: var(--md-primary); }
 /* v0.23.0: bundled common-site brand marks before external link text. */
 .link-logo {
-  display: inline-block; width: 1.08em; height: 1.08em; margin-right: 0.32em;
+  display: inline-block; width: 1.08em; height: 1.08em; margin: 0 0.32em 0 0.3em;
   vertical-align: -0.18em; flex-shrink: 0;
 }
 .link-logo--tile {
@@ -1314,7 +1314,6 @@ a.heat-cell.is-selected { background: var(--md-primary); }
 }
 .fab:hover { background: color-mix(in srgb, var(--md-primary-container) 85%, var(--md-primary)); transform: translateY(-2px); }
 .fab:active { transform: scale(0.94); }
-.fab--editor { display: none; }
 .fab--top { opacity: 0; transform: scale(0.7) translateY(8px); pointer-events: none; }
 .fab--top.is-visible { opacity: 1; transform: scale(1) translateY(0); pointer-events: auto; }
 
@@ -1590,8 +1589,7 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   .admin-table { min-width: 660px; }
   .admin-table--logs { min-width: 560px; }
 
-  .fab--editor { display: inline-flex; bottom: max(18px, env(safe-area-inset-bottom)); right: 16px; }
-  .fab--top { bottom: max(74px, calc(env(safe-area-inset-bottom) + 66px)); right: 16px; width: 44px; height: 44px; border-radius: 14px; }
+  .fab--top { bottom: max(18px, env(safe-area-inset-bottom)); right: 16px; width: 44px; height: 44px; border-radius: 14px; }
   .site-footer { padding: 8px 12px max(12px, env(safe-area-inset-bottom)); }
   .site-footer__inner { min-height: 34px; font-size: 11px; gap: 2px 5px; }
 
@@ -1923,10 +1921,8 @@ button, input, select, textarea { max-width: 100%; }
   .title-grant-row--none .title-grant-row__check { flex-shrink: 0; }
   .title-grant-row--none > span:last-child { min-width: 0; overflow-wrap: anywhere; font-size: 13px; }
 
-  /* FAB: only on home timeline; hidden on admin / detail / search / profile */
-  .fab--editor { display: none; }
-  body.page-home .fab--editor { display: inline-flex; bottom: max(18px, env(safe-area-inset-bottom)); right: 16px; }
-  .fab--top { bottom: max(74px, calc(env(safe-area-inset-bottom) + 66px)); right: 16px; }
+  /* FAB: back-to-top only (write-note FAB removed in v0.23.1) */
+  .fab--top { bottom: max(18px, env(safe-area-inset-bottom)); right: 16px; }
 
   /* discover empty shell spacing */
   .discover-empty { padding: 18px 12px; }

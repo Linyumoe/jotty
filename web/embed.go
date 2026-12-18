@@ -10,7 +10,7 @@ import (
 	"strings"
 )
 
-//go:embed templates/*.html templates/partials/*.html static
+//go:embed templates/*.html templates/partials/*.html static sw.js
 var files embed.FS
 
 var assetHashes map[string]string
@@ -54,4 +54,14 @@ func Asset(p string) string {
 		return "/assets/" + p + "?v=" + h
 	}
 	return "/assets/" + p
+}
+
+// ServiceWorker returns the embedded service worker script served at /sw.js
+// (M5 PWA — root scope so it can cache /assets/* only).
+func ServiceWorker() []byte {
+	b, err := files.ReadFile("sw.js")
+	if err != nil {
+		return []byte("")
+	}
+	return b
 }

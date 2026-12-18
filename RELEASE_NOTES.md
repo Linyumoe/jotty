@@ -1,3 +1,48 @@
+# Jotty v0.18.0-m1（M5：回收站、统计与无 Cookie PV/UV、PWA、个人 API Token）
+
+本版完成 **M5 里程碑**（SPEC §3.16 / §9 #26）。M1–M4 全部功能保持可用；数据库沿用 v1 结构（`memos.deleted_at`、`api_tokens`、`stats_daily`、`stats_uv_hashes` 已在既有迁移中预建），升级无需手动迁移数据。
+
+## M5 新功能
+
+- **回收站（7 天软删除）**：删除笔记改为写入 `memos.deleted_at` 移入回收站并保留 7 天；期间笔记从时间线、详情（`/m/{id}` 404）、搜索、用户主页、热力图与 RSS 全部消失，图片、表情反应与置顶状态保留。
+  - 作者在账户设置 →「回收站」（`/recycle`）查看自己的已删除笔记（可见性、作者、删除时间、剩余天数〔≤1 天标「即将清理」〕、摘要、图片数），可「恢复」或「彻底删除」（二次确认）；恢复后原置顶与可见性保持不变。
+  - 站长在后台「回收站」（`/admin/recycle`，新页签）管理全站可见的已删除笔记（自己 + 他人的公开 / 仅登录），可恢复或彻底删除；**始终不列出、不可恢复或彻底删除他人「仅自己」笔记**。普通成员访问 `/admin/recycle*` 一律 403。
+  - 彻底删除在事务内删除笔记 / 图片 / 表情反应记录，并立即删除 `data/uploads/` 或 `data/private_uploads/` 对应图片目录；超过 7 天的条目由每日维护任务自动清理并删除文件。
+  - 所有删除 / 恢复 / 彻底删除写入 `admin_logs`（`note.delete` / `note.restore` / `note.purge`）；写接口校验登录、归属、CSRF 与可见性，越权返回 404 / 403。
+- **后台轻量统计 + 无 Cookie PV/UV**：后台概览新增「回收站 / 今日 PV / 今日 UV」统计卡，近 7 天访问行图（PV / UV 双条并标出今天），近 90 天累计 PV / UV、成功登录累计、当前有效会话与回收站条数及管理入口；「笔记」统计卡排除回收站内笔记。
+  - 访问统计**不设置任何统计 Cookie、不保存原始 IP 或 User-Agent**：`stats_uv_hashes` 只存 `HMAC-SHA256(当日盐, IP + UA)` 的 64 位十六进制哈希用于当日 UV 去重（当日盐由 `session_secret` 与日期派生），`stats_daily` 只存 `date / pv / uv`；UV 哈希行次日清理，日统计保留 90 天后自动裁剪。
+  - 只记录成功的 GET 页面响应：跳过 `/assets/`、`/media/`、`/avatar/`、`/api/`、`/__health`、`/feed.xml`、`/manifest.webmanifest`、`/sw.js`、`/favicon*`、4xx/5xx 响应、`Purpose` / `Sec-Purpose: prefetch` 预取请求与非 GET 请求；统计写入失败不影响页面响应。
+- **PWA（manifest + 仅缓存静态资源的 Service Worker + 离线草稿）**：
+  - `/manifest.webmanifest` 动态输出站点名、截断到 12 字符的 `short_name`、副标题、`lang=zh-CN`、`start_url=/`、`scope=/`、`display=standalone`、主题色（取后台外观默认种子色并小写化，非法值回退 `#6750a4`）与两个带哈希的 `favicon.svg` 图标（`any` / `maskable`），响应 `no-cache`。
+  - `/sw.js` 为不含密钥的静态 Service Worker（根作用域 `Service-Worker-Allowed: /`，HTTP `no-cache`）：安装即 `skipWaiting`、激活清理旧缓存并 `clients.claim`，**只对同源 GET `/assets/` 下的带哈希静态资源做 cache-first**；HTML、`/api/*`、`/admin*`、`/media/*`、`/avatar/*`、`/sw.js`、`/manifest.webmanifest` 与所有非 GET 请求一律直连网络、绝不拦截或缓存。
+  - 编辑器草稿保存在浏览器 `localStorage`（`jotty_draft_v2:` 前缀，新笔记按用户 / 访客区分、编辑按笔记 ID 区分，含正文与可见性）：离线或保存 / 发布失败时提示「当前离线：草稿已保存在本机，联网后再发布 / 保存」，重新打开或刷新自动恢复（含可见性），取消编辑、发布成功或删除笔记后清除；草稿不经过 Service Worker、不发送到远端。
+- **个人 API Token + `POST /api/v1/memos`**：
+  - 账户设置「API 令牌」真实可用（原「M5 开放」占位移除）：创建令牌（名称 1–40 字符、拒绝控制字符与零宽字符）、列表显示前缀 / 创建时间 / 最近使用 / 有效或已吊销、可吊销；每人最多 10 个有效令牌，吊销后可再创建。
+  - 明文令牌只在创建后的下一次设置页渲染**显示一次**（带复制按钮与一次性提示），刷新或离开后不再显示；数据库只保存 SHA-256 哈希与 `jotty_pat_` + 8 位前缀。
+  - `POST /api/v1/memos`（`Authorization: Bearer <token>`，JSON：`content`、可选 `visibility=public|login|private`〔默认 `public`〕、可选 `imageKeys` 最多 4 张）以令牌所属用户身份发布笔记，返回 201 与笔记 ID / 可见性 / 作者；非法正文、超长（>10000 字符，413）、非法 visibility、无效 / 他人 / 已绑定 / 超过 4 张的图片返回 4xx JSON 错误且不残留笔记。
+  - 每个令牌限流 60 次/小时（超限 429 + `Retry-After`）；缺失 / 错误 / 已吊销令牌或已被禁用用户的令牌返回 401（带 `WWW-Authenticate: Bearer`）；`/api/v1/*` 完全不读取 Cookie 会话、不参与 Cookie CSRF，也不会下发匿名 CSRF Cookie。
+  - 创建 / 吊销令牌写入 `admin_logs`（`token.create` / `token.revoke`）；令牌只能操作自己的数据，无法吊销他人的令牌（`token_missing`）。
+- **附带修复（图片作用域一致性）**：此前 `/memo/new`、`/memo/{id}/edit` 在「图片上传时的可见性与笔记可见性不一致」时只改数据库作用域而不移动磁盘目录，导致图片 404 且彻底删除时漏删。现在统一由 `bindImagesWithScope` 在绑定待发布图片前把图片目录迁移到 `uploads/` 或 `private_uploads/`，绑定失败则回滚迁移；`/api/v1/memos` 同样走这一逻辑。
+- **文档**：README 更新 M5 功能说明、统计隐私口径、回收站磁盘占用、API Token 使用示例（`curl`）、已知限制（M5）与「服务器手测清单（M5）」。
+
+## 验证
+
+`go vet ./...`、`go test ./...`（新增 `m5_test.go`：回收站作者 / 站长流程与越权隔离、他人私密笔记保护、7 天过期自动清理与图片文件删除、PV/UV 去重与跳过规则、统计表无原始 IP/UA、90 天裁剪与次日 UV 哈希清理、后台概览数字与行图、manifest 动态字段 / 主题色回退、SW 静态与作用域断言、令牌创建 / 一次性显示 / 仅存哈希 / 上限 10 / 吊销 / 禁用用户、API 发布校验 / 图片作用域迁移 / 限流 429 / 无 Cookie 无 CSRF、静态接线与模板 / JS / CSS 断言）、`node --check web/static/js/app.js web/static/js/pjax.js web/sw.js`、`bash -n install.sh`、linux amd64 / arm64 交叉编译全部通过。真机手测项见 README「服务器手测清单（M5）」。
+
+## 线上需要怎么做
+
+在服务器任意目录执行 `sudo jotty`，选菜单 **2「更新」**：自动备份 → 下载并校验新二进制 → 替换 → 重启 → 健康检查，失败自动回滚。数据库无需手动迁移（v1 结构已含全部所需表与列）；`config.json`、数据库与全部图片 / 头像 / 设置保留。更新后建议按 README「服务器手测清单（M5）」确认回收站、统计、PWA 与 API 令牌。
+
+## 已知限制（M5）
+
+- 回收站 7 天内图片仍占磁盘与配额（彻底删除或到期后才释放）；回收站不是备份，备份请用 `jotty backup`。
+- 个人 API Token 目前仅提供 `POST /api/v1/memos`（不支持读取 / 编辑 / 删除 / 上传媒体），60 次/小时；令牌明文丢失只能吊销重建。
+- Service Worker 只缓存 `/assets/` 静态资源，不提供离线页面或离线阅读；离线草稿只在当前浏览器 `localStorage`，不跨设备同步。
+- 访问统计为服务端页面计数（禁用 JS 的访问也计入 PV），UV 基于 IP+UA 哈希去重；统计保留 90 天，UV 哈希次日删除。
+- 时间线仍为一次加载上限 200 条；邀请码注册、TOTP、ZIP 导入、编辑历史、用户简介等候选功能按 SPEC §3.16 未实现；随机漫游 / 那年今日按 v3.21 已取消。
+
+---
+
 # Jotty v0.17.0-m1（M4：后台完整、头衔、导出与上线条）
 
 本版完成 **M4 里程碑**，并附带修复真机反馈的「站点信息保存后 pjax 不实时更新」问题。M1–M3 全部功能保持可用。

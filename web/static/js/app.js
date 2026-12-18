@@ -891,6 +891,55 @@ function editorState(editor) {
   return editor._jotty;
 }
 
+/* M5 offline drafts (PWA): the editor keeps its text + visibility in
+   localStorage so a draft survives reloads and offline editing. Keyed per
+   signed-in user for new notes (per guest otherwise) and per memo id when
+   editing an existing card. Nothing is ever sent to the service worker. */
+const DRAFT_PREFIX = 'jotty_draft_v2:';
+function draftKeyFor(editor) {
+  if (!editor) return '';
+  if (editor.dataset.mode === 'inline') {
+    const card = editor.closest('.note-card');
+    const id = card && card.dataset.noteId;
+    return id ? `${DRAFT_PREFIX}edit:${id}` : '';
+  }
+  const who = boot.viewer && boot.viewer.id ? `u${boot.viewer.id}` : 'guest';
+  return `${DRAFT_PREFIX}new:${who}`;
+}
+function readDraft(editor) {
+  const key = draftKeyFor(editor);
+  if (!key) return null;
+  try {
+    const raw = localStorage.getItem(key);
+    if (!raw) return null;
+    const d = JSON.parse(raw);
+    return d && typeof d.content === 'string' ? d : null;
+  } catch (e) { return null; }
+}
+function writeDraft(editor) {
+  const key = draftKeyFor(editor);
+  const ta = $('[data-editor-input]', editor);
+  if (!key || !ta) return;
+  try {
+    if (!ta.value.trim()) { localStorage.removeItem(key); return; }
+    const st = editorState(editor);
+    localStorage.setItem(key, JSON.stringify({ content: ta.value, vis: st.vis || 'public', at: Date.now() }));
+  } catch (e) { /* storage may be unavailable (private mode / quota) */ }
+}
+function clearDraft(editor) {
+  const key = draftKeyFor(editor);
+  if (!key) return;
+  try { localStorage.removeItem(key); } catch (e) { /* ignore */ }
+}
+function draftLabel(editor) {
+  const label = $('[data-draft-state]', editor);
+  const ta = $('[data-editor-input]', editor);
+  if (!label || !ta) return;
+  if (!ta.value.trim()) { label.textContent = ''; return; }
+  const offline = typeof navigator !== 'undefined' && navigator.onLine === false;
+  label.textContent = offline ? '离线：草稿已保存在本机' : '草稿已保存在本机';
+}
+
 function updateCharCount(editor) {
   const ta = $('[data-editor-input]', editor);
   const count = $('[data-char-count]', editor);
@@ -1218,6 +1267,7 @@ function resetEditorAfterPublish(editor) {
   updateCharCount(editor);
   hideTagSuggest(editor);
   clearEditorImages(editor);
+  clearDraft(editor);
   editor.querySelector('[data-draft-state]') && (editor.querySelector('[data-draft-state]').textContent = '');
   if (editor.dataset.mode !== 'inline') {
     setEditorVisibility(editor, 'public');
@@ -1375,6 +1425,8 @@ function makeFoldable(card) {
 
 function cancelInlineEditor(card) {
   if (!card) return;
+  const ed = $('[data-editor]', card);
+  if (ed) clearDraft(ed);
   const slot = $('.editor-slot', card);
   if (slot) slot.remove();
   card.classList.remove('is-editing');
@@ -1404,6 +1456,14 @@ function openInlineEditor(card) {
   const cancelBtn = $('[data-editor-cancel]', editor);
   if (cancelBtn) cancelBtn.hidden = false;
   setEditorVisibility(editor, vis);
+  // M5 offline draft: a saved per-memo draft wins over the card's server text.
+  const savedDraft = readDraft(editor);
+  if (savedDraft && savedDraft.content && savedDraft.content.trim()) {
+    ta.value = savedDraft.content;
+    if (savedDraft.vis) setEditorVisibility(editor, savedDraft.vis);
+    const label = $('[data-draft-state]', editor);
+    if (label) { label.textContent = '已恢复未保存的草稿'; cancelBtn && (cancelBtn.hidden = false); }
+  }
   updateCharCount(editor);
   autosizeTextarea(ta);
   editor.classList.remove('is-collapsed');
@@ -1454,7 +1514,7 @@ async function publishEditor(editor) {
         saved = await memoPOST('/memo/' + encodeURIComponent(noteId) + '/edit', { content, visibility: st.vis || 'public', imageKeys });
       } catch (err) {
         setPublishState(btn, 'idle');
-        toast(err.message || '保存失败，请稍后重试', 'error');
+        toast(navigator.onLine === false ? '当前离线：草稿已保存在本机，联网后再保存' : (err.message || '保存失败，请稍后重试'), 'error');
         return;
       }
     }
@@ -1482,7 +1542,7 @@ async function publishEditor(editor) {
         saved = await memoPOST('/memo/new', { content, visibility: st.vis || 'public', imageKeys });
       } catch (err) {
         setPublishState(btn, 'idle');
-        toast(err.message || '发布失败，请稍后重试', 'error');
+        toast(navigator.onLine === false ? '当前离线：草稿已保存在本机，联网后再发布' : (err.message || '发布失败，请稍后重试'), 'error');
         return;
       }
     }
@@ -1536,7 +1596,7 @@ async function publishEditor(editor) {
     showFlashForDemo();
   } catch (err) {
     setPublishState(btn, 'idle');
-    toast(err.message || '发布失败，请稍后重试', 'error');
+    toast(navigator.onLine === false ? '当前离线：草稿已保存在本机，联网后再发布' : (err.message || '发布失败，请稍后重试'), 'error');
   }
 }
 
@@ -1551,6 +1611,20 @@ function initEditors() {
   $$('[data-editor]').forEach((editor) => {
     if (!bindOnce(editor, 'Editor')) return;
     if (editor.dataset.mode !== 'inline') editor.classList.toggle('is-collapsed', isMobile());
+    // M5 offline draft: restore a previously saved local draft into a fresh
+    // (empty) editor and reflect the offline state in the title-row label.
+    const ta0 = $('[data-editor-input]', editor);
+    if (ta0 && !ta0.value.trim()) {
+      const d = readDraft(editor);
+      if (d && d.content && d.content.trim()) {
+        ta0.value = d.content;
+        if (d.vis) setEditorVisibility(editor, d.vis);
+        const label = $('[data-draft-state]', editor);
+        if (label) label.textContent = '已恢复上次草稿';
+      } else {
+        draftLabel(editor);
+      }
+    }
     updateCharCount(editor);
     const ta = $('[data-editor-input]', editor);
     if (ta) { autosizeTextarea(ta); updateFormatState(editor); }
@@ -1765,8 +1839,8 @@ document.addEventListener('input', (e) => {
   autosizeTextarea(ta);
   updateTagSuggest(editor);
   updateFormatState(editor);
-  const draft = $('[data-draft-state]', editor);
-  if (draft) draft.textContent = ta.value.trim() ? '草稿已保存在本页' : '';
+  writeDraft(editor);
+  draftLabel(editor);
 });
 
 document.addEventListener('keyup', (e) => {
@@ -2414,9 +2488,9 @@ document.addEventListener('click', async (e) => {
     const ok = await confirmDialog({
       title: '删除这条笔记？',
       message: isAdmin
-        ? '删除后不可恢复，并将清理关联的图片文件；本次删除会写入操作日志。'
-        : '删除后不可恢复，并会清理关联的图片文件。',
-      confirmText: '删除笔记',
+        ? '删除后笔记会移入回收站（保留 7 天，可在后台「回收站」恢复或彻底删除）；本次删除会写入操作日志。'
+        : '删除后笔记会移入回收站，7 天内可在「账户设置 → 回收站」恢复或彻底删除。',
+      confirmText: '移入回收站',
       danger: true,
     });
     if (!ok) return;
@@ -2450,7 +2524,7 @@ document.addEventListener('click', async (e) => {
       }, { once: true });
       setTimeout(() => { if (card.isConnected) card.remove(); }, 380);
     }
-    toast(isRealNote(card) ? '笔记已删除' : '演示模式：笔记未真正删除（M2 接入真实删除）', 'info');
+    toast(isRealNote(card) ? '已移入回收站，7 天内可恢复' : '演示模式：笔记未真正删除（M2 接入真实删除）', 'info');
     return;
   }
 });
@@ -3302,6 +3376,74 @@ function initAdminExport() {
 }
 
 /* ==========================================================================
+   M5 — recycle bin actions + API token management
+   ========================================================================== */
+function initRecycle() {
+  const root = $('[data-recycle-list]');
+  const form = document.getElementById('recycle-action-form');
+  if (!root || !form || !bindOnce(root, 'Recycle')) return;
+  root.addEventListener('click', async (e) => {
+    const btn = e.target.closest('[data-recycle-action]');
+    if (!btn || btn.disabled) return;
+    const action = btn.dataset.recycleAction;
+    const noteId = btn.dataset.noteId || '';
+    if (!noteId) return;
+    const ok = await confirmDialog(action === 'purge' ? {
+      title: '彻底删除这条笔记？',
+      message: '彻底删除后无法恢复：笔记、表情反应与关联的图片文件会立即从服务器清理。',
+      confirmText: '彻底删除',
+      danger: true,
+    } : {
+      title: '恢复这条笔记？',
+      message: '恢复后笔记会重新出现在时间线与作者主页，原先的置顶与可见性保持不变。',
+      confirmText: '恢复笔记',
+    });
+    if (!ok) return;
+    btn.disabled = true;
+    submitHiddenForm('recycle-action-form', { action, note_id: noteId });
+  });
+}
+
+function initSettingsTokens() {
+  const list = $('[data-token-list]');
+  const revokeForm = document.getElementById('token-revoke-form');
+  if (list && bindOnce(list, 'TokenList')) {
+    list.addEventListener('click', async (e) => {
+      const btn = e.target.closest('[data-token-revoke]');
+      if (!btn || !revokeForm) return;
+      const name = btn.dataset.tokenName || '';
+      const ok = await confirmDialog({
+        title: '吊销这个 API 令牌？',
+        message: `吊销后使用令牌「${name}」的调用会立即失败（401），且无法恢复。`,
+        confirmText: '吊销令牌',
+        danger: true,
+      });
+      if (!ok) return;
+      revokeForm.action = '/settings/tokens/' + encodeURIComponent(btn.dataset.tokenRevoke) + '/revoke';
+      revokeForm.submit();
+    });
+  }
+  const copyBtn = $('[data-copy-token]');
+  if (copyBtn && bindOnce(copyBtn, 'CopyToken')) {
+    copyBtn.addEventListener('click', async () => {
+      const value = copyBtn.dataset.copyToken || '';
+      if (!value) return;
+      const ok = await copyText(value);
+      toast(ok ? '令牌已复制到剪贴板' : '复制失败，请手动选择令牌文本复制', ok ? 'success' : 'error');
+    });
+  }
+}
+
+function registerServiceWorker() {
+  if (!('serviceWorker' in navigator) || !window.isSecureContext) return;
+  if (window.__jottySwRegistered) return;
+  window.__jottySwRegistered = true;
+  try {
+    navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(() => { /* PWA is best-effort */ });
+  } catch (e) { /* ignore */ }
+}
+
+/* ==========================================================================
    Admin tabs indicator pill (slides between active tabs, <=200ms)
    ========================================================================== */
 function positionAdminTabPill(options = {}) {
@@ -3483,6 +3625,12 @@ function init() {
   initAdminTitles();
   initAdminAppearance();
   initAdminExport();
+  initRecycle();
+  initSettingsTokens();
+  registerServiceWorker();
+  ['online', 'offline'].forEach((evt) => window.addEventListener(evt, () => {
+    $$('[data-editor]').forEach((ed) => draftLabel(ed));
+  }));
 
   $$('[data-theme-toggle]').forEach((btn) => {
     btn.addEventListener('click', () => openThemeDialog(btn));
@@ -3572,6 +3720,8 @@ document.addEventListener('jotty:pjax-after', () => {
   initAdminTitles();
   initAdminAppearance();
   initAdminExport();
+  initRecycle();
+  initSettingsTokens();
   // v3.28 #58: any ⋮ menus introduced by the swapped-in DOM must be re-portaled
   // to <body> so their fixed positioning resolves against the viewport.
   portalNoteMenus();

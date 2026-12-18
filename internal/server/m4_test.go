@@ -814,6 +814,7 @@ func TestM4NotesAdminAndOwnerPrivate(t *testing.T) {
 	}
 
 	// Owner deletes the visible public note through content management.
+	// M5: deletion moves the note to the recycle bin (soft delete).
 	code = m4PostAction(t, owner, base+"/admin/notes/action", url.Values{
 		"_csrf": {csrf}, "action": {"delete"}, "note_id": {itoa(int(pubID))},
 	})
@@ -821,7 +822,22 @@ func TestM4NotesAdminAndOwnerPrivate(t *testing.T) {
 		t.Fatalf("public delete code = %q, want note_deleted", code)
 	}
 	if _, err := store.GetMemoByID(context.Background(), app.DB(), pubID); err == nil {
-		t.Fatal("note should be permanently deleted in M4")
+		t.Fatal("note should no longer be live after moving to the recycle bin")
+	}
+	var deletedAt sql.NullString
+	if err := app.DB().QueryRow(`SELECT deleted_at FROM memos WHERE id = ?`, pubID).Scan(&deletedAt); err != nil || !deletedAt.Valid {
+		t.Fatalf("soft-deleted memo row/deleted_at = %v err=%v", deletedAt, err)
+	}
+	// Purging from the recycle bin removes the row permanently.
+	code = m4PostAction(t, owner, base+"/admin/recycle/action", url.Values{
+		"_csrf": {csrf}, "action": {"purge"}, "note_id": {itoa(int(pubID))},
+	})
+	if code != "note_purged" {
+		t.Fatalf("public purge code = %q, want note_purged", code)
+	}
+	var rowCount int
+	if err := app.DB().QueryRow(`SELECT COUNT(*) FROM memos WHERE id = ?`, pubID).Scan(&rowCount); err != nil || rowCount != 0 {
+		t.Fatalf("memo row after purge = %d err=%v", rowCount, err)
 	}
 	logs, _ := store.ListAdminLogs(context.Background(), app.DB(), 20)
 	found := false

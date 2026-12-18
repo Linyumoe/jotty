@@ -76,6 +76,11 @@ type App struct {
 	// next members page render (M4). Keyed by owner user id; never persisted.
 	oneTimeMu  sync.Mutex
 	oneTimePwd map[string]oneTimeSecret
+
+	// oneTimeTokens holds freshly created API tokens shown exactly once on the
+	// next settings render (M5). Keyed by user id; never persisted.
+	oneTimeTokMu  sync.Mutex
+	oneTimeTokens map[int64]oneTimeToken
 }
 
 // New loads the data directory state, prepares templates and returns an App.
@@ -255,12 +260,14 @@ func (a *App) Start(addr string) error {
 		ReadHeaderTimeout: 10 * time.Second,
 	}
 	// M3: daily reaper for pending (unpublished) images older than 24h.
+	// M5: same daily pass expires 7-day-old recycle-bin notes and prunes
+	// statistics (90-day totals, next-day UV hashes) — SPEC §3.16 / §9 #26.
 	go func() {
-		a.cleanupPendingImages(time.Now())
+		a.runDailyMaintenance(time.Now())
 		t := time.NewTicker(24 * time.Hour)
 		defer t.Stop()
 		for range t.C {
-			a.cleanupPendingImages(time.Now())
+			a.runDailyMaintenance(time.Now())
 		}
 	}()
 	a.srvMu.Lock()
@@ -425,7 +432,8 @@ var pageTemplates = []string{
 	"home", "detail", "profile", "login", "register", "recover",
 	"settings", "install", "error",
 	"admin_dashboard", "admin_site", "admin_appearance", "admin_storage", "admin_members",
-	"admin_titles", "admin_notes", "admin_export", "admin_logs", "admin_system",
+	"admin_titles", "admin_notes", "admin_recycle", "admin_export", "admin_logs", "admin_system",
+	"recycle",
 }
 
 func (a *App) loadTemplates() error {
@@ -715,6 +723,13 @@ func (a *App) mwCSRF(next http.Handler) http.Handler {
 			next.ServeHTTP(w, r.WithContext(context.WithValue(r.Context(), ctxKeyCSRF, a.currentCSRF(r))))
 			return
 		}
+		// M5: /api/v1/* authenticates only with a personal Bearer token (cookie
+		// sessions are never consulted), so cookie-based CSRF does not apply to
+		// those requests, and the API never mints an anonymous CSRF cookie.
+		if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+			next.ServeHTTP(w, r)
+			return
+		}
 		if hash := sessionHashFromCtx(r); hash != "" {
 			secret := ""
 			if c := a.Config(); c != nil {
@@ -960,8 +975,11 @@ func (a *App) buildRouter() http.Handler {
 	r.Use(a.mwInstallGate)
 	r.Use(a.mwAuth)
 	r.Use(a.mwCSRF)
+	r.Use(a.mwStats)
 
 	r.Get("/__health", a.handleHealth)
+	r.Get("/manifest.webmanifest", a.handleManifest)
+	r.Get("/sw.js", a.handleServiceWorker)
 	r.Get("/", a.handleHome)
 	r.Get("/install", a.handleInstallGet)
 	r.Post("/install", a.handleInstallPost)
@@ -997,8 +1015,13 @@ func (a *App) buildRouter() http.Handler {
 	r.Post("/settings/username", a.handleSettingsUsername)
 	r.Post("/settings/password", a.handleSettingsPassword)
 	r.Post("/settings/title", a.handleSettingsTitle)
+	r.Get("/recycle", a.handleRecycle)
+	r.Post("/recycle/action", a.handleRecycleAction)
+	r.Post("/settings/tokens", a.handleSettingsTokenCreate)
+	r.Post("/settings/tokens/{id}/revoke", a.handleSettingsTokenRevoke)
 
 	r.Post("/api/preview", a.handlePreview)
+	r.Post("/api/v1/memos", a.handleAPICreateMemo)
 
 	r.Route("/admin", func(ar chi.Router) {
 		ar.Use(a.mwOwner)
@@ -1016,6 +1039,8 @@ func (a *App) buildRouter() http.Handler {
 		ar.Post("/titles/action", a.handleAdminTitlesAction)
 		ar.Get("/notes", a.handleAdminNotes)
 		ar.Post("/notes/action", a.handleAdminNotesAction)
+		ar.Get("/recycle", a.handleAdminRecycle)
+		ar.Post("/recycle/action", a.handleRecycleAction)
 		ar.Get("/export", a.handleAdminExport)
 		ar.Post("/export", a.handleAdminExportPost)
 		ar.Get("/logs", a.handleAdminLogs)

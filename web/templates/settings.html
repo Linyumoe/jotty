@@ -127,10 +127,54 @@
     {{end}}
   </section>
 
-  <section class="settings-card surface-card settings-card--future" aria-labelledby="set-tokens">
-    <h2 class="section-title" id="set-tokens">{{icon "key" "icon--sm"}}<span>API 令牌</span><span class="soon-badge">M5 开放</span></h2>
-    <p class="muted-text">用于通过 <code>POST /api/v1/memos</code> 发布笔记（60 次/小时）。令牌仅显示一次且只保存哈希，当前版本暂未开放创建。</p>
-    <button type="button" class="btn btn--outlined" disabled>{{icon "key" "icon--sm"}}创建令牌（敬请期待）</button>
+  <section class="settings-card surface-card" id="set-tokens" aria-labelledby="set-tokens-title">
+    <div class="settings-card__head">
+      <h2 class="section-title" id="set-tokens-title">{{icon "key" "icon--sm"}}<span>API 令牌</span></h2>
+      <a class="link-btn" href="/recycle">{{icon "delete" "icon--sm"}}<span>回收站{{if .TrashCount}}（{{.TrashCount}}）{{end}}</span>{{icon "arrow_forward" "icon--xs"}}</a>
+    </div>
+    <p class="muted-text">用于通过 <code>POST /api/v1/memos</code> 以你的身份发布笔记（每个令牌 60 次/小时）。令牌明文只在创建后显示一次，服务器只保存哈希；不再使用时请及时吊销。</p>
+    {{if .NewToken}}
+    <div class="form-alert form-alert--warning token-reveal" role="status" data-new-token data-token-name="{{.NewTokenName}}">
+      <span class="token-reveal__icon">{{icon "key" "icon--sm"}}</span>
+      <div class="token-reveal__body">
+        <strong>新令牌「{{.NewTokenName}}」只显示这一次，请立即复制保存：</strong>
+        <code class="token-reveal__value" data-new-token-value>{{.NewToken}}</code>
+        <span class="muted-text">刷新或离开本页后将无法再次查看；丢失只能吊销后重新创建。</span>
+      </div>
+      <button type="button" class="btn btn--tonal btn--sm" data-copy-token="{{.NewToken}}">{{icon "copy" "icon--sm"}}复制令牌</button>
+    </div>
+    {{end}}
+    <form class="form form--inline" action="/settings/tokens" method="post" novalidate>
+      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+      <label class="field field--grow">
+        <span class="field__label">新令牌名称 <em>1–40 字符，例如「手机快捷指令」</em></span>
+        <input class="text-input" type="text" name="name" maxlength="40" required placeholder="令牌用途">
+      </label>
+      <button class="btn btn--filled" type="submit">{{icon "add" "icon--sm"}}创建令牌</button>
+    </form>
+    {{if .Tokens}}
+    <ul class="token-list" data-token-list>
+      {{range .Tokens}}
+      <li class="token-row{{if not .IsActive}} is-revoked{{end}}" data-token-id="{{.ID}}">
+        <div class="token-row__main">
+          <span class="token-row__name">{{.Name}}</span>
+          <span class="token-row__status{{if .IsActive}} is-active{{else}} is-revoked{{end}}">{{.StatusLabel}}</span>
+        </div>
+        <div class="token-row__meta">
+          <code>{{.Prefix}}…</code>
+          <span>创建于 {{.CreatedText}}</span>
+          <span>最近使用：{{.LastUsedText}}</span>
+        </div>
+        {{if .IsActive}}<button type="button" class="btn btn--text btn--sm token-row__revoke" data-token-revoke="{{.ID}}" data-token-name="{{.Name}}">{{icon "delete" "icon--sm"}}吊销</button>{{end}}
+      </li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p class="muted-text">还没有创建过 API 令牌。</p>
+    {{end}}
+    <form id="token-revoke-form" action="/settings/tokens/0/revoke" method="post" hidden>
+      <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+    </form>
   </section>
 </div>
 {{end}}

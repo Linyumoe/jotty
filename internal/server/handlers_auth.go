@@ -375,17 +375,22 @@ func (a *App) handleRecoverPost(w http.ResponseWriter, r *http.Request) {
 // SettingsPage is the account settings view model.
 type SettingsPage struct {
 	PageBase
-	GrantedTitles  []TitleView
-	CurrentTitleID int64
-	QuotaBytes     int64
-	UsedBytes      int64
-	UsedText       string
-	QuotaText      string
-	QuotaPercent   int
-	Errors         map[string]string
-	Values         map[string]string
-	Force          bool
+	GrantedTitles   []TitleView
+	CurrentTitleID  int64
+	QuotaBytes      int64
+	UsedBytes       int64
+	UsedText        string
+	QuotaText       string
+	QuotaPercent    int
+	Errors          map[string]string
+	Values          map[string]string
+	Force           bool
 	ShowRecoverHint bool
+	// M5: API tokens (list + one-time reveal) and recycle bin count.
+	Tokens       []TokenRow
+	NewToken     string
+	NewTokenName string
+	TrashCount   int
 }
 
 func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]string, vals map[string]string) *SettingsPage {
@@ -436,6 +441,41 @@ func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]stri
 		page.GrantedTitles = granted
 		if viewer.Title != nil {
 			page.CurrentTitleID = viewer.Title.ID
+		}
+		// M5: own API tokens + one-time reveal + own recycle bin count.
+		if sqlDB := a.DB(); sqlDB != nil {
+			loc := a.loc
+			now := time.Now()
+			if list, terr := store.ListAPITokens(r.Context(), sqlDB, viewer.ID); terr == nil {
+				for _, t := range list {
+					row := TokenRow{
+						ID:           t.ID,
+						Name:         t.Name,
+						Prefix:       t.TokenPrefix,
+						CreatedText:  formatAbs(parseStoredTime(t.CreatedAt), loc),
+						LastUsedText: "从未使用",
+						IsActive:     !t.RevokedAt.Valid,
+						Status:       "active",
+						StatusLabel:  "有效",
+					}
+					if t.LastUsedAt.Valid {
+						row.LastUsedText = relTime(parseStoredTime(t.LastUsedAt.String), now, loc)
+					}
+					if t.RevokedAt.Valid {
+						row.Status = "revoked"
+						row.StatusLabel = "已吊销"
+						row.IsActive = false
+					}
+					page.Tokens = append(page.Tokens, row)
+				}
+			}
+			if sec, ok := a.popOneTimeToken(viewer.ID); ok {
+				page.NewToken = sec.Token
+				page.NewTokenName = sec.Name
+			}
+			if n, cerr := store.CountTrash(r.Context(), sqlDB, viewer.ID, false); cerr == nil {
+				page.TrashCount = n
+			}
 		}
 	}
 	return page

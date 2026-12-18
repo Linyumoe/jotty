@@ -68,16 +68,28 @@ func CreateMemo(ctx context.Context, sqlDB *sql.DB, userID int64, content, visib
 	return res.LastInsertId()
 }
 
-// GetMemoByID returns a memo row by primary key (no visibility check — callers
-// must apply visibleTo before exposing it).
+// GetMemoByID returns a live memo row by primary key (no visibility check —
+// callers must apply visibleTo before exposing it). Soft-deleted memos (in the
+// recycle bin) are not returned; use MemoAuthorByID for audit/ownership lookups.
 func GetMemoByID(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
 }, id int64) (*Memo, error) {
-	m, err := scanMemo(q.QueryRowContext(ctx, `SELECT `+memoJoinCols+memoJoinFrom+` WHERE m.id = ?`, id))
+	m, err := scanMemo(q.QueryRowContext(ctx, `SELECT `+memoJoinCols+memoJoinFrom+` WHERE m.id = ? AND m.deleted_at IS NULL`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	return m, err
+}
+
+// MemoAuthorByID returns the author username of any memo row (including notes
+// in the recycle bin), for audit details; ErrNotFound when the row is gone.
+func MemoAuthorByID(ctx context.Context, sqlDB *sql.DB, id int64) (string, error) {
+	var username string
+	err := sqlDB.QueryRowContext(ctx, `SELECT u.username FROM memos m JOIN users u ON u.id = m.user_id WHERE m.id = ?`, id).Scan(&username)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	return username, err
 }
 
 // CanSee implements the unified visibleTo(viewer) rule (SPEC §3.4).

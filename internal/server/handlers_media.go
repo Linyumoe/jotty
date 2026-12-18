@@ -406,6 +406,61 @@ func (a *App) handleMediaUpload(w http.ResponseWriter, r *http.Request) {
 	writeMediaResult(w, http.StatusOK, out)
 }
 
+// bindImagesWithScope binds the viewer's pending images to a memo and keeps
+// the files on disk consistent with the target visibility scope: pending images
+// uploaded under another visibility are moved between uploads/ and
+// private_uploads/ before the rows are updated, and moved back if binding
+// fails. A missing/foreign/bound/duplicate key fails without touching anything.
+func (a *App) bindImagesWithScope(ctx context.Context, sqlDB *sql.DB, memoID, userID int64, keys []string, scope string) error {
+	if len(keys) == 0 {
+		return nil
+	}
+	if len(keys) > 4 {
+		return errors.New("too many images")
+	}
+	dirFor := func(s string) string {
+		if s == "private" {
+			return "private_uploads"
+		}
+		return "uploads"
+	}
+	seen := map[string]bool{}
+	type moveOp struct{ from, to, key string }
+	var toMove []moveOp
+	for _, key := range keys {
+		if seen[key] {
+			return errors.New("duplicate image key")
+		}
+		seen[key] = true
+		row, err := store.GetImageByKey(ctx, sqlDB, key)
+		if err != nil || row.UserID != userID || row.MemoID.Valid {
+			return errors.New("image not found or not pending")
+		}
+		if row.StorageScope != scope {
+			toMove = append(toMove, moveOp{dirFor(row.StorageScope), dirFor(scope), row.BaseKey})
+		}
+	}
+	var moved []moveOp
+	rollback := func() {
+		for i := len(moved) - 1; i >= 0; i-- {
+			m := moved[i]
+			_ = media.MoveDir(a.DataDir(), m.to, m.from, m.key)
+		}
+	}
+	for _, m := range toMove {
+		if err := media.MoveDir(a.DataDir(), m.from, m.to, m.key); err != nil {
+			rollback()
+			return err
+		}
+		moved = append(moved, m)
+	}
+	if err := store.BindPendingImages(ctx, sqlDB, memoID, userID, keys, scope); err != nil {
+		rollback()
+		return err
+	}
+	return nil
+}
+
 func (a *App) rollbackUploaded(keys []string, scope string) {
 	for _, k := range keys {
 		_ = media.RemoveDir(a.DataDir(), scope, k)

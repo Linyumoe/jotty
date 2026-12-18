@@ -40,7 +40,7 @@
         </div>
         {{end}}
       </div>
-      <p class="muted-text bar-chart__foot">共 {{.NoteCount}} 条笔记 · 成员 {{.UserCount}} 位 · 演示数据与真实数据一并统计</p>
+      <p class="muted-text bar-chart__foot">共 {{.NoteCount}} 条笔记 · 成员 {{.UserCount}} 位（仅统计真实数据，回收站内笔记不计入）</p>
     </section>
 
     <section class="admin-card surface-card" aria-labelledby="dash-logs">
@@ -64,6 +64,25 @@
       </ul>
     </section>
   </div>
+
+  <section class="admin-card surface-card visit-card" aria-labelledby="dash-visits">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="dash-visits">{{icon "shield" "icon--sm"}}<span>访问统计（近 7 天）</span></h2>
+      <span class="muted-text">无 Cookie · 每日盐哈希 IP+UA，不保存原始 IP · 保留 90 天</span>
+    </div>
+    <div class="visit-rows">
+      {{range .VisitRows}}
+      <div class="visit-row{{if .Today}} is-today{{end}}" data-visit-row>
+        <span class="visit-row__day">{{.Label}}{{if .Today}} · 今天{{end}}</span>
+        <span class="visit-row__bars">
+          <span class="visit-row__bar visit-row__bar--pv" title="PV {{.PV}}"><span class="visit-row__fill" data-pct="{{.PctPV}}" style="width: {{.PctPV}}%"></span><span class="visit-row__num">{{.PV}} PV</span></span>
+          <span class="visit-row__bar visit-row__bar--uv" title="UV {{.UV}}"><span class="visit-row__fill" data-pct="{{.PctUV}}" style="width: {{.PctUV}}%"></span><span class="visit-row__num">{{.UV}} UV</span></span>
+        </span>
+      </div>
+      {{end}}
+    </div>
+    <p class="muted-text visit-card__foot">近 {{.TotalDays}} 天累计 PV {{.TotalPV}} · UV {{.TotalUV}} · 成功登录累计 {{.LoginCount}} 次 · 当前有效会话 {{.SessionCount}} · 回收站 {{.TrashCount}} 条 · <a class="link-btn" href="/admin/recycle">管理回收站{{icon "arrow_forward" "icon--xs"}}</a></p>
+  </section>
 
   <section class="admin-card surface-card" aria-labelledby="dash-recent">
     <div class="admin-card__head">

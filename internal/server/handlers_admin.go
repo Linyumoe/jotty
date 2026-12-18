@@ -102,6 +102,16 @@ type AdminBar struct {
 	Today bool
 }
 
+// VisitRow is one day of the cookie-less PV/UV visit statistics (M5).
+type VisitRow struct {
+	Label string
+	PV    int
+	UV    int
+	PctPV int
+	PctUV int
+	Today bool
+}
+
 // AdminDashboardPage is the overview page model.
 type AdminDashboardPage struct {
 	PageBase
@@ -113,6 +123,16 @@ type AdminDashboardPage struct {
 	SiteTitle string
 	UserCount int
 	NoteCount int
+	// M5: recycle bin + cookie-less visit statistics + login overview.
+	TrashCount   int
+	VisitRows    []VisitRow
+	TodayPV      int
+	TodayUV      int
+	TotalPV      int
+	TotalUV      int
+	TotalDays    int
+	LoginCount   int
+	SessionCount int
 }
 
 func (a *App) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
@@ -124,20 +144,13 @@ func (a *App) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
 	realUsers, _ := store.ListUsers(r.Context(), a.DB())
 	userCount := len(realUsers)
 	imageCount := 0
-	reactionCount := 0
 	if images, err := store.ListAllImages(r.Context(), a.DB()); err == nil {
 		imageCount = len(images)
-	}
-	if rc, err := store.ListAllReactionCounts(r.Context(), a.DB()); err == nil {
-		for _, list := range rc {
-			for _, r := range list {
-				reactionCount += r.Count
-			}
-		}
 	}
 
 	// 7-day activity (visible notes per day in site tz).
 	today := time.Date(now.In(loc).Year(), now.In(loc).Month(), now.In(loc).Day(), 0, 0, 0, 0, loc)
+	todayKey := today.Format("2006-01-02")
 	dayCounts := map[string]int{}
 	for _, n := range notes {
 		dayCounts[n.CreatedAt.In(loc).Format("2006-01-02")]++
@@ -160,6 +173,52 @@ func (a *App) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
+	// M5: recycle bin count (owner scope: own + non-private others).
+	trashCount := 0
+	if viewer != nil && a.DB() != nil {
+		if n, err := store.CountTrash(r.Context(), a.DB(), viewer.ID, true); err == nil {
+			trashCount = n
+		}
+	}
+
+	// M5: cookie-less PV/UV statistics (last 90 days retained; 7 days shown).
+	statsByDay := map[string]store.DailyStats{}
+	totalPV, totalUV := 0, 0
+	since90 := today.AddDate(0, 0, -89).Format("2006-01-02")
+	if a.DB() != nil {
+		if rows, err := store.ListDailyStats(r.Context(), a.DB(), since90, todayKey); err == nil {
+			for _, row := range rows {
+				statsByDay[row.Date] = row
+				totalPV += row.PV
+				totalUV += row.UV
+			}
+		}
+	}
+	var visits []VisitRow
+	maxPV, maxUV := 1, 1
+	for i := 6; i >= 0; i-- {
+		d := today.AddDate(0, 0, -i)
+		key := d.Format("2006-01-02")
+		s := statsByDay[key]
+		if s.PV > maxPV {
+			maxPV = s.PV
+		}
+		if s.UV > maxUV {
+			maxUV = s.UV
+		}
+		visits = append(visits, VisitRow{Label: d.Format("1/2"), PV: s.PV, UV: s.UV, Today: i == 0})
+	}
+	for i := range visits {
+		visits[i].PctPV = visits[i].PV * 100 / maxPV
+		visits[i].PctUV = visits[i].UV * 100 / maxUV
+	}
+	todayStats := statsByDay[todayKey]
+	loginCount, sessionCount := 0, 0
+	if a.DB() != nil {
+		loginCount, _ = store.CountSuccessfulLogins(r.Context(), a.DB())
+		sessionCount, _ = store.CountActiveSessions(r.Context(), a.DB(), now)
+	}
+
 	recent := notes
 	if len(recent) > 5 {
 		recent = recent[:5]
@@ -171,14 +230,25 @@ func (a *App) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
 		NoteCount: len(notes),
 		Stats: []AdminStat{
 			{Label: "成员", Value: itoa(userCount), Hint: "含站长与全部注册成员", Icon: "group"},
-			{Label: "笔记", Value: itoa(len(notes)), Hint: "当前可见范围（不含他人仅自己）", Icon: "article"},
-			{Label: "图片", Value: itoa(imageCount), Hint: "全部图片（含待发布）", Icon: "image"},
-			{Label: "表情反应", Value: itoa(reactionCount), Hint: "全站反应累计", Icon: "reaction"},
+			{Label: "笔记", Value: itoa(len(notes)), Hint: "当前可见范围（不含他人仅自己，已排除回收站）", Icon: "article"},
+			{Label: "图片", Value: itoa(imageCount), Hint: "全部图片（含待发布与回收站内）", Icon: "image"},
+			{Label: "回收站", Value: itoa(trashCount), Hint: "7 天内可恢复 / 彻底删除", Icon: "delete"},
+			{Label: "今日 PV", Value: itoa(todayStats.PV), Hint: "无 Cookie 页面访问量", Icon: "reaction"},
+			{Label: "今日 UV", Value: itoa(todayStats.UV), Hint: "每日盐哈希 IP+UA 去重", Icon: "shield"},
 		},
-		Bars:   bars,
-		MaxBar: maxCount,
-		Recent: recent,
-		Logs:   a.logRows(r, now, 6),
+		Bars:         bars,
+		MaxBar:       maxCount,
+		Recent:       recent,
+		Logs:         a.logRows(r, now, 6),
+		TrashCount:   trashCount,
+		VisitRows:    visits,
+		TodayPV:      todayStats.PV,
+		TodayUV:      todayStats.UV,
+		TotalPV:      totalPV,
+		TotalUV:      totalUV,
+		TotalDays:    len(statsByDay),
+		LoginCount:   loginCount,
+		SessionCount: sessionCount,
 	}
 	page.PageBase.AdminTab = "overview"
 	a.render(w, r, "admin_dashboard", http.StatusOK, page)

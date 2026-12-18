@@ -1,0 +1,17 @@
+{{define "page"}}
+<div class="admin-page admin-recycle">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">{{icon "delete"}}<span>回收站</span></h1>
+      <p class="page-sub">已移入回收站的笔记会保留 7 天，期间可恢复或彻底删除；不含其他成员的「仅自己」笔记。</p>
+    </div>
+    <div class="page-head__actions">
+      <a class="btn btn--tonal btn--sm" href="/admin/notes">{{icon "article" "icon--sm"}}内容管理</a>
+      <a class="btn btn--outlined btn--sm" href="/admin">{{icon "dashboard" "icon--sm"}}后台概览</a>
+    </div>
+  </header>
+  {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  <div class="info-strip">{{icon "info" "icon--sm"}}<span>共 {{.Total}} 条已删除笔记。彻底删除会移除数据库记录并清理图片文件；超过 7 天的笔记由每日维护任务自动清理。</span></div>
+  {{template "recycle_list" (dict "Items" .Items "RecycleAction" "/admin/recycle/action" "CSRFToken" .CSRFToken)}}
+</div>
+{{end}}

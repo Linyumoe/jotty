@@ -14,7 +14,7 @@
   </header>
   {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
 
-  <div class="info-strip">{{icon "info" "icon--sm"}}<span>共 {{.Total}} 条{{if .Query}}（关键词：{{.Query}}）{{end}}。他人「仅自己」的笔记永远不会出现在这里；删除操作即时永久生效并清理关联图片文件，同时写入操作日志。</span></div>
+  <div class="info-strip">{{icon "info" "icon--sm"}}<span>共 {{.Total}} 条{{if .Query}}（关键词：{{.Query}}）{{end}}。他人「仅自己」的笔记永远不会出现在这里；删除会把笔记移入回收站（保留 7 天，可恢复或彻底删除，彻底删除时清理图片文件），同时写入操作日志。</span></div>
 
   <div class="admin-notes-list" data-admin-notes>
     {{range .Notes}}{{template "note_card" .}}{{else}}

@@ -37,7 +37,7 @@
   }
 
   var TAB_ORDER = ['/admin', '/admin/site', '/admin/appearance', '/admin/storage', '/admin/members',
-    '/admin/titles', '/admin/notes', '/admin/export', '/admin/logs', '/admin/system'];
+    '/admin/titles', '/admin/notes', '/admin/recycle', '/admin/export', '/admin/logs', '/admin/system'];
   function tabIndex(path) { return TAB_ORDER.indexOf(path); }
 
   function currentShell() {

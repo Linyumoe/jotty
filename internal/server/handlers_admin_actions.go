@@ -306,23 +306,13 @@ func (a *App) handleAdminNotesAction(w http.ResponseWriter, r *http.Request) {
 		redirect("note_missing")
 		return
 	}
-	imageRows, _ := store.ListImagesByMemo(r.Context(), sqlDB, id)
-	if existing.UserID == owner.ID {
-		err = store.DeleteMemo(r.Context(), sqlDB, id, owner.ID)
-	} else {
-		err = store.DeleteMemoAsOwner(r.Context(), sqlDB, id, owner.ID)
-	}
-	if err != nil {
+	// M5: content deletion moves the note to the recycle bin (7-day retention);
+	// files and rows are only removed on purge (from /admin/recycle).
+	if err := store.SoftDeleteMemo(r.Context(), sqlDB, id, owner.ID, true); err != nil {
 		redirect("note_missing")
 		return
 	}
-	for _, im := range imageRows {
-		scope := "uploads"
-		if im.StorageScope == "private" {
-			scope = "private_uploads"
-		}
-		_ = media.RemoveDir(a.DataDir(), scope, im.BaseKey)
-	}
-	a.adminLog(r, "note.delete", fmt.Sprintf("删除笔记 #%d（作者 @%s，%d 张图片）", id, existing.Username, len(imageRows)))
+	_ = existing
+	a.adminLog(r, "note.delete", fmt.Sprintf("将笔记 #%d（作者 @%s）移入回收站", id, existing.Username))
 	redirect("note_deleted")
 }

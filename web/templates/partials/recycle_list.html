@@ -1,0 +1,33 @@
+{{define "recycle_list"}}
+<div class="recycle-list" data-recycle-list>
+  {{range .Items}}
+  <article class="recycle-item surface-card" data-recycle-id="{{.ID}}">
+    <div class="recycle-item__head">
+      <span class="vis-tag vis-tag--{{.Visibility}}">{{icon .VisibilityIcon "icon--xs"}}<span>{{.VisibilityLabel}}</span></span>
+      <span class="recycle-item__author">@{{.AuthorHandle}}{{if ne .Author .AuthorHandle}} · {{.Author}}{{end}}</span>
+      <time class="recycle-item__time" title="{{.DeletedAbs}}">删除于 {{.DeletedText}}</time>
+      <span class="recycle-item__left{{if .Expiring}} is-expiring{{end}}">{{if .Expiring}}即将清理{{else}}剩 {{.DaysLeft}} 天{{end}}</span>
+    </div>
+    <p class="recycle-item__text">{{.Excerpt}}</p>
+    <div class="recycle-item__foot">
+      <span class="muted-text">笔记 #{{.ID}}{{if .ImageCount}} · {{.ImageCount}} 张图片{{end}}{{if .IsOwn}} · 我的笔记{{end}}</span>
+      <span class="recycle-item__actions">
+        <button type="button" class="btn btn--outlined btn--sm" data-recycle-action="restore" data-note-id="{{.ID}}">{{icon "refresh" "icon--sm"}}恢复</button>
+        <button type="button" class="btn btn--text btn--sm recycle-item__purge" data-recycle-action="purge" data-note-id="{{.ID}}">{{icon "delete" "icon--sm"}}彻底删除</button>
+      </span>
+    </div>
+  </article>
+  {{else}}
+  <div class="empty-state">
+    <div class="empty-state__art">{{icon "delete"}}</div>
+    <h3 class="empty-state__title">回收站是空的</h3>
+    <p class="empty-state__text">删除的笔记会在这里保留 7 天，期间可以随时恢复；到期后会自动彻底删除并清理图片文件。</p>
+  </div>
+  {{end}}
+</div>
+<form id="recycle-action-form" action="{{.RecycleAction}}" method="post" hidden>
+  <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
+  <input type="hidden" name="action" value="">
+  <input type="hidden" name="note_id" value="">
+</form>
+{{end}}

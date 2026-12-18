@@ -102,7 +102,7 @@ func (a *App) handleMemoCreate(w http.ResponseWriter, r *http.Request) {
 		if visibility != "public" {
 			scope = "private"
 		}
-		if berr := store.BindPendingImages(r.Context(), sqlDB, id, u.ID, imageKeys, scope); berr != nil {
+		if berr := a.bindImagesWithScope(r.Context(), sqlDB, id, u.ID, imageKeys, scope); berr != nil {
 			// Roll back the memo so pending images are not orphaned by a bad bind.
 			_, _ = sqlDB.ExecContext(r.Context(), `DELETE FROM memos WHERE id = ? AND user_id = ?`, id, u.ID)
 			writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "图片绑定失败，请重试"})
@@ -245,7 +245,7 @@ func (a *App) handleMemoEdit(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if len(imageKeys) > 0 {
-		if err := store.BindPendingImages(r.Context(), sqlDB, id, u.ID, imageKeys, scopeOfVisibility(newScope)); err != nil {
+		if err := a.bindImagesWithScope(r.Context(), sqlDB, id, u.ID, imageKeys, scopeOfVisibility(newScope)); err != nil {
 			writeMemoResult(w, http.StatusBadRequest, memoMutateResult{Message: "图片绑定失败"})
 			return
 		}
@@ -253,8 +253,10 @@ func (a *App) handleMemoEdit(w http.ResponseWriter, r *http.Request) {
 	writeMemoResult(w, http.StatusOK, memoMutateResult{OK: true, ID: id, Message: "已保存"})
 }
 
-// handleMemoDelete removes a memo the viewer may delete: the author, or owner
-// for any note that is not another user's private note (POST /memo/{id}/delete).
+// handleMemoDelete moves a memo the viewer may delete (the author, or owner
+// for any note that is not another user's private note) to the recycle bin
+// (POST /memo/{id}/delete). M5: soft delete — restorable/purgeable for 7 days;
+// files stay on disk until the note is permanently removed.
 func (a *App) handleMemoDelete(w http.ResponseWriter, r *http.Request) {
 	u := userFromCtx(r)
 	if u == nil {
@@ -275,38 +277,18 @@ func (a *App) handleMemoDelete(w http.ResponseWriter, r *http.Request) {
 		writeMemoResult(w, http.StatusNotFound, memoMutateResult{Message: "笔记不存在或无权删除"})
 		return
 	}
-	// M3: capture image rows before the FK cascade removes them, so files and
-	// quota are released immediately after a successful delete.
-	imageRows, imgErr := store.ListImagesByMemo(r.Context(), sqlDB, id)
-	imageKeys := map[string]string{}
-	if imgErr == nil {
-		for _, im := range imageRows {
-			scope := "uploads"
-			if im.StorageScope == "private" {
-				scope = "private_uploads"
-			}
-			imageKeys[im.BaseKey] = scope
-		}
-	}
-	if existing.UserID == u.ID {
-		err = store.DeleteMemo(r.Context(), sqlDB, id, u.ID)
-	} else if u.IsOwner() {
-		err = store.DeleteMemoAsOwner(r.Context(), sqlDB, id, u.ID)
-	} else {
+	if existing.UserID != u.ID && !u.IsOwner() {
 		writeMemoResult(w, http.StatusForbidden, memoMutateResult{Message: "无权删除他人的笔记"})
 		return
 	}
-	if err != nil {
+	if err := store.SoftDeleteMemo(r.Context(), sqlDB, id, u.ID, u.IsOwner()); err != nil {
 		writeMemoResult(w, http.StatusNotFound, memoMutateResult{Message: "笔记不存在或无权删除"})
 		return
 	}
-	for key, scope := range imageKeys {
-		_ = media.RemoveDir(a.DataDir(), scope, key)
-	}
 	if u.IsOwner() && existing.UserID != u.ID {
-		a.adminLog(r, "note.delete", "删除笔记 #"+int64Str(id)+"（作者 @"+existing.Username+"）")
+		a.adminLog(r, "note.delete", "将笔记 #"+int64Str(id)+"（作者 @"+existing.Username+"）移入回收站")
 	}
-	writeMemoResult(w, http.StatusOK, memoMutateResult{OK: true, ID: id, Message: "笔记已删除"})
+	writeMemoResult(w, http.StatusOK, memoMutateResult{OK: true, ID: id, Message: "笔记已移入回收站，7 天内可恢复"})
 }
 
 // handleMemoPin toggles pinned state on the author's own memo (POST /memo/{id}/pin).

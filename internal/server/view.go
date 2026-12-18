@@ -959,9 +959,27 @@ func flashFor(code string) string {
 	case "member_error":
 		return "操作失败，请稍后重试"
 	case "note_deleted":
-		return "笔记已永久删除，关联图片文件已清理"
+		return "笔记已移入回收站，7 天内可恢复或彻底删除"
 	case "note_missing":
 		return "笔记不存在或无权删除"
+	case "note_restored":
+		return "笔记已从回收站恢复"
+	case "note_purged":
+		return "笔记已彻底删除，关联图片文件已清理"
+	case "note_trash_missing":
+		return "回收站中没有这条笔记（可能已恢复、已彻底删除或无权操作）"
+	case "token_created":
+		return "API 令牌已创建，请立即复制保存——它只显示这一次"
+	case "token_revoked":
+		return "API 令牌已吊销"
+	case "token_name_invalid":
+		return "令牌名称需为 1–40 个可见字符"
+	case "token_limit":
+		return "每个账号最多保留 10 个有效令牌，请先吊销不用的令牌"
+	case "token_missing":
+		return "令牌不存在或无权操作"
+	case "token_error":
+		return "令牌操作失败，请稍后重试"
 	case "title_worn":
 		return "头衔已更新"
 	case "export_ready":

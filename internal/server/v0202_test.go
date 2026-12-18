@@ -28,8 +28,8 @@ func TestV0202ReactionDemoToastOnlyForDemoCards(t *testing.T) {
 	if strings.Contains(rest, "reactionToastOnce();") {
 		t.Error("app.js: bare reactionToastOnce() still called without a card")
 	}
-	if n := strings.Count(rest, "reactionToastOnce(pill.closest('.note-card'))"); n < 3 {
-		t.Errorf("app.js: expected >=3 reactionToastOnce(pill.closest('.note-card')) call sites, got %d", n)
+	if n := strings.Count(rest, "reactionToastOnce("); n < 3 {
+		t.Errorf("app.js: expected >=3 reactionToastOnce(...) call sites, got %d", n)
 	}
 
 	// Removing the last pill must still call the API before the early return

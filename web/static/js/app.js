@@ -1221,8 +1221,10 @@ async function memoPOST(url, payload) {
   return data || {};
 }
 
-// M2: a card is a persisted real note only when it has a numeric id and is not
-// flagged as a demo/local card. Demo notes keep preview-only behaviour.
+// Single source of truth for the "real persisted note vs preview-only demo
+// card" branch: a card is real only when it is not flagged as demo/local and
+// carries a numeric server note id. Every optimistic mutation, toast and
+// persistence decision must go through this predicate.
 function isRealNote(card) {
   if (!card) return false;
   if (card.dataset.demo === '1' || card.dataset.localNote) return false;
@@ -1466,10 +1468,6 @@ function cancelInlineEditor(card) {
   const slot = $('.editor-slot', card);
   if (slot) slot.remove();
   card.classList.remove('is-editing');
-  const noteId = card.dataset.noteId;
-  if (noteId && pendingReactions.size) {
-    // keep reactions map; it is keyed by note id
-  }
 }
 
 function openInlineEditor(card) {
@@ -1544,10 +1542,9 @@ async function publishEditor(editor) {
     // M3: only successfully uploaded images (with a server key) are bound.
     const imageKeys = editorImages.filter((im) => im.key).map((im) => im.key);
     // M2: real notes persist; locally-created demo cards keep preview-only behaviour.
-    let saved = null;
     if (isReal) {
       try {
-        saved = await memoPOST('/memo/' + encodeURIComponent(noteId) + '/edit', { content, visibility: st.vis || 'public', imageKeys });
+        await memoPOST('/memo/' + encodeURIComponent(noteId) + '/edit', { content, visibility: st.vis || 'public', imageKeys });
       } catch (err) {
         setPublishState(btn, 'idle');
         toast(navigator.onLine === false ? '当前离线：草稿已保存在本机，联网后再保存' : (err.message || '保存失败，请稍后重试'), 'error');
@@ -1570,12 +1567,11 @@ async function publishEditor(editor) {
       await new Promise((resolve) => setTimeout(resolve, reduceMotion() ? 80 : 560));
       closeInlineEditor(editor);
       setPublishState(btn, 'idle');
-      toast(saved ? '已保存' : '演示模式：编辑已在页面预览，刷新后不会保存', saved ? 'success' : 'info');
-      showFlashForDemo();
+      toast(isReal ? '已保存' : '演示模式：编辑已在页面预览，刷新后不会保存', isReal ? 'success' : 'info');
       return;
     }
     // M2: persist the new note first so the card can carry its real id.
-    saved = null;
+    let saved = null;
     if (boot.viewer) {
       try {
         saved = await memoPOST('/memo/new', { content, visibility: st.vis || 'public', imageKeys });
@@ -1636,18 +1632,12 @@ async function publishEditor(editor) {
     await new Promise((resolve) => setTimeout(resolve, reduceMotion() ? 80 : 620));
     resetEditorAfterPublish(editor);
     setPublishState(btn, 'idle');
-    toast(saved ? '笔记已发布' : '演示模式：已在新卡片中预览，M1 不写入数据库', saved ? 'success' : 'info');
-    showFlashForDemo();
+    const real = isRealNote(card);
+    toast(real ? '笔记已发布' : '演示模式：已在新卡片中预览，刷新后不会保存', real ? 'success' : 'info');
   } catch (err) {
     setPublishState(btn, 'idle');
     toast(navigator.onLine === false ? '当前离线：草稿已保存在本机，联网后再发布' : (err.message || '发布失败，请稍后重试'), 'error');
   }
-}
-
-let demoFlashShown = false;
-function showFlashForDemo() {
-  if (demoFlashShown) return;
-  demoFlashShown = true;
 }
 
 let editorsMqBound = false;
@@ -2144,7 +2134,6 @@ async function togglePin(card, btn) {
   if (marker) marker.hidden = !next;
   card.dataset.pinned = next ? '1' : '0';
   card.classList.toggle('is-pinned', next);
-  triggerPillInCard(card, next ? '已置顶' : '已取消置顶');
   const list = card.closest('.tl-group__notes') || card.parentElement;
   if (list) {
     flipReorder(list, () => {
@@ -2158,13 +2147,6 @@ async function togglePin(card, btn) {
   }
   toast(isRealNote(card) ? (next ? '已置顶' : '已取消置顶') : '演示模式：置顶仅在本页预览，刷新后不会保存', 'info', 2400);
 }
-
-function triggerPillInCard(card, text) {
-  // Small inline feedback: reuse toast only when explicitly requested.
-  void card; void text;
-}
-
-const pendingReactions = new Map();
 
 function reactionGuestAllowed() {
   if (boot.viewer) return true;
@@ -2195,26 +2177,76 @@ function animateReactionPill(pill) {
   }
 }
 
-// M2: persist a reaction toggle for real notes (fire-and-forget, UI already updated).
+function clearReactionLeaving(pill) {
+  delete pill.dataset.leaving;
+  pill.style.transition = '';
+  pill.style.transform = '';
+  pill.style.opacity = '';
+  pill.style.pointerEvents = '';
+}
+
+function leaveReactionPill(pill, removeNow) {
+  pill.dataset.leaving = '1';
+  pill.style.pointerEvents = 'none';
+  if (reduceMotion()) {
+    pill.style.transition = 'none';
+    pill.style.opacity = '0';
+    if (removeNow) pill.remove();
+    return;
+  }
+  pill.style.transition = 'transform 180ms ease, opacity 180ms ease';
+  pill.style.transform = 'scale(0.6)';
+  pill.style.opacity = '0';
+  if (removeNow) setTimeout(() => pill.remove(), 180);
+}
+
+function restoreReactionPill(pill, prev) {
+  clearReactionLeaving(pill);
+  if (prev && prev.created) { pill.remove(); return; }
+  const state = prev || { active: false, count: 0 };
+  setPillState(pill, state.active, state.count);
+  pill.classList.remove('is-bouncing');
+  const countEl = $('.reaction-pill__count', pill);
+  if (countEl) countEl.classList.remove('is-rolling');
+}
+
+// M2: persist a reaction toggle for real notes. The pill stays pending until
+// the server answers (serialising rapid clicks on the same pill); success
+// reconciles aria-pressed/count with the server, failure rolls the optimistic
+// UI back and shows an error toast instead of silently diverging.
 function persistReaction(pill, active) {
   const card = pill.closest('.note-card');
   const noteId = card && card.dataset.noteId;
   if (!isRealNote(card)) return;
+  const prev = pill._reactionPrev || null;
+  pill.dataset.pending = '1';
   memoPOST('/memo/' + encodeURIComponent(noteId) + '/react', { emoji: pill.dataset.emoji })
     .then((data) => {
-      if (data && typeof data.count === 'number') {
-        pill.dataset.count = String(data.count);
-        const c = $('.reaction-pill__count', pill);
-        if (c) c.textContent = String(data.count);
-      }
-      void active;
+      delete pill.dataset.pending;
+      delete pill._reactionPrev;
+      if (!pill.isConnected) return;
+      const nextActive = data && typeof data.active === 'boolean' ? data.active : active;
+      const nextCount = data && typeof data.count === 'number'
+        ? data.count
+        : (parseInt(pill.dataset.count || '0', 10) || 0);
+      if (nextCount <= 0) { pill.remove(); return; }
+      clearReactionLeaving(pill);
+      setPillState(pill, nextActive, nextCount);
     })
-    .catch(() => { /* keep optimistic UI */ });
+    .catch((err) => {
+      delete pill.dataset.pending;
+      delete pill._reactionPrev;
+      if (!pill.isConnected) return;
+      restoreReactionPill(pill, prev);
+      const offline = navigator.onLine === false;
+      toast(offline ? '当前离线：表情反应未保存，请稍后重试' : ((err && err.message) || '表情反应保存失败，请稍后重试'), 'error');
+    });
 }
 
 function setPillState(pill, active, count) {
   pill.setAttribute('aria-pressed', active ? 'true' : 'false');
   pill.dataset.count = String(count);
+  pill.setAttribute('aria-label', `${pill.dataset.emoji || ''} ${count} 个反应`);
   const countEl = $('.reaction-pill__count', pill);
   if (countEl) countEl.textContent = String(count);
 }
@@ -2224,8 +2256,11 @@ function toggleReactionPill(pill) {
     toast('站长已关闭匿名表情反应，登录后即可使用', 'info');
     return;
   }
+  if (pill.dataset.pending === '1' || pill.dataset.leaving === '1') return;
+  const card = pill.closest('.note-card');
   const active = pill.getAttribute('aria-pressed') === 'true';
   let count = parseInt(pill.dataset.count || '0', 10) || 0;
+  pill._reactionPrev = { active, count };
   if (active) {
     count = Math.max(0, count - 1);
     // v0.20.2: persist BEFORE any removal — removing the last pill used to
@@ -2233,15 +2268,10 @@ function toggleReactionPill(pill) {
     // a reload. persistReaction needs the pill still attached to its card.
     persistReaction(pill, false);
     if (count === 0) {
-      if (!reduceMotion()) {
-        pill.style.transition = 'transform 180ms ease, opacity 180ms ease';
-        pill.style.transform = 'scale(0.6)';
-        pill.style.opacity = '0';
-        setTimeout(() => pill.remove(), 180);
-      } else {
-        pill.remove();
-      }
-      reactionToastOnce(pill.closest('.note-card'));
+      // Real notes stay in the DOM (invisible) until the server confirms, so
+      // a failed request can restore the pill without losing its place.
+      leaveReactionPill(pill, !isRealNote(card));
+      reactionToastOnce(card);
       return;
     }
     setPillState(pill, false, count);
@@ -2251,7 +2281,7 @@ function toggleReactionPill(pill) {
     persistReaction(pill, true);
   }
   animateReactionPill(pill);
-  reactionToastOnce(pill.closest('.note-card'));
+  reactionToastOnce(card);
 }
 
 let openReactionPicker = null;
@@ -2310,11 +2340,7 @@ function showReactionPicker(btn) {
 function handlePickReaction(reactions, emoji) {
   const existing = $$('.reaction-pill', reactions).find((p) => p.dataset.emoji === emoji);
   if (existing) {
-    if (existing.getAttribute('aria-pressed') === 'true') {
-      toggleReactionPill(existing);
-    } else {
-      toggleReactionPill(existing);
-    }
+    toggleReactionPill(existing);
     return;
   }
   const addBtn = $('.reaction-add', reactions);
@@ -2325,6 +2351,7 @@ function handlePickReaction(reactions, emoji) {
     el('span', { class: 'reaction-pill__emoji', text: emoji }),
     el('span', { class: 'reaction-pill__count', text: '1' })
   );
+  pill._reactionPrev = { active: false, count: 0, created: true };
   if (addBtn) reactions.insertBefore(pill, addBtn);
   else reactions.appendChild(pill);
   animateReactionPill(pill);
@@ -2333,7 +2360,7 @@ function handlePickReaction(reactions, emoji) {
 }
 
 function initReactions() {
-  // Restore counts from DOM into map (not strictly needed, DOM is source of truth).
+  // The DOM is the source of truth; just backfill data-count from the label.
   $$('.reaction-pill').forEach((p) => {
     if (!p.dataset.count) p.dataset.count = $('.reaction-pill__count', p)?.textContent || '0';
   });

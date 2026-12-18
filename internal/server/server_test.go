@@ -274,7 +274,9 @@ func TestAuthCSRFPreviewAndSettings(t *testing.T) {
 	if err != nil {
 		t.Fatalf("preview request: %v", err)
 	}
-	var out struct{ HTML string `json:"html"` }
+	var out struct {
+		HTML string `json:"html"`
+	}
 	_ = json.NewDecoder(presp.Body).Decode(&out)
 	presp.Body.Close()
 	if presp.StatusCode != 200 || !strings.Contains(out.HTML, "<strong>ok</strong>") || !strings.Contains(out.HTML, "<sup>sup</sup>") || strings.Contains(strings.ToLower(out.HTML), "<script") || strings.Contains(strings.ToLower(out.HTML), "javascript:") {

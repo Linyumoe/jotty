@@ -87,7 +87,7 @@ func TestV328MenuViewportPlacement(t *testing.T) {
 	place := funcBody(js, "function placeNoteMenu(", "function openNoteMenuFrom")
 
 	for _, needle := range []string{
-		"trigger.getBoundingClientRect()", // anchor = real trigger rect
+		"trigger.getBoundingClientRect()",  // anchor = real trigger rect
 		"const gap = 6, M = 12",            // 12px viewport margin
 		"let dir = 'down'",                 // default DOWN (card top-right anchor)
 		"if (ph > below && above > below)", // flip UP only when below can't fit

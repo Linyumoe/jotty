@@ -372,12 +372,12 @@ func InsertAdminLog(ctx context.Context, sqlDB *sql.DB, userID int64, action, de
 
 // ListAdminLogs returns the most recent logs with the actor username.
 type AdminLogRow struct {
-	ID          int64
-	Username    string
-	Action      string
-	Detail      string
-	IP          string
-	CreatedAt   string
+	ID        int64
+	Username  string
+	Action    string
+	Detail    string
+	IP        string
+	CreatedAt string
 }
 
 // ListAdminLogs fetches recent logs (newest first).

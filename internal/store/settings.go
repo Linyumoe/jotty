@@ -10,20 +10,20 @@ import (
 
 // DefaultSettings holds fallback values for every settings key.
 var DefaultSettings = map[string]string{
-	"site_title":                 "Jotty 小记",
-	"site_subtitle":              "把零碎的念头，收进自己的小站",
-	"footer_note":                "",
-	"icp_number":                 "",
-	"police_number":              "",
-	"registration_open":          "1",
-	"allow_anon_reactions":       "1",
-	"allow_indexing":             "0",
-	"default_theme":              "system",
-	"default_seed_color":         "#6750A4",
-	"allow_theme_switch":         "1",
-	"default_user_quota_bytes":   "209715200",
-	"media_rate_per_min":         "60",
-	"media_rate_per_10min":       "600",
+	"site_title":               "Jotty 小记",
+	"site_subtitle":            "把零碎的念头，收进自己的小站",
+	"footer_note":              "",
+	"icp_number":               "",
+	"police_number":            "",
+	"registration_open":        "1",
+	"allow_anon_reactions":     "1",
+	"allow_indexing":           "0",
+	"default_theme":            "system",
+	"default_seed_color":       "#6750A4",
+	"allow_theme_switch":       "1",
+	"default_user_quota_bytes": "209715200",
+	"media_rate_per_min":       "60",
+	"media_rate_per_10min":     "600",
 }
 
 // SettingsOrder is the canonical key order for admin forms.

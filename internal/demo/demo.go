@@ -134,14 +134,14 @@ func New(now time.Time) *Dataset {
 	contents := parseNotesFile()
 
 	type meta struct {
-		id       int64
-		author   int64
-		offset   time.Duration // negative from now
-		months   int           // whole years back (for 那年今日)
-		vis      string
-		pinned   bool
-		imgs     []string
-		react    map[string]int
+		id     int64
+		author int64
+		offset time.Duration // negative from now
+		months int           // whole years back (for 那年今日)
+		vis    string
+		pinned bool
+		imgs   []string
+		react  map[string]int
 	}
 	metas := []meta{
 		{1001, 101, -25 * time.Minute, 0, "public", false, nil, map[string]int{"😍": 6, "👍": 4, "🌱": 2}},

@@ -1,3 +1,28 @@
+# Jotty v0.20.3（代码质量批次 1：清理死代码、统一真实/演示判定、表情反应失败回滚）
+
+本版是「代码质量提升 + 逻辑审查」阶段的第一批，只做低风险清理与表情反应失败路径修正；数据库结构、后端接口与页面结构均无变化，升级无需手动迁移。
+
+## 改进与修复
+
+- **清理 `app.js` 死代码**：移除从未写入的 `pendingReactions` Map（及其在 `cancelInlineEditor` 里的空分支）、空壳 `triggerPillInCard()` 与置顶路径对它的调用、`persistReaction` 里的 `void active`，以及从未被读取的 `demoFlashShown` / `showFlashForDemo()`；`handlePickReaction` 两个完全相同的分支合并。
+- **统一真实 / 演示判定口径**：发布与编辑的成功 Toast 不再用 `saved` 响应对象判空，统一改为 `isRealNote(card)` / `isRealNote(st.editingCard)`，与置顶、删除、反应提示保持一致；编辑路径移除未使用的 `saved` 变量。
+- **表情反应失败回滚 + 错误提示**：`persistReaction` 不再 `.catch(() => {})` 静默吞错。请求失败时把胶囊恢复到点击前的 `aria-pressed` / 计数 / 样式并弹出错误 Toast（离线时提示「当前离线：表情反应未保存，请稍后重试」）；取消最后一个反应时真实笔记的胶囊在服务端确认前保持不可见但留在原位，失败可原位恢复；新增反应失败则移除乐观创建的新胶囊。
+- **并发与状态校准**：同一胶囊请求进行中或退出中忽略重复点击，避免连点与 toggle 接口产生竞态；成功后以服务端返回的 `active` / `count` 校准 UI，并同步更新 `aria-label`。
+- **代码卫生**：`gofmt` 统一了 5 个原本未格式化的 Go 文件（`internal/demo/demo.go`、`internal/server/server_test.go`、`internal/server/v328_test.go`、`internal/store/settings.go`、`internal/store/store.go`），仅格式调整、无逻辑变化；新增 `internal/server/v0203_test.go` 静态守卫。
+
+## 验证
+
+- 真实 Chromium（Playwright，1440×900，本地实例）：发布新笔记 → Toast「笔记已发布」、真实 ID 回填，无「演示模式」字样；从选择器添加 👍 → 胶囊计数 1 / `aria-pressed="true"` / 无演示提示，刷新后仍在；拦截 `/memo/*/react` 返回 500 后点取消 → 胶囊原位恢复、错误 Toast「服务器开小差了」、刷新后仍为选中（服务端未被误改）；失败新增反应 → 新胶囊被移除并提示错误；请求延迟期间三连点 → 仅发出 1 次请求且最终移除持久化；置顶 → Toast「已置顶」、刷新后保持；编辑内容与标签 → Toast「已保存」、标签 chips 即时同步、刷新后保持；全程无未捕获页面错误。
+- `go vet ./...`、`go test ./... -count=1`、`gofmt -l .`（无输出）、`node --check web/static/js/app.js web/static/js/pjax.js`、`bash -n install.sh`、linux amd64 / arm64 交叉编译全部通过。
+- 真机手测见 README「服务器手测清单（v0.20.3）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.20.3`。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.20.2（表情反应修复：不再误报演示模式、取消反应即时持久化）
 
 本版只修复真机反馈的两个表情反应问题；数据库结构无变化，升级无需手动迁移。

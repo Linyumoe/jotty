@@ -555,11 +555,51 @@ function initAvatarMenu() {
    Both clamp to the viewport and degrade under reduced motion.
    ========================================================================== */
 let openNoteMenu = null;
+
+/* v3.28 #58 — PORTAL the ⋮ menu to <body>. A card carries `contain: layout
+   style` and a hover `transform`; both make a descendant `position:fixed`
+   resolve against the CARD instead of the viewport (menu lands in the card
+   body) and trap its z-index in the card's stacking context (later cards
+   paint over it). Moving the panel out of the card to <body> removes both
+   problems at once. The trigger/panel association is by aria-controls, since
+   the DOM parent/child link no longer holds after the move. */
+const noteTriggerForPanel = (panel) =>
+  panel && panel.id ? $(`[data-note-more][aria-controls="${panel.id}"]`) : null;
+
+function portalNoteMenus(root = document) {
+  $$('[data-note-menu]', root).forEach((panel) => {
+    if (panel.parentElement === document.body) return;
+    // pjax DOM morph can re-insert a card's menu from the new document while a
+    // previously portaled copy with the same id still sits under <body>. Drop
+    // the stale one so getElementById() never resolves the wrong panel.
+    if (panel.id) {
+      const stale = document.querySelector(`body > [data-note-menu][id="${panel.id}"]`);
+      if (stale && stale !== panel) stale.remove();
+    }
+    // Remember the owning card BEFORE moving: once under <body>, a menu item's
+    // closest('.note-card') is null, and edit/pin/delete need that card.
+    const card = panel.closest('.note-card');
+    if (card && card.dataset.noteId) panel.dataset.cardId = card.dataset.noteId;
+    // Keep the trigger→panel link intact via aria-controls after the move.
+    const trigger = $('[data-note-more]', panel.parentElement);
+    if (trigger && panel.id) trigger.setAttribute('aria-controls', panel.id);
+    document.body.appendChild(panel);
+  });
+}
+// Resolve the card a (possibly portaled) menu item belongs to.
+function cardForActionEl(el) {
+  const direct = el.closest('.note-card');
+  if (direct) return direct;
+  const panel = el.closest('[data-note-menu]');
+  const id = panel && panel.dataset.cardId;
+  return id ? document.querySelector(`[data-note-id="${id}"]`) : null;
+}
+
 function closeNoteMenus(except) {
   $$('[data-note-menu]').forEach((m) => {
     if (m === except || m.hidden) return;
     m.hidden = true;
-    const trigger = $('[data-note-more]', m.parentElement);
+    const trigger = noteTriggerForPanel(m);
     if (trigger) trigger.setAttribute('aria-expanded', 'false');
   });
   if (openNoteMenu && openNoteMenu !== except) openNoteMenu = null;
@@ -580,27 +620,34 @@ function placeNoteMenu(panel, trigger) {
   panel.style.top = `${Math.round(top)}px`;
   panel.style.left = `${Math.round(left)}px`;
 }
+function openNoteMenuFrom(trigger) {
+  const panel = trigger.getAttribute('aria-controls')
+    ? document.getElementById(trigger.getAttribute('aria-controls'))
+    : $('[data-note-menu]', trigger.parentElement);
+  if (!panel || !panel.hasAttribute('data-note-menu')) return;
+  const willOpen = panel.hidden;
+  closeNoteMenus(panel);
+  panel.hidden = !willOpen;
+  trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+  if (willOpen) {
+    $$('.menu__item', panel).forEach((it, i) => it.style.setProperty('--mi', String(i)));
+    placeNoteMenu(panel, trigger);
+    openNoteMenu = panel;
+  } else {
+    openNoteMenu = null;
+  }
+}
 function initNoteMenus() {
+  // Portal once for SSR cards; new cards from the editor and pjax swaps re-run
+  // this via their own hooks below.
+  portalNoteMenus();
   document.addEventListener('click', (e) => {
     if (!(e.target instanceof Element)) return;
     const trigger = e.target.closest('[data-note-more]');
     if (trigger) {
       e.preventDefault();
       e.stopPropagation();
-      const wrap = trigger.parentElement;
-      const panel = $('[data-note-menu]', wrap);
-      if (!panel) return;
-      const willOpen = panel.hidden;
-      closeNoteMenus(panel);
-      panel.hidden = !willOpen;
-      trigger.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
-      if (willOpen) {
-        $$('.menu__item', panel).forEach((it, i) => it.style.setProperty('--mi', String(i)));
-        placeNoteMenu(panel, trigger);
-        openNoteMenu = panel;
-      } else {
-        openNoteMenu = null;
-      }
+      openNoteMenuFrom(trigger);
       return;
     }
     // A menu item click closes the menu after the [data-action] delegate runs.
@@ -611,7 +658,7 @@ function initNoteMenus() {
   document.addEventListener('keydown', (e) => {
     if (e.key === 'Escape' && openNoteMenu && !openNoteMenu.hidden) {
       e.preventDefault();
-      const t = $('[data-note-more]', openNoteMenu.parentElement);
+      const t = noteTriggerForPanel(openNoteMenu);
       closeNoteMenus();
       if (t) t.focus();
     }
@@ -627,6 +674,13 @@ function initNoteMenus() {
     }
   });
   window.addEventListener('resize', () => { if (openNoteMenu && !openNoteMenu.hidden) closeNoteMenus(); });
+  // Menu is fixed to the viewport: keep it glued to its trigger on scroll.
+  window.addEventListener('scroll', () => {
+    if (openNoteMenu && !openNoteMenu.hidden) {
+      const t = noteTriggerForPanel(openNoteMenu);
+      if (t) placeNoteMenu(openNoteMenu, t);
+    }
+  }, { passive: true });
 }
 
 /* ==========================================================================
@@ -1307,6 +1361,9 @@ async function publishEditor(editor) {
       }
       const notesBox = $('.tl-group__notes', group);
       if (notesBox) notesBox.insertBefore(card, notesBox.firstChild);
+      // v3.28 #58: park this fresh card's ⋮ menu under <body> too, so it is
+      // positioned against the viewport (not the card's contain/transform box).
+      portalNoteMenus(card);
       if (reduceMotion()) card.classList.remove('is-entering');
       else {
         card.addEventListener('animationend', () => card.classList.remove('is-entering'), { once: true });
@@ -1998,7 +2055,9 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
-  const card = actionEl.closest('.note-card');
+  // v3.28 #58: the ⋮ menu is portaled to <body>, so closest('.note-card') is
+  // null for its items; resolve via the card id captured at portal time.
+  const card = cardForActionEl(actionEl);
 
   if (action === 'copy') {
     e.preventDefault();
@@ -3007,6 +3066,7 @@ function init() {
 document.addEventListener('jotty:pjax-before-swap', () => {
   try { closeLightbox(); } catch (e) { /* ignore */ }
   if (openReactionPicker) closeReactionPicker();
+  closeNoteMenus();
   closeAllMenus();
   hideAllTagSuggest();
 });
@@ -3025,6 +3085,9 @@ document.addEventListener('jotty:pjax-after', () => {
   initAdminTitles();
   initAdminAppearance();
   initAdminExport();
+  // v3.28 #58: any ⋮ menus introduced by the swapped-in DOM must be re-portaled
+  // to <body> so their fixed positioning resolves against the viewport.
+  portalNoteMenus();
   staggerCards();
   guardForms(true);
   positionAdminTabPill({ scroll: true });

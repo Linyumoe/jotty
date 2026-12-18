@@ -2445,7 +2445,13 @@ body.sidebar-open .sidebar-scrim {
 /* MD3 menu anchored at the ⋮: fixed + positioned by JS (viewport-clamped),
    scales in from the trigger, DOWN by default, flips UP when space is tight
    (the identity menu at the sidebar bottom stays UP by default — different
-   anchor, different default, both decided by real free space). */
+   anchor, different default, both decided by real free space).
+   v3.28 #58: this panel is PORTALed to <body> at runtime. A card has
+   `contain: layout style` + hover `transform`, either of which would turn a
+   descendant `position:fixed` into a card-relative box (menu lands in the
+   card body, z-index trapped behind later cards). Under <body> the fixed
+   coordinates from placeNoteMenu() resolve against the viewport correctly and
+   z-index:70 sits above every card/sidebar/FAB but below lightbox/dialog. */
 .note-card__menu {
   position: fixed; z-index: 70; top: 0; left: 0;
   min-width: 180px; max-width: min(calc(100vw - 24px), 280px);

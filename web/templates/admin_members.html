@@ -14,6 +14,17 @@
   </header>
   {{template "flash_success" .}}
   {{if .TempPass}}<div class="form-alert form-alert--warning" role="status" data-temp-pass>{{icon "key" "icon--sm"}}<span>已为 <strong>@{{.TempUser}}</strong> 生成一次性临时密码：<code data-temp-pass-value>{{.TempPass}}</code>。此密码仅显示一次，刷新或离开本页后不再展示；请立即转交成员，并提醒其首次登录后强制修改密码。</span></div>{{end}}
+  {{if .NewToken}}
+  <div class="form-alert form-alert--warning token-reveal" role="status" data-new-token data-token-name="{{.NewTokenName}}">
+    <span class="token-reveal__icon">{{icon "key" "icon--sm"}}</span>
+    <div class="token-reveal__body">
+      <strong>成员 @{{.NewTokenUsername}} 的 API 令牌「{{.NewTokenName}}」只显示这一次，请立即复制保存：</strong>
+      <code class="token-reveal__value" data-new-token-value>{{.NewToken}}</code>
+      <span class="muted-text">刷新或离开本页后将无法再次查看；丢失只能吊销后重新签发。</span>
+    </div>
+    <button type="button" class="icon-btn icon-btn--tonal" data-copy-token="{{.NewToken}}" aria-label="复制令牌" title="复制令牌">{{icon "copy"}}</button>
+  </div>
+  {{end}}
 
   <section class="admin-card surface-card" aria-labelledby="members-list">
     <div class="admin-card__head">
@@ -102,6 +113,41 @@
     <input type="hidden" name="granted" value="">
     <input type="hidden" name="quota_mb" value="">
   </form>
+
+  <section class="admin-card surface-card" aria-labelledby="member-token-title">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="member-token-title">{{icon "key" "icon--sm"}}<span>为成员签发 API 令牌</span></h2>
+      <span class="muted-text">每个令牌 60 次/小时；权限只能从成员账号可用的基础作用域中勾选</span>
+    </div>
+    <form class="form" action="/admin/members/token" method="post" novalidate data-member-token-form>
+      {{template "csrf_field" .}}
+      <div class="form-row">
+        <label class="field field--grow">
+          <span class="field__label">成员</span>
+          <select class="text-input" name="user_id" required>
+            {{range .Members}}<option value="{{.ID}}">@{{.Username}} · {{.DisplayName}}（ID #{{.ID}}）</option>{{end}}
+          </select>
+        </label>
+        <label class="field field--grow">
+          <span class="field__label">令牌名称 <em>1–40 字符</em></span>
+          <input class="text-input" type="text" name="name" maxlength="40" required placeholder="例如「大肥鱼 Agent」">
+        </label>
+      </div>
+      <fieldset class="field token-scope-field">
+        <legend class="field__label">令牌权限 <em>至少选一项</em></legend>
+        <div class="token-scope-options" role="group" aria-label="令牌权限">
+          {{range tokenScopeOptions}}
+          <label class="check-row token-scope-option" title="{{.Desc}}">
+            <input type="checkbox" name="scope" value="{{.Key}}" checked>
+            <span class="checkbox-box">{{icon "check" "icon--xs"}}</span>
+            <span class="token-scope-option__text"><code>{{.Key}}</code><span>{{.Label}}</span></span>
+          </label>
+          {{end}}
+        </div>
+      </fieldset>
+      <div class="form-actions"><button class="btn btn--filled" type="submit">{{icon "key" "icon--sm"}}签发令牌</button></div>
+    </form>
+  </section>
 
   <div class="admin-card surface-card">
     <h2 class="section-title">{{icon "info" "icon--sm"}}<span>成员管理说明</span></h2>

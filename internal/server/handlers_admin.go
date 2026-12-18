@@ -662,6 +662,11 @@ type AdminMembersPage struct {
 	Total    int
 	TempUser string // one-time temporary password shown after a reset (M4)
 	TempPass string
+	// v0.24.0: one-time plaintext of a member API token issued by the owner.
+	NewToken         string
+	NewTokenName     string
+	NewTokenUsername string
+	NewTokenUserID   int64
 }
 
 func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage {
@@ -750,6 +755,12 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 		if sec, ok := a.popOneTimeSecret(viewer.ID); ok {
 			page.TempUser = sec.Username
 			page.TempPass = sec.Password
+		}
+		if tok, ok := a.popAdminIssuedToken(viewer.ID); ok {
+			page.NewToken = tok.Token
+			page.NewTokenName = tok.Name
+			page.NewTokenUsername = tok.Username
+			page.NewTokenUserID = tok.UserID
 		}
 	}
 	return page

@@ -133,7 +133,7 @@
       <h2 class="section-title" id="set-tokens-title">{{icon "key" "icon--sm"}}<span>API 令牌</span></h2>
       <a class="link-btn" href="/recycle">{{icon "delete" "icon--sm"}}<span>回收站{{if .TrashCount}}（{{.TrashCount}}）{{end}}</span>{{icon "arrow_forward" "icon--xs"}}</a>
     </div>
-    <p class="muted-text">用于通过 <code>POST /api/v1/memos</code> 以你的身份发布笔记（每个令牌 60 次/小时）。令牌明文只在创建后显示一次，服务器只保存哈希；吊销后令牌立即失效并从本列表移除。</p>
+    <p class="muted-text">用于通过 <code>/api/v1/*</code> 以你的身份读写笔记（每个令牌 60 次/小时）。创建时勾选令牌权限，令牌只能使用所选作用域，且永远不会超出你账号本身的权限范围；令牌明文只在创建后显示一次，服务器只保存哈希；吊销后令牌立即失效并从本列表移除。</p>
     {{if .NewToken}}
     <div class="form-alert form-alert--warning token-reveal" role="status" data-new-token data-token-name="{{.NewTokenName}}">
       <span class="token-reveal__icon">{{icon "key" "icon--sm"}}</span>
@@ -152,6 +152,18 @@
         <input class="text-input" type="text" name="name" maxlength="40" required placeholder="令牌用途" aria-describedby="token-name-error">
         <span class="field__error" id="token-name-error" data-token-name-error hidden>请填写令牌名称（1–40 个字符）</span>
       </label>
+      <fieldset class="field token-scope-field">
+        <legend class="field__label">令牌权限 <em>至少选一项，不能超出当前账号的权限</em></legend>
+        <div class="token-scope-options" role="group" aria-label="令牌权限">
+          {{range tokenScopeOptions}}
+          <label class="check-row token-scope-option" title="{{.Desc}}">
+            <input type="checkbox" name="scope" value="{{.Key}}" checked>
+            <span class="checkbox-box">{{icon "check" "icon--xs"}}</span>
+            <span class="token-scope-option__text"><code>{{.Key}}</code><span>{{.Label}}</span></span>
+          </label>
+          {{end}}
+        </div>
+      </fieldset>
       <button class="btn btn--filled" type="submit">{{icon "add" "icon--sm"}}创建令牌</button>
     </form>
     {{if .Tokens}}
@@ -164,6 +176,7 @@
         </div>
         <div class="token-row__meta">
           <code>{{.Prefix}}…</code>
+          <span class="token-row__scopes">{{range .Scopes}}<span class="badge badge--neutral" title="令牌作用域">{{.}}</span>{{end}}</span>
           <span>创建于 {{.CreatedText}}</span>
           <span>最近使用：{{.LastUsedText}}</span>
         </div>

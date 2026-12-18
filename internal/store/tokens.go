@@ -20,19 +20,116 @@ const MaxActiveAPITokens = 10
 // active API tokens.
 var ErrTokenLimit = errors.New("api token limit reached")
 
+// ErrInvalidScope is returned when a requested scope is unknown or outside the
+// account's allowed scope set (v0.24.0, SPEC §3.18).
+var ErrInvalidScope = errors.New("invalid api token scope")
+
+// API token scopes (v0.24.0, SPEC §3.18). Every account role is limited to the
+// basic set: admin/settings endpoints are never reachable with a token.
+const (
+	TokenScopeMemosRead  = "memos:read"
+	TokenScopeMemosWrite = "memos:write"
+	TokenScopeTagsRead   = "tags:read"
+)
+
+// AllTokenScopes is the canonical display/validation order.
+var AllTokenScopes = []string{TokenScopeMemosRead, TokenScopeMemosWrite, TokenScopeTagsRead}
+
+// AllowedTokenScopes returns the maximum scopes an account with the given role
+// may hold. Both owner and ordinary users are capped at the basic set; the
+// per-account data boundary (visibleTo) still applies on top of scopes.
+func AllowedTokenScopes(role string) []string {
+	_ = role
+	return append([]string(nil), AllTokenScopes...)
+}
+
+func tokenScopeKnown(scope string) bool {
+	for _, s := range AllTokenScopes {
+		if s == scope {
+			return true
+		}
+	}
+	return false
+}
+
+// ValidateTokenScopes normalizes a requested scope list against the role cap.
+// Unknown scopes or anything outside the cap return ErrInvalidScope.
+func ValidateTokenScopes(requested []string, role string) ([]string, error) {
+	if len(requested) == 0 {
+		return nil, ErrInvalidScope
+	}
+	allowed := map[string]bool{}
+	for _, s := range AllowedTokenScopes(role) {
+		allowed[s] = true
+	}
+	picked := map[string]bool{}
+	for _, raw := range requested {
+		s := strings.TrimSpace(raw)
+		if s == "" {
+			continue
+		}
+		if !tokenScopeKnown(s) || !allowed[s] {
+			return nil, ErrInvalidScope
+		}
+		picked[s] = true
+	}
+	if len(picked) == 0 {
+		return nil, ErrInvalidScope
+	}
+	out := make([]string, 0, len(picked))
+	for _, s := range AllTokenScopes {
+		if picked[s] {
+			out = append(out, s)
+		}
+	}
+	return out, nil
+}
+
+func encodeTokenScopes(scopes []string) string {
+	return strings.Join(scopes, ",")
+}
+
+func parseTokenScopes(raw string) []string {
+	var out []string
+	seen := map[string]bool{}
+	for _, part := range strings.Split(raw, ",") {
+		s := strings.TrimSpace(part)
+		if s == "" || seen[s] || !tokenScopeKnown(s) {
+			continue
+		}
+		seen[s] = true
+		out = append(out, s)
+	}
+	if out == nil {
+		out = []string{}
+	}
+	return out
+}
+
 // APIToken is one row of api_tokens.
 type APIToken struct {
 	ID          int64
 	UserID      int64
 	Name        string
 	TokenPrefix string
+	Scopes      []string
 	LastUsedAt  sql.NullString
 	RevokedAt   sql.NullString
 	CreatedAt   string
 }
 
+// HasScope reports whether the token was granted the given scope.
+func (t *APIToken) HasScope(scope string) bool {
+	for _, s := range t.Scopes {
+		if s == scope {
+			return true
+		}
+	}
+	return false
+}
+
 // CreateAPIToken stores a new token row for the user.
-func CreateAPIToken(ctx context.Context, sqlDB *sql.DB, userID int64, name, prefix, tokenHash string) (int64, error) {
+func CreateAPIToken(ctx context.Context, sqlDB *sql.DB, userID int64, name, prefix, tokenHash string, scopes []string) (int64, error) {
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -45,8 +142,8 @@ func CreateAPIToken(ctx context.Context, sqlDB *sql.DB, userID int64, name, pref
 	if active >= MaxActiveAPITokens {
 		return 0, ErrTokenLimit
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, created_at)
-		VALUES (?, ?, ?, ?, ?)`, userID, name, prefix, tokenHash, db.Now())
+	res, err := tx.ExecContext(ctx, `INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, scopes, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`, userID, name, prefix, tokenHash, encodeTokenScopes(scopes), db.Now())
 	if err != nil {
 		if strings.Contains(strings.ToLower(err.Error()), "unique") {
 			return 0, errors.New("token hash collision")
@@ -67,7 +164,7 @@ func CreateAPIToken(ctx context.Context, sqlDB *sql.DB, userID int64, name, pref
 // Revoked tokens are hidden from the settings list (they can no longer be
 // used and would otherwise pile up forever with no delete action).
 func ListAPITokens(ctx context.Context, sqlDB *sql.DB, userID int64) ([]APIToken, error) {
-	rows, err := sqlDB.QueryContext(ctx, `SELECT id, user_id, name, token_prefix, last_used_at, revoked_at, created_at
+	rows, err := sqlDB.QueryContext(ctx, `SELECT id, user_id, name, token_prefix, scopes, last_used_at, revoked_at, created_at
 		FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL ORDER BY id DESC`, userID)
 	if err != nil {
 		return nil, err
@@ -76,9 +173,11 @@ func ListAPITokens(ctx context.Context, sqlDB *sql.DB, userID int64) ([]APIToken
 	var out []APIToken
 	for rows.Next() {
 		var t APIToken
-		if err := rows.Scan(&t.ID, &t.UserID, &t.Name, &t.TokenPrefix, &t.LastUsedAt, &t.RevokedAt, &t.CreatedAt); err != nil {
+		var scopes string
+		if err := rows.Scan(&t.ID, &t.UserID, &t.Name, &t.TokenPrefix, &scopes, &t.LastUsedAt, &t.RevokedAt, &t.CreatedAt); err != nil {
 			return nil, err
 		}
+		t.Scopes = parseTokenScopes(scopes)
 		out = append(out, t)
 	}
 	return out, rows.Err()
@@ -108,12 +207,13 @@ func ResolveAPIToken(ctx context.Context, sqlDB *sql.DB, tokenHash string) (*API
 	var t APIToken
 	var u User
 	var mustChange int
-	err := sqlDB.QueryRowContext(ctx, `SELECT t.id, t.user_id, t.name, t.token_prefix, t.last_used_at, t.revoked_at, t.created_at,
+	var scopes string
+	err := sqlDB.QueryRowContext(ctx, `SELECT t.id, t.user_id, t.name, t.token_prefix, t.scopes, t.last_used_at, t.revoked_at, t.created_at,
 			u.id, u.username, u.display_name, u.password_hash, u.role, u.status, u.must_change_password,
 			u.storage_quota_bytes, u.avatar_key, u.avatar_updated_at, u.title_id, u.created_at, u.updated_at, u.last_login_at
 		FROM api_tokens t JOIN users u ON u.id = t.user_id
 		WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.status = 'active'`, tokenHash).
-		Scan(&t.ID, &t.UserID, &t.Name, &t.TokenPrefix, &t.LastUsedAt, &t.RevokedAt, &t.CreatedAt,
+		Scan(&t.ID, &t.UserID, &t.Name, &t.TokenPrefix, &scopes, &t.LastUsedAt, &t.RevokedAt, &t.CreatedAt,
 			&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Status, &mustChange,
 			&u.StorageQuotaBytes, &u.AvatarKey, &u.AvatarUpdatedAt, &u.TitleID, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -122,6 +222,7 @@ func ResolveAPIToken(ctx context.Context, sqlDB *sql.DB, tokenHash string) (*API
 	if err != nil {
 		return nil, nil, err
 	}
+	t.Scopes = parseTokenScopes(scopes)
 	u.MustChangePassword = mustChange == 1
 	return &t, &u, nil
 }

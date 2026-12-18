@@ -106,7 +106,7 @@ func TestV0220APITags(t *testing.T) {
 		t.Fatalf("RandomToken: %v", err)
 	}
 	token := apiTokenPrefix + raw
-	if _, err := store.CreateAPIToken(ctx, app.DB(), u.ID, "tag api", token[:len(apiTokenPrefix)+8], auth.HashToken(token)); err != nil {
+	if _, err := store.CreateAPIToken(ctx, app.DB(), u.ID, "tag api", token[:len(apiTokenPrefix)+8], auth.HashToken(token), store.AllTokenScopes); err != nil {
 		t.Fatalf("CreateAPIToken: %v", err)
 	}
 	api := &http.Client{Timeout: 10 * time.Second}

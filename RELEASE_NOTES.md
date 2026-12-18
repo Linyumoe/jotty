@@ -1,3 +1,53 @@
+# Jotty v0.24.0（完整 API v1 + 令牌作用域 + 后台为成员签发令牌 + API 文档）
+
+本版把个人 API 从「只能发一条笔记」补齐为可完整读写自己笔记的 `/api/v1`，并引入显式令牌作用域与后台成员令牌签发：普通用户与站长创建令牌时都只能勾选基础作用域（`memos:read` / `memos:write` / `tags:read`），权限 = 令牌作用域 ∩ 账号权限，管理 / 设置类能力永不开放。这样可以为「大肥鱼」这类 AI 单独建普通账号并由站长签发最小权限令牌，外部 Agent 通过 API 自主发日记、读上下文与整理笔记。限流保持 **60 次/小时/令牌** 不变。含数据库迁移 v3（`api_tokens.scopes`）。
+
+## 新增
+
+### 完整 `/api/v1`
+- `GET /api/v1/me`：当前账号、令牌、作用域与限流上限。
+- `GET /api/v1/memos`：读取可见笔记（自己的全部 + 他人公开 / 仅登录），返回完整 `content`；支持 `q` / `tag` / `visibility` / `from` / `to` / `mine` / `limit`（1–100）/ `cursor` 不透明分页。
+- `GET /api/v1/memos/{id}`：单条详情；不存在或不可见统一 `404 not_found`。
+- `POST /api/v1/memos`：保留原字段与校验，默认 `visibility: public`。
+- `PATCH /api/v1/memos/{id}`：局部更新 `content` / `visibility` / `tags`；公开 ↔ 受限切换时同步迁移图片目录；返回完整 `memo`。
+- `DELETE /api/v1/memos/{id}`：自己的笔记软删除进回收站（保留 7 天）。
+- `POST /api/v1/memos/{id}/restore`、`DELETE /api/v1/memos/{id}/purge`：恢复 / 彻底删除并清理图片文件。
+- `POST /api/v1/memos/{id}/pin`：`{"pinned":true/false}` 明确设置，省略则切换。
+- `PUT /api/v1/memos/{id}/reactions`：白名单表情切换（以账号用户身份）。
+- `GET /api/v1/tags`：可见范围内的标签与计数。
+- 所有写操作记审计日志（`api.memo.create/update/delete/restore/purge/pin`，含令牌前缀与 ID）；未知 `/api/v1/*` 路径返回 JSON 404；`/api/v1/*` 仍只认 Bearer、不读 Cookie、不走 Cookie CSRF。
+
+### 令牌作用域与权限边界
+- 数据库迁移 v3：`api_tokens.scopes` 新增，默认 `memos:write`（旧令牌行为不变，只能继续发布笔记）。
+- 新令牌显式保存作用域，规范顺序 `memos:read`、`memos:write`、`tags:read`；所有账号可选上限均为基础集合，客户端提交未知 / 越权作用域直接拒绝（设置页 `token_scope_invalid`，API `403 insufficient_scope`）。
+- 设置页创建令牌新增作用域勾选项（默认全选）；令牌列表每个条目展示作用域徽标。
+- 数据层继续强制 `visibleTo` + 归属：他人 `private` 一律 404；写操作仅自己的笔记（他人的公开笔记同样不可改 / 删 / 置顶）；账号禁用、令牌吊销或删除立即 401。
+
+### 后台为成员签发 API 令牌
+- 成员管理页新增「为成员签发 API 令牌」表单（`POST /admin/members/token`，仅 owner + CSRF）：选择成员、名称与作用域；明文只在提交后的成员页显示一次并提供复制按钮，刷新不再展示；按目标成员账号的作用域上限校验；记 `member.token` 审计日志。
+
+### 文档与规范
+- 新增 `docs/API.md`：鉴权、作用域、全部端点与示例、错误码、60 次/小时限流，以及可直接用于 DeepSeek（OpenAI 兼容 function calling）的工具声明。
+- `SPEC.md` 升至 **v3.30**：新增 §3.18（API v1 与令牌作用域，已实现）与 §3.19（自定义徽标与头衔图标，已确认待 v0.25.0 实现：徽标库、头衔与徽标各限佩戴 1 枚、图标仅内置可选、无图标不渲染节点、AI 身份用徽标不用新角色），同步 §3.16、§4.1 权限矩阵。
+- README 更新功能特性、安全提示、已知限制、v0.24.0 手测清单与版本历史。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 通过；`staticcheck ./...` 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；覆盖率门禁通过：cmd/jotty 76.8%、auth 67.0%、config 72.6%、markdown 93.0%、media 73.3%、ops 70.1%、**server 74.5%**（新增 `internal/server/v0240_test.go` 覆盖作用域校验/越权、成员签发令牌、完整读写流程、筛选与分页、图片目录迁移、跨用户 404、回收站恢复/彻底删除、限流与禁用账号、文档与 SPEC 静态守卫）。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14 通过；`pjax.js` gzip 8175 B（预算 8192 B）。
+- `python scripts/e2e/smoke.py` 真实 Chromium 通过：`E2E SMOKE PASSED (46 checks)`。
+- Playwright 本版实拍复核（桌面 1440×900 + 手机 390×844）：设置页 3 个作用域勾选框、只勾 `memos:read` 创建后令牌行仅显示对应作用域徽标；后台成员页签发令牌表单与一次性明文展示；两页均无横向滚动、无页面错误。
+- linux amd64 / arm64 交叉编译通过；`bash -n install.sh` 通过。
+- 真机手测见 README「服务器手测清单（v0.24.0）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.24.0`；首次启动自动应用数据库迁移 v3（新增 `api_tokens.scopes`，旧令牌默认 `memos:write`）。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.23.2（README 重整 + 移动端编辑防遮挡 + 「修改」按钮 + 公开 chip 一致性 + 取消置顶归位）
 
 本版处理反馈的五个问题：重整过长的 README、修复移动端编辑时「回到顶部」与发布按钮重叠、编辑模式按钮改为「修改」、统一公开笔记的可见性 chip、修复取消置顶后不归位。无需数据库迁移。

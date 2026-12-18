@@ -1,7 +1,6 @@
 package server
 
 import (
-	"encoding/json"
 	"errors"
 	"net/http"
 	"strconv"
@@ -9,17 +8,17 @@ import (
 	"time"
 
 	"github.com/Linyumoe/jotty/internal/auth"
-	"github.com/Linyumoe/jotty/internal/markdown"
-	"github.com/Linyumoe/jotty/internal/media"
 	"github.com/Linyumoe/jotty/internal/store"
 	"github.com/go-chi/chi/v5"
 )
 
-// M5 personal API tokens (SPEC §3.16 / §4.1 / §9 #26):
+// M5 personal API tokens (SPEC §3.16 / §3.18 / §4.1 / §9 #26):
 //   - managed in account settings (create / list / revoke), plaintext shown once;
 //   - only the SHA-256 hash + a short prefix are persisted;
-//   - POST /api/v1/memos with "Authorization: Bearer <token>" creates a memo as
-//     the token owner, limited to 60 requests/hour per token.
+//   - each token carries explicit scopes (v0.24.0) capped at the account's
+//     allowed set; the owner may also issue a token for any member;
+//   - /api/v1/* requires "Authorization: Bearer <token>", limited to 60
+//     requests/hour per token (CSRF never applies: authentication is never a cookie).
 
 const (
 	apiTokenPrefix  = "jotty_pat_"
@@ -58,11 +57,49 @@ func (a *App) popOneTimeToken(userID int64) (oneTimeToken, bool) {
 	return t, true
 }
 
+// adminIssuedToken is a member token created by the owner from /admin/members;
+// the plaintext is shown once on the next members page render (never stored).
+type adminIssuedToken struct {
+	UserID   int64
+	Username string
+	Name     string
+	Token    string
+	Expires  time.Time
+}
+
+func (a *App) putAdminIssuedToken(ownerID int64, t adminIssuedToken) {
+	a.adminTokMu.Lock()
+	defer a.adminTokMu.Unlock()
+	if a.adminIssued == nil {
+		a.adminIssued = map[int64]adminIssuedToken{}
+	}
+	t.Expires = time.Now().Add(10 * time.Minute)
+	a.adminIssued[ownerID] = t
+}
+
+func (a *App) popAdminIssuedToken(ownerID int64) (adminIssuedToken, bool) {
+	a.adminTokMu.Lock()
+	defer a.adminTokMu.Unlock()
+	if a.adminIssued == nil {
+		return adminIssuedToken{}, false
+	}
+	t, ok := a.adminIssued[ownerID]
+	if !ok {
+		return adminIssuedToken{}, false
+	}
+	delete(a.adminIssued, ownerID)
+	if time.Now().After(t.Expires) {
+		return adminIssuedToken{}, false
+	}
+	return t, true
+}
+
 // TokenRow is one row of the API tokens list in account settings.
 type TokenRow struct {
 	ID           int64
 	Name         string
 	Prefix       string
+	Scopes       []string
 	CreatedText  string
 	LastUsedText string
 	Status       string // "active" | "revoked"
@@ -88,6 +125,23 @@ func validateTokenName(raw string) (string, bool) {
 	return name, true
 }
 
+// tokenScopesFromForm reads the scope checkboxes of a token form. A form that
+// omits the field entirely (older clients / name-only forms) receives the full
+// basic set, while an explicitly empty selection is rejected.
+func tokenScopesFromForm(r *http.Request, role string) ([]string, error) {
+	raw, present := r.PostForm["scope"]
+	if !present {
+		return store.ValidateTokenScopes(store.AllowedTokenScopes(role), role)
+	}
+	cleaned := make([]string, 0, len(raw))
+	for _, s := range raw {
+		if t := strings.TrimSpace(s); t != "" {
+			cleaned = append(cleaned, t)
+		}
+	}
+	return store.ValidateTokenScopes(cleaned, role)
+}
+
 // handleSettingsTokenCreate handles POST /settings/tokens.
 func (a *App) handleSettingsTokenCreate(w http.ResponseWriter, r *http.Request) {
 	u := userFromCtx(r)
@@ -106,6 +160,13 @@ func (a *App) handleSettingsTokenCreate(w http.ResponseWriter, r *http.Request) 
 		http.Redirect(w, r, "/settings?ok=token_name_invalid#set-tokens", http.StatusSeeOther)
 		return
 	}
+	// Scopes are validated against what this account may hold; the client can
+	// never grant itself an out-of-cap or unknown scope.
+	scopes, serr := tokenScopesFromForm(r, u.Role)
+	if serr != nil {
+		http.Redirect(w, r, "/settings?ok=token_scope_invalid#set-tokens", http.StatusSeeOther)
+		return
+	}
 	raw, err := auth.RandomToken(32)
 	if err != nil {
 		http.Redirect(w, r, "/settings?ok=token_error#set-tokens", http.StatusSeeOther)
@@ -113,7 +174,7 @@ func (a *App) handleSettingsTokenCreate(w http.ResponseWriter, r *http.Request) 
 	}
 	token := apiTokenPrefix + raw
 	prefix := token[:len(apiTokenPrefix)+8]
-	id, err := store.CreateAPIToken(r.Context(), sqlDB, u.ID, name, prefix, auth.HashToken(token))
+	id, err := store.CreateAPIToken(r.Context(), sqlDB, u.ID, name, prefix, auth.HashToken(token), scopes)
 	if err != nil {
 		if errors.Is(err, store.ErrTokenLimit) {
 			http.Redirect(w, r, "/settings?ok=token_limit#set-tokens", http.StatusSeeOther)
@@ -124,7 +185,7 @@ func (a *App) handleSettingsTokenCreate(w http.ResponseWriter, r *http.Request) 
 	}
 	a.putOneTimeToken(u.ID, name, token)
 	_ = store.InsertAdminLog(r.Context(), sqlDB, u.ID, "token.create",
-		"创建 API 令牌「"+name+"」（前缀 "+prefix+"…，ID #"+strconv.FormatInt(id, 10)+"）", a.clientIP(r))
+		"创建 API 令牌「"+name+"」（前缀 "+prefix+"…，ID #"+strconv.FormatInt(id, 10)+"，权限 "+strings.Join(scopes, " ")+"）", a.clientIP(r))
 	http.Redirect(w, r, "/settings?ok=token_created#set-tokens", http.StatusSeeOther)
 }
 
@@ -150,116 +211,64 @@ func (a *App) handleSettingsTokenRevoke(w http.ResponseWriter, r *http.Request) 
 	http.Redirect(w, r, "/settings?ok=token_revoked#set-tokens", http.StatusSeeOther)
 }
 
+// handleAdminMemberTokenCreate handles POST /admin/members/token (owner only,
+// behind mwOwner + CSRF): issues an API token for another member (e.g. a bot
+// account) with the same scope cap as that member. Plaintext is shown once on
+// the next /admin/members render.
+func (a *App) handleAdminMemberTokenCreate(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	owner := userFromCtx(r)
+	sqlDB := a.DB()
+	redirect := func(code string) {
+		http.Redirect(w, r, "/admin/members?ok="+code, http.StatusSeeOther)
+	}
+	if owner == nil || !owner.IsOwner() || sqlDB == nil {
+		redirect("member_error")
+		return
+	}
+	targetID, _ := strconv.ParseInt(strings.TrimSpace(r.PostFormValue("user_id")), 10, 64)
+	if targetID <= 0 {
+		redirect("member_missing")
+		return
+	}
+	target, terr := store.GetUserByID(r.Context(), sqlDB, targetID)
+	if terr != nil {
+		redirect("member_missing")
+		return
+	}
+	name, ok := validateTokenName(r.PostFormValue("name"))
+	if !ok {
+		redirect("token_name_invalid")
+		return
+	}
+	scopes, serr := tokenScopesFromForm(r, target.Role)
+	if serr != nil {
+		redirect("token_scope_invalid")
+		return
+	}
+	raw, err := auth.RandomToken(32)
+	if err != nil {
+		redirect("token_error")
+		return
+	}
+	token := apiTokenPrefix + raw
+	prefix := token[:len(apiTokenPrefix)+8]
+	id, err := store.CreateAPIToken(r.Context(), sqlDB, target.ID, name, prefix, auth.HashToken(token), scopes)
+	if err != nil {
+		if errors.Is(err, store.ErrTokenLimit) {
+			redirect("token_limit")
+			return
+		}
+		redirect("token_error")
+		return
+	}
+	a.putAdminIssuedToken(owner.ID, adminIssuedToken{UserID: target.ID, Username: target.Username, Name: name, Token: token})
+	_ = store.InsertAdminLog(r.Context(), sqlDB, owner.ID, "member.token",
+		"为成员 @"+target.Username+"（ID #"+strconv.FormatInt(target.ID, 10)+"）签发 API 令牌「"+name+"」（前缀 "+prefix+"…，ID #"+strconv.FormatInt(id, 10)+"，权限 "+strings.Join(scopes, " ")+"）", a.clientIP(r))
+	redirect("member_token_created")
+}
+
 // apiError writes a JSON error for the /api/v1 surface.
 func apiError(w http.ResponseWriter, status int, code, message string) {
 	writeJSON(w, status, map[string]any{"ok": false, "error": code, "message": message})
-}
-
-// handleAPICreateMemo implements POST /api/v1/memos with a personal Bearer
-// token (CSRF does not apply: authentication is the token, never a cookie).
-func (a *App) handleAPICreateMemo(w http.ResponseWriter, r *http.Request) {
-	authz := strings.TrimSpace(r.Header.Get("Authorization"))
-	if len(authz) < 7 || !strings.EqualFold(authz[:7], "Bearer ") {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="jotty"`)
-		apiError(w, http.StatusUnauthorized, "unauthorized", "缺少 Authorization: Bearer 令牌")
-		return
-	}
-	token := strings.TrimSpace(authz[7:])
-	sqlDB := a.DB()
-	if token == "" || sqlDB == nil {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="jotty"`)
-		apiError(w, http.StatusUnauthorized, "unauthorized", "令牌无效或已吊销")
-		return
-	}
-	tok, u, err := store.ResolveAPIToken(r.Context(), sqlDB, auth.HashToken(token))
-	if err != nil {
-		w.Header().Set("WWW-Authenticate", `Bearer realm="jotty"`)
-		apiError(w, http.StatusUnauthorized, "unauthorized", "令牌无效或已吊销")
-		return
-	}
-	// 60 requests/hour per token.
-	allowed, _, retryAfter, rlErr := store.HitRateLimit(r.Context(), sqlDB,
-		"apitoken:"+strconv.FormatInt(tok.ID, 10), time.Hour, apiTokenMaxHour, time.Now())
-	if rlErr != nil {
-		apiError(w, http.StatusInternalServerError, "server_error", "服务暂时不可用，请稍后再试")
-		return
-	}
-	if !allowed {
-		w.Header().Set("Retry-After", formatRetryAfter(retryAfter))
-		apiError(w, http.StatusTooManyRequests, "rate_limited", "API 令牌调用超过 60 次/小时，请稍后再试")
-		return
-	}
-	r.Body = http.MaxBytesReader(w, r.Body, 128*1024)
-	var body struct {
-		Content    string   `json:"content"`
-		Visibility string   `json:"visibility"`
-		ImageKeys  []string `json:"imageKeys"`
-		Tags       []string `json:"tags"`
-	}
-	if derr := json.NewDecoder(r.Body).Decode(&body); derr != nil {
-		apiError(w, http.StatusBadRequest, "bad_request", "请求体必须是 JSON：{content, visibility?, tags?, imageKeys?}")
-		return
-	}
-	apiTags, invalidTags := markdown.NormalizeTags(body.Tags)
-	if len(invalidTags) > 0 {
-		apiError(w, http.StatusBadRequest, "invalid_tags", "tags 每个标签须为 1–30 个字符，仅支持文字、数字与 _ - /")
-		return
-	}
-	if len(apiTags) > markdown.MaxTagsPerMemo {
-		apiError(w, http.StatusBadRequest, "invalid_tags", "每条笔记最多 10 个标签")
-		return
-	}
-	content := strings.TrimSpace(body.Content)
-	if content == "" {
-		apiError(w, http.StatusBadRequest, "invalid_content", "正文不能为空")
-		return
-	}
-	if len([]rune(content)) > 10000 {
-		apiError(w, http.StatusRequestEntityTooLarge, "content_too_long", "正文不能超过 10000 个字符")
-		return
-	}
-	visibility := strings.TrimSpace(body.Visibility)
-	if visibility == "" {
-		visibility = "public"
-	}
-	if visibility != "public" && visibility != "login" && visibility != "private" {
-		apiError(w, http.StatusBadRequest, "invalid_visibility", "visibility 只能是 public / login / private")
-		return
-	}
-	if len(body.ImageKeys) > 4 {
-		apiError(w, http.StatusBadRequest, "invalid_images", "每条笔记最多 4 张图片")
-		return
-	}
-	for _, k := range body.ImageKeys {
-		if !media.ValidateKey(k) {
-			apiError(w, http.StatusBadRequest, "invalid_images", "图片标识无效")
-			return
-		}
-	}
-	_, mergedTags := markdown.CleanContentAndMergeTags(content, apiTags)
-	id, err := store.CreateMemo(r.Context(), sqlDB, u.ID, content, visibility, apiTags)
-	if err != nil {
-		apiError(w, http.StatusInternalServerError, "server_error", "发布失败，请稍后再试")
-		return
-	}
-	if len(body.ImageKeys) > 0 {
-		scope := "public"
-		if visibility != "public" {
-			scope = "private"
-		}
-		if berr := a.bindImagesWithScope(r.Context(), sqlDB, id, u.ID, body.ImageKeys, scope); berr != nil {
-			_, _ = sqlDB.ExecContext(r.Context(), `DELETE FROM memos WHERE id = ? AND user_id = ?`, id, u.ID)
-			apiError(w, http.StatusBadRequest, "invalid_images", "图片绑定失败：请确认图片已上传且尚未使用")
-			return
-		}
-	}
-	_ = store.TouchAPIToken(r.Context(), sqlDB, tok.ID)
-	writeJSON(w, http.StatusCreated, map[string]any{
-		"ok":         true,
-		"id":         id,
-		"visibility": visibility,
-		"tags":       mergedTags,
-		"author":     map[string]any{"id": u.ID, "username": u.Username},
-		"message":    "笔记已发布",
-	})
 }

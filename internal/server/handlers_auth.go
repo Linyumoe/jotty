@@ -405,7 +405,7 @@ func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]stri
 	}
 	flashKind := "success"
 	switch okCode {
-	case "token_name_invalid", "token_limit", "token_missing", "token_error":
+	case "token_name_invalid", "token_limit", "token_missing", "token_error", "token_scope_invalid":
 		flashKind = "error"
 	}
 	page := &SettingsPage{
@@ -460,6 +460,7 @@ func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]stri
 						ID:           t.ID,
 						Name:         t.Name,
 						Prefix:       t.TokenPrefix,
+						Scopes:       t.Scopes,
 						CreatedText:  formatAbs(parseStoredTime(t.CreatedAt), loc),
 						LastUsedText: "从未使用",
 						IsActive:     true,

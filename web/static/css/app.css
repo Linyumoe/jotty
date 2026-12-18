@@ -2672,3 +2672,16 @@ body.sidebar-open .sidebar-scrim {
     opacity: 0; transform: scale(0.7) translateY(8px); pointer-events: none;
   }
 }
+
+/* v0.24.0: API token scope pickers (settings + admin member token form) */
+.form .token-scope-field, .token-scope-field {
+  flex: 1 1 100%; min-width: 0; border: 0; margin: 0; padding: 0;
+}
+.token-scope-field > legend { padding: 0; margin-bottom: 8px; }
+.token-scope-options { display: flex; flex-wrap: wrap; gap: 8px 16px; min-width: 0; }
+.token-scope-option { flex: 1 1 210px; min-width: 0; min-height: 32px; align-items: flex-start; line-height: 1.4; }
+.token-scope-option .checkbox-box { margin-top: 1px; flex-shrink: 0; }
+.token-scope-option__text { display: flex; flex-direction: column; gap: 1px; min-width: 0; }
+.token-scope-option__text code { font-size: 12px; overflow-wrap: anywhere; color: var(--md-on-surface); }
+.token-scope-option__text > span { font-size: 12px; color: var(--md-on-surface-variant); }
+.token-row__scopes { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }

@@ -81,6 +81,11 @@ type App struct {
 	// next settings render (M5). Keyed by user id; never persisted.
 	oneTimeTokMu  sync.Mutex
 	oneTimeTokens map[int64]oneTimeToken
+
+	// adminIssued holds member API tokens issued by the owner from /admin/members;
+	// plaintext is shown exactly once on the next members render (v0.24.0).
+	adminTokMu  sync.Mutex
+	adminIssued map[int64]adminIssuedToken
 }
 
 // New loads the data directory state, prepares templates and returns an App.
@@ -487,6 +492,7 @@ func (a *App) loadTemplates() error {
 		"safeHTML":          func(s string) template.HTML { return template.HTML(s) },
 		"presets":           func() []Preset { return Presets },
 		"visibilityOptions": func() []VisibilityOption { return VisibilityOptions },
+		"tokenScopeOptions": func() []TokenScopeOption { return TokenScopeOptions },
 		"percent": func(part, total int64) int {
 			if total <= 0 {
 				return 0
@@ -1022,7 +1028,19 @@ func (a *App) buildRouter() http.Handler {
 	r.Post("/settings/tokens/{id}/revoke", a.handleSettingsTokenRevoke)
 
 	r.Post("/api/preview", a.handlePreview)
-	r.Post("/api/v1/memos", a.handleAPICreateMemo)
+	r.Route("/api/v1", func(ar chi.Router) {
+		ar.Get("/me", a.handleAPIMe)
+		ar.Get("/tags", a.handleAPITags)
+		ar.Post("/memos", a.handleAPICreateMemo)
+		ar.Get("/memos", a.handleAPIListMemos)
+		ar.Get("/memos/{id}", a.handleAPIGetMemo)
+		ar.Patch("/memos/{id}", a.handleAPIUpdateMemo)
+		ar.Delete("/memos/{id}", a.handleAPIDeleteMemo)
+		ar.Post("/memos/{id}/restore", a.handleAPIRestoreMemo)
+		ar.Delete("/memos/{id}/purge", a.handleAPIPurgeMemo)
+		ar.Post("/memos/{id}/pin", a.handleAPIPinMemo)
+		ar.Put("/memos/{id}/reactions", a.handleAPIReactMemo)
+	})
 
 	r.Route("/admin", func(ar chi.Router) {
 		ar.Use(a.mwOwner)
@@ -1036,6 +1054,7 @@ func (a *App) buildRouter() http.Handler {
 		ar.Post("/storage", a.handleAdminStoragePost)
 		ar.Get("/members", a.handleAdminMembers)
 		ar.Post("/members/action", a.handleAdminMembersAction)
+		ar.Post("/members/token", a.handleAdminMemberTokenCreate)
 		ar.Get("/titles", a.handleAdminTitles)
 		ar.Post("/titles/action", a.handleAdminTitlesAction)
 		ar.Get("/notes", a.handleAdminNotes)
@@ -1137,6 +1156,11 @@ func (a *App) renderError(w http.ResponseWriter, r *http.Request, code int) {
 }
 
 func (a *App) handleNotFound(w http.ResponseWriter, r *http.Request) {
+	// Unknown /api/v1 paths stay JSON so API clients never receive an HTML page.
+	if strings.HasPrefix(r.URL.Path, "/api/v1/") {
+		apiError(w, http.StatusNotFound, "not_found", "接口不存在")
+		return
+	}
 	a.renderError(w, r, http.StatusNotFound)
 }
 

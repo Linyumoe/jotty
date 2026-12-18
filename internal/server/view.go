@@ -81,6 +81,20 @@ type TitleView struct {
 	Color string
 }
 
+// TokenScopeOption describes one API token scope for the token forms (v0.24.0).
+type TokenScopeOption struct {
+	Key   string
+	Label string
+	Desc  string
+}
+
+// TokenScopeOptions is the canonical order shown in settings / admin forms.
+var TokenScopeOptions = []TokenScopeOption{
+	{store.TokenScopeMemosRead, "读取笔记", "列表、详情、搜索与筛选：自己的全部 + 他人公开"},
+	{store.TokenScopeMemosWrite, "写入笔记", "发布、编辑、置顶、表情、删除/恢复/彻底删除自己的笔记"},
+	{store.TokenScopeTagsRead, "读取标签", "标签列表与计数"},
+}
+
 // Class returns the CSS class for the title color.
 func (t TitleView) Class() string {
 	if !ValidTitleColor(t.Color) {
@@ -939,10 +953,14 @@ func flashFor(code string) string {
 		return "回收站中没有这条笔记（可能已恢复、已彻底删除或无权操作）"
 	case "token_created":
 		return "API 令牌已创建，请立即复制保存——它只显示这一次"
+	case "member_token_created":
+		return "已为成员签发 API 令牌，请立即复制保存——明文只显示这一次"
 	case "token_revoked":
 		return "API 令牌已吊销"
 	case "token_name_invalid":
 		return "令牌名称需为 1–40 个可见字符"
+	case "token_scope_invalid":
+		return "令牌作用域无效：至少选择一项，且不能超出当前账号的权限范围"
 	case "token_limit":
 		return "每个账号最多保留 10 个有效令牌，请先吊销不用的令牌"
 	case "token_missing":

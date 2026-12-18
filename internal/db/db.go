@@ -75,6 +75,7 @@ type migration struct {
 var migrations = []migration{
 	{version: 1, statements: migrationV1},
 	{version: 2, statements: migrationV2Statements, run: migrationV2Run},
+	{version: 3, statements: migrationV3Statements},
 }
 
 // Migrate applies all pending migrations in ascending order, each inside its own transaction.
@@ -269,6 +270,13 @@ var migrationV1 = []string{
 // "#tag" tokens out of memos.content into it in one transaction.
 var migrationV2Statements = []string{
 	`ALTER TABLE memos ADD COLUMN tags TEXT NOT NULL DEFAULT '[]'`,
+}
+
+// migrationV3 adds per-token scopes (v0.24.0, SPEC §3.18). Existing tokens keep
+// their pre-v0.24.0 capability only (create memos) via the column default;
+// newly created tokens get the scopes selected at creation.
+var migrationV3Statements = []string{
+	`ALTER TABLE api_tokens ADD COLUMN scopes TEXT NOT NULL DEFAULT 'memos:write'`,
 }
 
 type memoTagFix struct {

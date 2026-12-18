@@ -165,13 +165,16 @@ func EscapeLike(s string) string {
 
 // MemoFilter groups the optional filters for list queries.
 type MemoFilter struct {
-	ViewerID int64
-	Query    string // keyword: content / username / display name (LIKE, escaped)
-	Tag      string // exact tag token parsed from content
-	Date     string // YYYY-MM-DD in Asia/Shanghai natural day
-	AuthorID int64  // 0 = any author
-	Limit    int
-	Offset   int
+	ViewerID   int64
+	Query      string // keyword: content / username / display name (LIKE, escaped)
+	Tag        string // exact tag token parsed from content
+	Date       string // YYYY-MM-DD in Asia/Shanghai natural day
+	From       string // inclusive YYYY-MM-DD (Asia/Shanghai) — API list (v0.24.0)
+	To         string // inclusive YYYY-MM-DD (Asia/Shanghai) — API list (v0.24.0)
+	Visibility string // exact visibility filter (public/login/private) — API list
+	AuthorID   int64  // 0 = any author
+	Limit      int
+	Offset     int
 }
 
 func (f MemoFilter) clauses() (string, []any) {
@@ -201,6 +204,18 @@ func (f MemoFilter) clauses() (string, []any) {
 	if f.Date != "" {
 		b.WriteString(` AND date(m.created_at, '+8 hours') = ?`)
 		args = append(args, f.Date)
+	}
+	if f.From != "" {
+		b.WriteString(` AND date(m.created_at, '+8 hours') >= ?`)
+		args = append(args, f.From)
+	}
+	if f.To != "" {
+		b.WriteString(` AND date(m.created_at, '+8 hours') <= ?`)
+		args = append(args, f.To)
+	}
+	if f.Visibility != "" {
+		b.WriteString(` AND m.visibility = ?`)
+		args = append(args, f.Visibility)
 	}
 	return b.String(), args
 }

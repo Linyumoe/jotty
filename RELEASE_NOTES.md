@@ -1,3 +1,55 @@
+# Jotty v0.23.2（README 重整 + 移动端编辑防遮挡 + 「修改」按钮 + 公开 chip 一致性 + 取消置顶归位）
+
+本版处理反馈的五个问题：重整过长的 README、修复移动端编辑时「回到顶部」与发布按钮重叠、编辑模式按钮改为「修改」、统一公开笔记的可见性 chip、修复取消置顶后不归位。无需数据库迁移。
+
+## 改进
+
+### README 重整
+- 原 README 541 行、约 119 KB，夹杂历史版本长段落与 v0.19–v0.23.1 的旧手测清单；现精简为以「当前状态」为核心的文档：目录、功能特性、三种安装方式、日常管理、配置与数据目录、安全与隐私、开发与测试、已知限制、常见问题、最新 v0.23.2 手测清单与版本历史索引。
+- 历史版本的详细改动、验证记录与手测清单统一归档在 `RELEASE_NOTES.md`；README 只保留当前有效信息，体积由 119 KB 降至约 23 KB（319 行）。
+
+### 移动端编辑时隐藏「回到顶部」
+- 根因：v0.23.1 去掉写笔记 FAB 后，`.fab--top` 下移到右下角 18px；移动端编辑卡片或展开顶部编辑器时，它恰好浮在编辑器右下角「发布 / 修改」按钮上方，可能误触。
+- 修复：新增移动端规则（`@media (max-width: 599px)`）：
+  `body:has(.note-card.is-editing) .fab--top` 与 `body:has(#editor .editor:not(.is-collapsed)) .fab--top` 设为 `opacity: 0; transform: scale(0.7) translateY(8px); pointer-events: none`；任何编辑器处于编辑 / 展开状态时按钮完全不可点，取消编辑或收起后自动恢复。
+- 实测 390×844：编辑前 `.fab--top` `opacity: 1 / pointer: auto`；内联编辑与展开顶部编辑器时均为 `opacity: 0 / pointer: none`，编辑按钮「修改」位于 `x=263..351, y≈626`，无重叠；取消编辑后恢复可见可点。
+
+### 编辑模式按钮改为「修改」
+- `setPublishState` 根据按钮所在编辑器 `data-mode="inline"` 区分文案：编辑态「修改 / 修改中 / 已修改」，新笔记态保持「发布 / 发布中 / 已发布」。
+- `openInlineEditor` 打开编辑时立即将按钮初始化为「修改」；发布（新笔记）与内联编辑共用同一套状态恢复逻辑。
+
+### 公开笔记不显示可见性 chip（与刷新后一致）
+- 根因：SSR 模板只为「仅登录 / 仅自己」渲染 `.vis-tag`（`visibilityMeta` 对 public 返回空），但前端乐观卡片 `buildLocalCard` 无条件插入了「公开」chip，刷新后消失；编辑时 `setCardVisibility` 也只改现有 chip，切换到公开或从公开改到受限时不同步。
+- 修复：`buildLocalCard` 仅在 `visibility !== 'public'` 时插入 chip；`setCardVisibility` 在公开时移除已有 chip，在受限时按需在时间行与置顶标记之间创建 chip 并更新图标 / 文案；同时给乐观卡片补 `data-created` 供排序使用。
+- 实测：公开笔记乐观卡片与刷新后均 0 个 vis-tag；改为「仅自己」即时出现且刷新后仍在；改回公开即时消失。
+
+### 取消置顶后恢复时间顺序
+- 根因：`togglePin` 置顶时把卡片移到分组顶部，取消置顶时没有移动回原位，只有刷新后才按服务端 `pinned DESC, created_at DESC, id DESC` 恢复。
+- 修复：新增 `placeCardChronologically(list, card)`，在同日期分组内跳过已置顶卡片，按 `data-created` 降序、相同时间按数字 `data-note-id` 降序（与服务端排序一致）找到插入点；取消置顶时在 `flipReorder` 动画中调用。
+- 实测：同一天 3 条笔记顺序 `['3','2','1']`，置顶中间卡片后 `['2','3','1']`，取消置顶立即恢复 `['3','2','1']`，刷新后保持一致。
+
+### 测试与文档
+- 新增 `internal/server/v0232_test.go` 静态守卫（移动端隐藏回到顶部 CSS、编辑态「修改」文案、公开 chip 条件渲染与移除、`placeCardChronologically` 排序规则）。
+- `scripts/e2e/smoke.py` 扩充到 **46 项断言**：新增公开乐观卡片无可见性 chip、刷新后仍无、内联编辑按钮显示「修改」、编辑公开笔记后仍无 chip。
+- README 重写精简；本文件新增 v0.23.2 章节。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 通过；`staticcheck ./...` 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；覆盖率门禁通过：cmd/jotty 76.8%、auth 67.0%、config 72.6%、markdown 93.0%、media 73.3%、ops 70.1%、server 73.2%。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14 通过。
+- `python scripts/e2e/smoke.py` 真实 Chromium（1440×900）通过：`E2E SMOKE PASSED (46 checks)`。
+- Playwright 实拍复核（桌面 1440×900 + 手机 390×844）：公开 chip / 私密切换、编辑按钮「修改」、取消置顶归位、移动端编辑时 `.fab--top` 隐藏与恢复均符合预期，无未捕获页面错误、无横向滚动。
+- `bash -n install.sh` 通过；linux amd64 / arm64 交叉编译通过；`pjax.js` gzip 8135 B（预算 8192 B）。
+- 真机手测见 README「服务器手测清单（v0.23.2）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.23.2`；本版无数据库迁移。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.23.1（外链 logo 间距微调 + 移除移动端写笔记 FAB）
 
 本版是针对 v0.23.0 的两处界面微调：给外链品牌 Logo 与前置文字之间补一点间距，并去掉移动端右下角的「写笔记」悬浮按钮。无需数据库迁移。

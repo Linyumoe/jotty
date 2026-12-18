@@ -547,21 +547,26 @@ function resetEditorAfterPublish(editor) {
 
 function setPublishState(btn, state) {
   if (!btn) return;
+  // v0.23.2: inline editors edit an existing note, so the button reads 修改.
+  const editing = btn.closest('[data-editor]')?.dataset.mode === 'inline';
+  const labels = editing
+    ? { loading: '修改中', success: '已修改', idle: '修改' }
+    : { loading: '发布中', success: '已发布', idle: '发布' };
   btn.classList.remove('is-loading', 'is-success');
   btn.disabled = false;
   const use = $('use', btn);
   if (state === 'loading') {
     btn.classList.add('is-loading');
     btn.disabled = true;
-    setBtnText(btn, '发布中');
+    setBtnText(btn, labels.loading);
   } else if (state === 'success') {
     btn.classList.add('is-success');
     btn.disabled = true;
     if (use) use.setAttribute('href', '#i-check');
-    setBtnText(btn, '已发布');
+    setBtnText(btn, labels.success);
   } else {
     if (use) use.setAttribute('href', '#i-send');
-    setBtnText(btn, '发布');
+    setBtnText(btn, labels.idle);
   }
 }
 
@@ -606,7 +611,7 @@ function buildLocalCard(html, raw, visibility, images, tags) {
   const timeISO = now.toISOString().replace(/\.\d{3}Z$/, 'Z');
   const card = el('article', {
     class: 'note-card is-entering is-pinned-false', id: uid('note'), dataset: {
-      noteId: uid('local'), visibility, pinned: '0', owned: '1', raw, tags: cardTags.join(' '), actionCount: '4', detailUrl: '',
+      noteId: uid('local'), visibility, pinned: '0', owned: '1', raw, tags: cardTags.join(' '), actionCount: '4', detailUrl: '', created: timeISO,
     },
   });
   card.style.setProperty('--i', '0');
@@ -634,7 +639,8 @@ function buildLocalCard(html, raw, visibility, images, tags) {
   );
   const subLine = el('div', { class: 'note-card__meta-line note-card__meta-line--sub' },
     el('a', { class: 'note-card__time', href: '#', title: now.toLocaleString() }, el('time', { datetime: timeISO, text: '刚刚' })),
-    el('span', { class: `vis-tag vis-tag--${visibility}`, html: `${svgIcon(vis.icon, 'icon icon--xs')}<span>${vis.label}</span>` }),
+    // v0.23.2: match SSR cards — public is the default and shows no visibility chip.
+    visibility !== 'public' ? el('span', { class: `vis-tag vis-tag--${visibility}`, title: vis.label, html: `${svgIcon(vis.icon, 'icon icon--xs')}<span>${vis.label}</span>` }) : null,
     el('a', { class: 'pin-tag pin-tag--marker', href: '#', title: '已置顶', 'aria-label': '已置顶，打开笔记', hidden: true, html: `${svgIcon('pin_fill', 'icon icon--xs')}<span>置顶</span>` })
   );
   const moreId = 'note-menu-' + card.id;
@@ -715,11 +721,28 @@ function setCardVisibility(card, visibility) {
   const vis = visMeta[visibility] || visMeta.public;
   card.dataset.visibility = visibility;
   const tag = $('.vis-tag', card);
-  if (tag) {
-    tag.className = `vis-tag vis-tag--${visibility}`;
-    tag.title = vis.label;
-    tag.innerHTML = `${svgIcon(vis.icon, 'icon icon--xs')}<span>${vis.label}</span>`;
+  // v0.23.2: SSR only renders visibility chips for login/private; keep the
+  // optimistic card and post-edit card consistent (remove the chip for public).
+  if (visibility === 'public') {
+    if (tag) tag.remove();
+    return;
   }
+  let chip = tag;
+  if (!chip) {
+    const subLine = $('.note-card__meta-line--sub', card);
+    chip = el('span', { class: `vis-tag vis-tag--${visibility}` });
+    if (subLine) {
+      const marker = $('.pin-tag--marker', subLine);
+      subLine.insertBefore(chip, marker || null);
+    } else {
+      card.appendChild(chip);
+    }
+  }
+  chip.className = `vis-tag vis-tag--${visibility}`;
+  chip.title = vis.label;
+  chip.innerHTML = `${svgIcon(vis.icon, 'icon icon--xs')}<span></span>`;
+  const label = chip.querySelector('span');
+  if (label) label.textContent = vis.label;
 }
 
 function cancelInlineEditor(card) {
@@ -745,6 +768,7 @@ function openInlineEditor(card) {
   card.classList.add('is-editing');
   const st = editorState(editor);
   st.editingCard = card;
+  setPublishState($('[data-publish]', editor), 'idle');
   const ta = $('[data-editor-input]', editor);
   ta.value = card.dataset.raw || '';
   setEditorTags(editor, JottyCore.parseTagsAttr(card.dataset.tags || ''));

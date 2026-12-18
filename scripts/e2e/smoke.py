@@ -85,6 +85,7 @@ async def card_state(card):
             pinnedClass: el.classList.contains('is-pinned'),
             raw: el.dataset.raw,
             tags: el.dataset.tags || '',
+            visTags: [...el.querySelectorAll('.note-card__meta-line--sub .vis-tag')].map(x => x.textContent.trim()),
             tagChips: [...el.querySelectorAll('.note-card__tags .tag-chip')].map(a => a.textContent.trim()),
             pills: [...el.querySelectorAll('.reaction-pill')].map(p => ({
                 emoji: p.dataset.emoji,
@@ -158,6 +159,7 @@ async def run_checks(base, out_dir):
             check(state["tags"].split() == ["quality"], "publish stores tag in separate data-tags field")
             check("quality" in state["tagChips"], "publish renders tag chip from tags field")
             check("#quality" not in state["raw"], "published body has no inline #tag")
+            check(state["visTags"] == [], "public optimistic card shows no visibility chip")
             note_id = state["noteId"]
 
             await page.reload()
@@ -167,6 +169,7 @@ async def run_checks(base, out_dir):
             state = await card_state(card)
             check(state["demo"] == "0", "published note reloads as SSR real card")
             check("quality" in state["tagChips"], "tag chip persists after reload")
+            check(state["visTags"] == [], "public card keeps no visibility chip after reload")
 
             # 2. Add a reaction via the picker; persists across reload.
             await card.locator('[data-action="add-reaction"]').click()
@@ -288,6 +291,10 @@ async def run_checks(base, out_dir):
             await edit_item.wait_for(state="visible", timeout=3000)
             await edit_item.click()
             await page.wait_for_selector(".note-card.is-editing [data-editor-input]", timeout=3000)
+            edit_label = await page.evaluate(
+                "() => document.querySelector('.note-card.is-editing [data-publish]').textContent.trim()"
+            )
+            check(edit_label == "修改", "inline edit button reads 修改")
             before = await toast_list(page)
             check(await page.evaluate("() => document.querySelector('.note-card.is-editing [data-tag-pop]').hidden"),
                   "inline tag popover starts closed")
@@ -321,6 +328,7 @@ async def run_checks(base, out_dir):
                   "real edit shows saved toast without demo notice")
             check(any("batch3" in t for t in state["tagChips"]), "edit syncs tag chips immediately")
             check("quality" in state["tagChips"], "edit keeps existing tags")
+            check(state["visTags"] == [], "editing a public note keeps no visibility chip")
             card_logos = await card.evaluate("""el => ({
                 total: el.querySelectorAll('.note-card__content .link-logo').length,
                 github: !!el.querySelector('.note-card__content .link-logo--github'),

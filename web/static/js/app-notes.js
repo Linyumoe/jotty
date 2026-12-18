@@ -63,6 +63,24 @@ function flipReorder(container, mutate) {
   });
 }
 
+// v0.23.2: after unpinning, put the card back at its chronological slot
+// (server order: pinned first, then created_at DESC, id DESC) without reload.
+function placeCardChronologically(list, card) {
+  if (!list || !card) return;
+  const created = card.dataset.created || '';
+  const idNum = Number(card.dataset.noteId);
+  const mineId = Number.isFinite(idNum) ? idNum : 0;
+  const others = $$('.note-card', list).filter((c) => c !== card && c.dataset.pinned !== '1');
+  let anchor = null;
+  for (const c of others) {
+    const cCreated = c.dataset.created || '';
+    const cIdNum = Number(c.dataset.noteId);
+    const cId = Number.isFinite(cIdNum) ? cIdNum : 0;
+    if (cCreated < created || (cCreated === created && cId < mineId)) { anchor = c; break; }
+  }
+  list.insertBefore(card, anchor);
+}
+
 async function togglePin(card, btn) {
   const pinned = btn.getAttribute('aria-pressed') === 'true';
   const next = !pinned;
@@ -106,6 +124,8 @@ async function togglePin(card, btn) {
         const pinnedCards = $$('.note-card', list).filter((c) => c !== card && c.dataset.pinned === '1');
         const anchor = pinnedCards.length ? pinnedCards[pinnedCards.length - 1].nextSibling : list.firstChild;
         list.insertBefore(card, anchor);
+      } else {
+        placeCardChronologically(list, card);
       }
     });
   }

@@ -2663,3 +2663,12 @@ body.sidebar-open .sidebar-scrim {
   .token-row__revoke { grid-column: 1; grid-row: auto; justify-self: start; }
   .recycle-item__actions { margin-left: 0; }
 }
+
+/* v0.23.2: while editing on mobile, hide back-to-top so it can never overlap
+   the editor's 发布 / 修改 button and cause a mis-tap. */
+@media (max-width: 599px) {
+  body:has(.note-card.is-editing) .fab--top,
+  body:has(#editor .editor:not(.is-collapsed)) .fab--top {
+    opacity: 0; transform: scale(0.7) translateY(8px); pointer-events: none;
+  }
+}

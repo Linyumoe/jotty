@@ -13,11 +13,12 @@
     </form>
   </header>
   {{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}
+  {{if .TempPass}}<div class="form-alert form-alert--warning" role="status" data-temp-pass>{{icon "key" "icon--sm"}}<span>已为 <strong>@{{.TempUser}}</strong> 生成一次性临时密码：<code data-temp-pass-value>{{.TempPass}}</code>。此密码仅显示一次，刷新或离开本页后不再展示；请立即转交成员，并提醒其首次登录后强制修改密码。</span></div>{{end}}
 
   <section class="admin-card surface-card" aria-labelledby="members-list">
     <div class="admin-card__head">
       <h2 class="section-title" id="members-list">{{icon "group" "icon--sm"}}<span>成员列表</span></h2>
-      <span class="muted-text">共 {{.Total}} 位{{if .Query}}（筛选：{{.Query}}）{{end}} · 演示作者仅作渲染展示</span>
+      <span class="muted-text">共 {{.Total}} 位{{if .Query}}（筛选：{{.Query}}）{{end}}</span>
     </div>
     <div class="members-root" data-members-root>
       <div class="table-wrap table-wrap--desktop">
@@ -93,7 +94,7 @@
     </div>
   </section>
 
-  <!-- 隐藏的成员动作表单：JS 填充后提交到 /admin/members/action（M1 演示模式返回提示） -->
+  <!-- 隐藏的成员动作表单：JS 填充后提交到 /admin/members/action（真实写库，303 返回并提示） -->
   <form id="member-action-form" action="/admin/members/action" method="post" hidden>
     <input type="hidden" name="_csrf" value="{{.CSRFToken}}">
     <input type="hidden" name="action" value="">

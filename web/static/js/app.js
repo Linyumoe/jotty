@@ -2414,8 +2414,8 @@ document.addEventListener('click', async (e) => {
     const ok = await confirmDialog({
       title: '删除这条笔记？',
       message: isAdmin
-        ? '删除后不可恢复，并将清理关联的图片文件。当前为 M1 演示模式，删除只会在本页预览效果。'
-        : '删除后不可恢复，并会清理关联的图片文件。当前为 M1 演示模式，删除只会在本页预览效果。',
+        ? '删除后不可恢复，并将清理关联的图片文件；本次删除会写入操作日志。'
+        : '删除后不可恢复，并会清理关联的图片文件。',
       confirmText: '删除笔记',
       danger: true,
     });
@@ -2832,23 +2832,75 @@ function initHeatmaps() {
 /* ==========================================================================
    Settings page
    ========================================================================== */
+function titleChipNode(title) {
+  const chip = document.createElement('span');
+  const c = title && title.color && /^[a-z]+$/.test(title.color) ? title.color : 'auto';
+  chip.className = 'title-chip title-chip--' + c;
+  chip.title = '头衔：' + title.name;
+  chip.setAttribute('aria-label', '头衔：' + title.name);
+  chip.textContent = title.name;
+  return chip;
+}
+
+// v0.17.0-m1: refresh the profile preview and the sidebar identity menu chip
+// right after a title change, without a full reload.
+function renderProfileTitle(title) {
+  ['[data-profile-title]', '[data-menu-title]'].forEach((sel) => {
+    $$(sel).forEach((slot) => {
+      slot.textContent = '';
+      if (!title) { slot.hidden = true; return; }
+      slot.appendChild(titleChipNode(title));
+      slot.hidden = false;
+    });
+  });
+  if (boot.viewer) boot.viewer.title = title ? { id: title.id, name: title.name, color: title.color } : null;
+}
+
 function initSettings() {
   const wear = $('[data-title-wear]');
   if (wear && bindOnce(wear, 'TitleWear')) {
-    wear.addEventListener('click', (e) => {
+    wear.addEventListener('click', async (e) => {
       const btn = e.target.closest('.title-option');
-      if (!btn || btn.classList.contains('is-active')) return;
-      $$('.title-option', wear).forEach((b) => b.classList.remove('is-active', 'is-popping'));
-      btn.classList.add('is-active');
-      if (!reduceMotion()) {
-        void btn.offsetWidth;
-        btn.classList.add('is-popping');
-        setTimeout(() => btn.classList.remove('is-popping'), 480);
+      if (!btn || btn.classList.contains('is-active') || btn.getAttribute('aria-busy') === 'true') return;
+      const titleId = btn.dataset.titleId || '0';
+      const csrf = wear.dataset.csrf || boot.csrf || '';
+      if (!csrf) { toast('页面令牌缺失，请刷新页面后重试', 'error'); return; }
+      btn.setAttribute('aria-busy', 'true');
+      try {
+        const res = await fetch('/settings/title', {
+          method: 'POST', credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            'X-CSRF-Token': csrf,
+            'X-Requested-With': 'fetch',
+            Accept: 'application/json',
+          },
+          body: new URLSearchParams({ _csrf: csrf, title_id: titleId }).toString(),
+        });
+        let data = null;
+        try { data = await res.json(); } catch (err) { /* ignore */ }
+        if (!res.ok || !data || data.ok !== true) throw new Error((data && data.message) || '保存失败，请稍后重试');
+        const applied = String(data.titleId || 0);
+        $$('.title-option', wear).forEach((b) => {
+          const on = (b.dataset.titleId || '0') === applied;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        const active = $('.title-option.is-active', wear);
+        if (active && !reduceMotion()) {
+          active.classList.add('is-popping');
+          setTimeout(() => active.classList.remove('is-popping'), 480);
+        }
+        const title = data.title || null;
+        const current = $('[data-current-title]');
+        if (current) current.textContent = title ? title.name : '不显示';
+        renderProfileTitle(title);
+        toast(data.message || '头衔已更新', 'success');
+      } catch (err) {
+        toast(err.message || '保存失败，请稍后重试', 'error');
+      } finally {
+        btn.removeAttribute('aria-busy');
       }
-      const name = btn.dataset.titleName || '';
-      const current = $('[data-current-title]');
-      if (current) current.textContent = name || '不显示';
-      toast('演示模式：头衔佩戴仅在本页预览（M4 接入真实保存）', 'info', 2400);
     });
   }
   const avatarUpload = $('[data-avatar-upload]');
@@ -3077,6 +3129,16 @@ async function onTitleDocClick(e) {
     editDialog.dataset.titleId = id;
     editDialog.showModal();
     setTimeout(() => { nameInput.focus(); nameInput.select?.(); }, 40);
+  } else if (mode === 'grant-all') {
+    const name = openBtn.dataset.titleName || card?.dataset.titleName || '';
+    const id = openBtn.dataset.titleId || card?.dataset.titleId || '';
+    const ok = await confirmDialog({
+      title: '将头衔授予全体成员？',
+      message: `确定要把头衔「${name}」一次性授予当前全部成员吗？已持有该头衔的成员会自动跳过，且不会改变任何人的当前佩戴。`,
+      confirmText: '确认授予全体',
+    });
+    if (!ok) return;
+    submitHiddenForm('title-action-form', { action: 'grant_all', id });
   } else if (mode === 'delete') {
     if (!deleteDialog) return;
     const name = openBtn.dataset.titleName || card?.dataset.titleName || '';

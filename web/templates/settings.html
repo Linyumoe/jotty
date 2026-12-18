@@ -20,7 +20,7 @@
       <div class="avatar-editor__info">
         <div class="avatar-editor__name identity-line">
           <span class="identity-line__display">{{.Viewer.DisplayName}}</span>
-          {{if .Viewer.Title}}<span class="title-chip {{titleClass .Viewer.Title.Color}}" title="头衔：{{.Viewer.Title.Name}}">{{.Viewer.Title.Name}}</span>{{end}}
+          <span data-profile-title{{if not .Viewer.Title}} hidden{{end}}>{{if .Viewer.Title}}<span class="title-chip {{titleClass .Viewer.Title.Color}}" title="头衔：{{.Viewer.Title.Name}}" aria-label="头衔：{{.Viewer.Title.Name}}">{{.Viewer.Title.Name}}</span>{{end}}</span>
           {{if .Viewer.IsOwner}}<span class="owner-badge" title="站长"><span>站长</span></span>{{end}}
           {{if ne .Viewer.DisplayName .Viewer.Username}}<span class="muted-text identity-line__handle">@{{.Viewer.Username}}</span>{{end}}
         </div>
@@ -107,12 +107,12 @@
     <h2 class="section-title" id="set-title">{{icon "tag" "icon--sm"}}<span>我的头衔</span></h2>
     <p class="muted-text">头衔仅作展示，不代表任何权限。只能从站长已授予的头衔中单选佩戴，点选即保存。</p>
     {{if .GrantedTitles}}
-    <div class="title-wear" data-title-wear data-csrf="{{.CSRFToken}}">
-      <button type="button" class="title-option{{if eq .CurrentTitleID 0}} is-active{{end}}" data-title-id="0" data-title-name="">
+    <div class="title-wear" data-title-wear data-csrf="{{.CSRFToken}}" role="radiogroup" aria-label="我的头衔">
+      <button type="button" class="title-option{{if eq .CurrentTitleID 0}} is-active{{end}}" data-title-id="0" data-title-name="" role="radio" aria-checked="{{if eq .CurrentTitleID 0}}true{{else}}false{{end}}">
         <span class="title-option__none">不显示头衔</span>{{icon "check" "icon--sm" "title-option__check"}}
       </button>
       {{range .GrantedTitles}}
-      <button type="button" class="title-option{{if eq $.CurrentTitleID .ID}} is-active{{end}}" data-title-id="{{.ID}}" data-title-name="{{.Name}}">
+      <button type="button" class="title-option{{if eq $.CurrentTitleID .ID}} is-active{{end}}" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-title-color="{{.Color}}" role="radio" aria-checked="{{if eq $.CurrentTitleID .ID}}true{{else}}false{{end}}">
         <span class="title-chip {{titleClass .Color}}">{{.Name}}</span>{{icon "check" "icon--sm" "title-option__check"}}
       </button>
       {{end}}

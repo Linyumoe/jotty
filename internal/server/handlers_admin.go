@@ -119,15 +119,21 @@ func (a *App) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	loc := a.loc
 	viewer := viewerFromCtx(r)
-	notes := a.visibleDemoNotes(viewer, now)
+	notes := a.visibleRealNotes(r.Context(), viewer, now)
 
 	realUsers, _ := store.ListUsers(r.Context(), a.DB())
-	userCount := len(realUsers) + len(a.demo.Authors)
+	userCount := len(realUsers)
 	imageCount := 0
 	reactionCount := 0
-	for _, n := range notes {
-		imageCount += n.ImageCount
-		reactionCount += n.ReactionTotal
+	if images, err := store.ListAllImages(r.Context(), a.DB()); err == nil {
+		imageCount = len(images)
+	}
+	if rc, err := store.ListAllReactionCounts(r.Context(), a.DB()); err == nil {
+		for _, list := range rc {
+			for _, r := range list {
+				reactionCount += r.Count
+			}
+		}
 	}
 
 	// 7-day activity (visible notes per day in site tz).
@@ -164,10 +170,10 @@ func (a *App) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
 		UserCount: userCount,
 		NoteCount: len(notes),
 		Stats: []AdminStat{
-			{Label: "成员", Value: itoa(userCount), Hint: "含演示作者 5 位", Icon: "group"},
-			{Label: "笔记", Value: itoa(len(notes)), Hint: "当前可见范围内", Icon: "article"},
-			{Label: "图片", Value: itoa(imageCount), Hint: "演示插图，不计配额", Icon: "image"},
-			{Label: "表情反应", Value: itoa(reactionCount), Hint: "演示数据统计", Icon: "reaction"},
+			{Label: "成员", Value: itoa(userCount), Hint: "含站长与全部注册成员", Icon: "group"},
+			{Label: "笔记", Value: itoa(len(notes)), Hint: "当前可见范围（不含他人仅自己）", Icon: "article"},
+			{Label: "图片", Value: itoa(imageCount), Hint: "全部图片（含待发布）", Icon: "image"},
+			{Label: "表情反应", Value: itoa(reactionCount), Hint: "全站反应累计", Icon: "reaction"},
 		},
 		Bars:   bars,
 		MaxBar: maxCount,
@@ -578,14 +584,15 @@ type MemberRow struct {
 // AdminMembersPage is the member management model.
 type AdminMembersPage struct {
 	PageBase
-	Members []MemberRow
-	Titles  []TitleView
-	Query   string
-	Total   int
+	Members  []MemberRow
+	Titles   []TitleView
+	Query    string
+	Total    int
+	TempUser string // one-time temporary password shown after a reset (M4)
+	TempPass string
 }
 
 func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage {
-	now := time.Now()
 	loc := a.loc
 	b := a.newBase(r, "admin_members", "成员管理", "admin")
 	b.Flash = flashFor(ok)
@@ -593,51 +600,66 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 	st := a.Settings()
 	defaultQuota := store.SettingInt64(st, "default_user_quota_bytes", 209715200)
 	viewer := viewerFromCtx(r)
+	sqlDB := a.DB()
 
 	var titles []TitleView
-	for _, t := range a.demo.Titles {
-		titles = append(titles, TitleView{ID: t.ID, Name: t.Name, Color: t.Color})
+	if list, err := store.ListTitles(r.Context(), sqlDB); err == nil {
+		for _, t := range list {
+			titles = append(titles, TitleView{ID: t.ID, Name: t.Name, Color: t.Color})
+		}
 	}
 	ql := strings.ToLower(strings.TrimSpace(q))
 
 	var rows []MemberRow
-	if users, err := store.ListUsers(r.Context(), a.DB()); err == nil {
+	if users, err := store.ListUsers(r.Context(), sqlDB); err == nil {
 		for _, u := range users {
 			row := MemberRow{
-				ID:           u.ID,
-				Username:     u.Username,
-				DisplayName:  u.EffectiveDisplayName(),
-				Role:         u.Role,
-				Status:       u.Status,
-				IsOwner:      u.IsOwner(),
-				IsSelf:       viewer != nil && viewer.ID == u.ID,
-				Avatar:       AvatarView{Initial: initialOf(u.EffectiveDisplayName()), Color: demo.AvatarColor(u.Username), Name: u.EffectiveDisplayName(), URL: avatarURL(u.AvatarKey)},
-				CreatedText:  formatAbs(parseStoredTime(u.CreatedAt), loc),
-				MustChange:   u.MustChangePassword,
-				QuotaPercent: 0,
-				UsedText:     "0 B",
+				ID:          u.ID,
+				Username:    u.Username,
+				DisplayName: u.EffectiveDisplayName(),
+				Role:        u.Role,
+				Status:      u.Status,
+				IsOwner:     u.IsOwner(),
+				IsSelf:      viewer != nil && viewer.ID == u.ID,
+				Avatar:      AvatarView{Initial: initialOf(u.EffectiveDisplayName()), Color: demo.AvatarColor(u.Username), Name: u.EffectiveDisplayName(), URL: avatarURL(u.AvatarKey)},
+				CreatedText: formatAbs(parseStoredTime(u.CreatedAt), loc),
+				MustChange:  u.MustChangePassword,
 			}
 			if u.TitleID.Valid {
-				if t, err := store.GetTitleByID(r.Context(), a.DB(), u.TitleID.Int64); err == nil {
+				if t, err := store.GetTitleByID(r.Context(), sqlDB, u.TitleID.Int64); err == nil {
 					tv := TitleView{ID: t.ID, Name: t.Name, Color: t.Color}
 					row.Title = &tv
 					row.CurrentTitleID = t.ID
 				}
 			}
 			var ids []string
-			if granted, err := store.ListGrantedTitles(r.Context(), a.DB(), u.ID); err == nil {
+			if granted, err := store.ListGrantedTitles(r.Context(), sqlDB, u.ID); err == nil {
 				row.GrantedCount = len(granted)
 				for _, t := range granted {
 					ids = append(ids, strconv.FormatInt(t.ID, 10))
 				}
 			}
 			row.GrantedCSV = strings.Join(ids, ",")
+			used, _ := store.UsedQuotaBytes(r.Context(), sqlDB, u.ID)
+			row.UsedText = humanBytes(used)
 			if u.IsOwner() {
 				row.QuotaText = "不限"
-			} else if u.StorageQuotaBytes.Valid {
-				row.QuotaText = humanBytes(u.StorageQuotaBytes.Int64)
 			} else {
-				row.QuotaText = humanBytes(defaultQuota)
+				quota := defaultQuota
+				if u.StorageQuotaBytes.Valid {
+					quota = u.StorageQuotaBytes.Int64
+				}
+				row.QuotaText = humanBytes(quota)
+				if quota > 0 && used > 0 {
+					pct := int(used * 100 / quota)
+					if pct > 100 {
+						pct = 100
+					}
+					if pct == 0 {
+						pct = 1
+					}
+					row.QuotaPercent = pct
+				}
 			}
 			if !matchesMemberQuery(ql, u.ID, u.Username, row.DisplayName, row.Role) {
 				continue
@@ -645,60 +667,18 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 			rows = append(rows, row)
 		}
 	}
-	// Demo authors (render-only).
-	grants := a.demo.DemoGrants()
-	baseCreated := now.AddDate(0, -8, 0)
-	for i, d := range a.demo.Authors {
-		row := MemberRow{
-			ID:          d.ID,
-			Username:    d.Username,
-			DisplayName: d.DisplayName,
-			Role:        d.Role,
-			Status:      "active",
-			IsOwner:     d.Role == "owner",
-			IsDemo:      true,
-			IsSelf:      viewer != nil && strings.EqualFold(viewer.Username, d.Username) && viewer.ID == d.ID,
-			Avatar:      AvatarView{Initial: initialOf(d.DisplayName), Color: demo.AvatarColor(d.Username), Name: d.DisplayName},
-			CreatedText: formatAbs(baseCreated.AddDate(0, 0, -i*23), loc),
-			QuotaText:   humanBytes(defaultQuota),
-			UsedText:    humanBytes(int64(18+i*7) * 1024 * 1024),
-		}
-		if row.IsOwner {
-			row.QuotaText = "不限"
-			row.UsedText = humanBytes(int64(64+i*3) * 1024 * 1024)
-		} else {
-			row.QuotaPercent = (18 + i*7) * 100 / 200
-			if row.QuotaPercent > 100 {
-				row.QuotaPercent = 100
-			}
-		}
-		if d.TitleName != "" {
-			for _, tv := range titles {
-				if strings.EqualFold(tv.Name, d.TitleName) {
-					t := tv
-					row.Title = &t
-					row.CurrentTitleID = tv.ID
-				}
-			}
-		}
-		g := grants[d.ID]
-		row.GrantedCount = len(g)
-		var ids []string
-		for _, gid := range g {
-			ids = append(ids, strconv.FormatInt(gid, 10))
-		}
-		row.GrantedCSV = strings.Join(ids, ",")
-		if !matchesMemberQuery(ql, d.ID, d.Username, d.DisplayName, d.Role) {
-			continue
-		}
-		rows = append(rows, row)
-	}
 	page := &AdminMembersPage{
 		PageBase: b,
 		Members:  rows,
 		Titles:   titles,
 		Query:    q,
 		Total:    len(rows),
+	}
+	if viewer != nil {
+		if sec, ok := a.popOneTimeSecret(viewer.ID); ok {
+			page.TempUser = sec.Username
+			page.TempPass = sec.Password
+		}
 	}
 	return page
 }
@@ -714,13 +694,6 @@ func matchesMemberQuery(ql string, id int64, username, display, role string) boo
 func (a *App) handleAdminMembers(w http.ResponseWriter, r *http.Request) {
 	page := a.buildAdminMembers(r, r.URL.Query().Get("ok"), r.URL.Query().Get("q"))
 	a.render(w, r, "admin_members", http.StatusOK, page)
-}
-
-// handleAdminMembersAction handles member actions. In M1 the UI is preview-only:
-// every action redirects with a demo-mode notice (M4 wires the real mutations).
-func (a *App) handleAdminMembersAction(w http.ResponseWriter, r *http.Request) {
-	_ = r.ParseForm()
-	http.Redirect(w, r, "/admin/members?ok=demo", http.StatusSeeOther)
 }
 
 // --- Titles ---
@@ -746,63 +719,40 @@ type AdminTitlesPage struct {
 }
 
 func (a *App) buildAdminTitles(r *http.Request, ok string) *AdminTitlesPage {
-	now := time.Now()
 	loc := a.loc
 	b := a.newBase(r, "admin_titles", "头衔管理", "admin")
 	b.Flash = flashFor(ok)
 	b.AdminTab = "titles"
-	grants := a.demo.DemoGrants()
-	holders := map[int64]int{}
-	for _, list := range grants {
-		for _, id := range list {
-			holders[id]++
-		}
-	}
-	wearing := map[int64]int{}
-	for _, d := range a.demo.Authors {
-		for _, t := range a.demo.Titles {
-			if strings.EqualFold(t.Name, d.TitleName) {
-				wearing[t.ID]++
-			}
-		}
-	}
 	var rows []TitleRow
-	for i, t := range a.demo.Titles {
-		c := t.Color
-		if !ValidTitleColor(c) {
-			c = "auto"
+	if stats, err := store.ListTitlesWithStats(r.Context(), a.DB()); err == nil {
+		for _, st := range stats {
+			c := st.Color
+			if !ValidTitleColor(c) {
+				c = "auto"
+			}
+			rows = append(rows, TitleRow{
+				ID:         st.ID,
+				Name:       st.Name,
+				Color:      c,
+				Class:      "title-chip--" + c,
+				Holders:    st.Holders,
+				Wearing:    st.Wearing,
+				CreatedTxt: formatAbs(parseStoredTime(st.CreatedAt), loc),
+			})
 		}
-		rows = append(rows, TitleRow{
-			ID:         t.ID,
-			Name:       t.Name,
-			Color:      c,
-			Class:      "title-chip--" + c,
-			Holders:    holders[t.ID],
-			Wearing:    wearing[t.ID],
-			CreatedTxt: formatAbs(now.AddDate(0, -6, -i*9), loc),
-		})
 	}
+	used := len(rows)
 	return &AdminTitlesPage{
 		PageBase: b,
 		Titles:   rows,
 		Colors:   TitleColorOptions,
-		Used:     len(rows),
-		Limit:    50,
+		Used:     used,
+		Limit:    store.MaxTitles,
 	}
 }
 
 func (a *App) handleAdminTitles(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "admin_titles", http.StatusOK, a.buildAdminTitles(r, r.URL.Query().Get("ok")))
-}
-
-func (a *App) handleAdminTitlesAction(w http.ResponseWriter, r *http.Request) {
-	_ = r.ParseForm()
-	action := r.PostFormValue("action")
-	code := "titles_saved"
-	if action == "delete" {
-		code = "titles_deleted"
-	}
-	http.Redirect(w, r, "/admin/titles?ok="+code, http.StatusSeeOther)
 }
 
 // --- Content (notes) ---
@@ -818,7 +768,7 @@ type AdminNotesPage struct {
 func (a *App) handleAdminNotes(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	viewer := viewerFromCtx(r)
-	notes := a.visibleDemoNotes(viewer, now)
+	notes := a.visibleRealNotes(r.Context(), viewer, now)
 	q := strings.TrimSpace(r.URL.Query().Get("q"))
 	ql := strings.ToLower(q)
 	if ql != "" {
@@ -841,11 +791,6 @@ func (a *App) handleAdminNotes(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "admin_notes", http.StatusOK, page)
 }
 
-func (a *App) handleAdminNotesAction(w http.ResponseWriter, r *http.Request) {
-	_ = r.ParseForm()
-	http.Redirect(w, r, "/admin/notes?ok=demo", http.StatusSeeOther)
-}
-
 // --- Export ---
 
 // AdminExportPage is the full-site export model.
@@ -858,28 +803,28 @@ type AdminExportPage struct {
 }
 
 func (a *App) handleAdminExport(w http.ResponseWriter, r *http.Request) {
-	now := time.Now()
-	notes := a.visibleDemoNotes(viewerFromCtx(r), now)
-	images := 0
-	for _, n := range notes {
-		images += n.ImageCount
-	}
-	users, _ := store.ListUsers(r.Context(), a.DB())
 	page := &AdminExportPage{
-		PageBase:    a.newBase(r, "admin_export", "全站导出", "admin"),
-		NoteCount:   len(notes),
-		UserCount:   len(users) + len(a.demo.Authors),
-		ImageCount:  images,
-		AvatarCount: 0,
+		PageBase: a.newBase(r, "admin_export", "全站导出", "admin"),
+	}
+	if sqlDB := a.DB(); sqlDB != nil {
+		if users, err := store.ListUsers(r.Context(), sqlDB); err == nil {
+			page.UserCount = len(users)
+			for _, u := range users {
+				if u.AvatarKey.Valid && u.AvatarKey.String != "" {
+					page.AvatarCount++
+				}
+			}
+		}
+		if memos, err := store.ListAllMemosForExport(r.Context(), sqlDB); err == nil {
+			page.NoteCount = len(memos)
+		}
+		if images, err := store.ListAllImages(r.Context(), sqlDB); err == nil {
+			page.ImageCount = len(images)
+		}
 	}
 	page.AdminTab = "export"
 	page.Flash = flashFor(r.URL.Query().Get("ok"))
 	a.render(w, r, "admin_export", http.StatusOK, page)
-}
-
-func (a *App) handleAdminExportPost(w http.ResponseWriter, r *http.Request) {
-	// M1 renders the full export UI; real ZIP streaming is implemented in M4.
-	http.Redirect(w, r, "/admin/export?ok=export_ready", http.StatusSeeOther)
 }
 
 // --- Logs ---

@@ -1,0 +1,486 @@
+package store
+
+import (
+	"context"
+	"database/sql"
+	"errors"
+
+	"github.com/Linyumoe/jotty/internal/db"
+)
+
+// Admin-side mutations for members, titles and site export (SPEC M4 §3.9/§3.10).
+// Every function runs in a short immediate transaction (the DSN sets
+// _txlock=immediate) and returns store sentinel errors for the HTTP layer.
+
+var (
+	// ErrTitleLimit is returned when the site already holds MaxTitles titles.
+	ErrTitleLimit = errors.New("title limit reached")
+	// ErrTitleTaken is returned when a title name collides (case-insensitive).
+	ErrTitleTaken = errors.New("title name taken")
+	// ErrProtectedTarget is returned when an action targets the owner account.
+	ErrProtectedTarget = errors.New("protected target")
+)
+
+// MaxTitles is the hard cap on the site title library (SPEC §3.9).
+const MaxTitles = 50
+
+// TitleStat is a title plus its grant / wearing counters.
+type TitleStat struct {
+	Title
+	Holders int // granted users
+	Wearing int // users currently wearing it
+}
+
+// ListTitlesWithStats returns the full title library ordered by id.
+func ListTitlesWithStats(ctx context.Context, sqlDB *sql.DB) ([]TitleStat, error) {
+	rows, err := sqlDB.QueryContext(ctx, `SELECT t.id, t.name, t.color, t.created_at, t.updated_at,
+		(SELECT COUNT(*) FROM user_titles ut WHERE ut.title_id = t.id),
+		(SELECT COUNT(*) FROM users u WHERE u.title_id = t.id)
+		FROM titles t ORDER BY t.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []TitleStat
+	for rows.Next() {
+		var s TitleStat
+		if err := rows.Scan(&s.ID, &s.Name, &s.Color, &s.CreatedAt, &s.UpdatedAt, &s.Holders, &s.Wearing); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+func titleNameTaken(ctx context.Context, tx *sql.Tx, name string, excludeID int64) (bool, error) {
+	var n int
+	var err error
+	if excludeID > 0 {
+		err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM titles WHERE name = ? COLLATE NOCASE AND id <> ?`, name, excludeID).Scan(&n)
+	} else {
+		err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM titles WHERE name = ? COLLATE NOCASE`, name).Scan(&n)
+	}
+	return n > 0, err
+}
+
+// CreateTitle inserts a title after enforcing the 50-title cap and unique name.
+func CreateTitle(ctx context.Context, sqlDB *sql.DB, name, color string) (int64, error) {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM titles`).Scan(&count); err != nil {
+		return 0, err
+	}
+	if count >= MaxTitles {
+		return 0, ErrTitleLimit
+	}
+	taken, err := titleNameTaken(ctx, tx, name, 0)
+	if err != nil {
+		return 0, err
+	}
+	if taken {
+		return 0, ErrTitleTaken
+	}
+	now := db.Now()
+	res, err := tx.ExecContext(ctx, `INSERT INTO titles (name, color, created_at, updated_at) VALUES (?, ?, ?, ?)`,
+		name, color, now, now)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+// UpdateTitle renames / recolours a title. Name collisions (other rows) fail.
+func UpdateTitle(ctx context.Context, sqlDB *sql.DB, id int64, name, color string) error {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM titles WHERE id = ?`, id).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return ErrNotFound
+	}
+	taken, err := titleNameTaken(ctx, tx, name, id)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return ErrTitleTaken
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE titles SET name = ?, color = ?, updated_at = ? WHERE id = ?`,
+		name, color, db.Now(), id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DeleteTitle removes a title and, in the same transaction, clears every grant
+// and every wearer's title_id. Returns the deleted title's name.
+func DeleteTitle(ctx context.Context, sqlDB *sql.DB, id int64) (string, error) {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var name string
+	err = tx.QueryRowContext(ctx, `SELECT name FROM titles WHERE id = ?`, id).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	now := db.Now()
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET title_id = NULL, updated_at = ? WHERE title_id = ?`, now, id); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_titles WHERE title_id = ?`, id); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM titles WHERE id = ?`, id); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// GrantTitleToAllUsers grants one title to every existing user without
+// touching anyone's currently worn title. Returns the number of new grants.
+func GrantTitleToAllUsers(ctx context.Context, sqlDB *sql.DB, titleID, grantedBy int64) (int, error) {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM titles WHERE id = ?`, titleID).Scan(&exists); err != nil {
+		return 0, err
+	}
+	if exists == 0 {
+		return 0, ErrNotFound
+	}
+	var by any
+	if grantedBy > 0 {
+		by = grantedBy
+	}
+	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_titles (user_id, title_id, granted_at, granted_by)
+		SELECT id, ?, ?, ? FROM users`, titleID, db.Now(), by)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return int(n), nil
+}
+
+// SaveUserTitles replaces a user's granted titles and worn title atomically.
+// wearTitleID == 0 clears the worn title; a worn title that is not part of the
+// granted set is cleared automatically (revoking the worn title blanks it).
+func SaveUserTitles(ctx context.Context, sqlDB *sql.DB, userID int64, titleIDs []int64, wearTitleID, grantedBy int64) error {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE id = ?`, userID).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return ErrNotFound
+	}
+	seen := map[int64]bool{}
+	clean := make([]int64, 0, len(titleIDs))
+	for _, id := range titleIDs {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		var one int
+		terr := tx.QueryRowContext(ctx, `SELECT 1 FROM titles WHERE id = ?`, id).Scan(&one)
+		if errors.Is(terr, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if terr != nil {
+			return terr
+		}
+		clean = append(clean, id)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_titles WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	var by any
+	if grantedBy > 0 {
+		by = grantedBy
+	}
+	now := db.Now()
+	for _, id := range clean {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO user_titles (user_id, title_id, granted_at, granted_by) VALUES (?, ?, ?, ?)`,
+			userID, id, now, by); err != nil {
+			return err
+		}
+	}
+	var wear sql.NullInt64
+	if wearTitleID > 0 && seen[wearTitleID] {
+		wear = sql.NullInt64{Int64: wearTitleID, Valid: true}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET title_id = ?, updated_at = ? WHERE id = ?`, wear, now, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// SetUserWornTitle sets (or clears, when titleID == 0) the title a user wears.
+// Permission checks (granted / owner) belong to the HTTP layer.
+func SetUserWornTitle(ctx context.Context, sqlDB *sql.DB, userID, titleID int64) error {
+	var wear sql.NullInt64
+	if titleID > 0 {
+		wear = sql.NullInt64{Int64: titleID, Valid: true}
+	}
+	res, err := sqlDB.ExecContext(ctx, `UPDATE users SET title_id = ?, updated_at = ? WHERE id = ?`, wear, db.Now(), userID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// SetUserStatus enables or disables a non-owner user; disabling revokes every
+// session in the same transaction. Returns the target username.
+func SetUserStatus(ctx context.Context, sqlDB *sql.DB, targetID int64, status string) (string, error) {
+	if status != "active" && status != "disabled" {
+		return "", errors.New("invalid status")
+	}
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var username, role string
+	err = tx.QueryRowContext(ctx, `SELECT username, role FROM users WHERE id = ?`, targetID).Scan(&username, &role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if role == "owner" {
+		return "", ErrProtectedTarget
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET status = ?, updated_at = ? WHERE id = ?`, status, db.Now(), targetID); err != nil {
+		return "", err
+	}
+	if status == "disabled" {
+		if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, targetID); err != nil {
+			return "", err
+		}
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return username, nil
+}
+
+// AdminResetPassword sets a temporary password (must_change_password = 1) and
+// revokes all sessions of a non-owner user. Returns the target username.
+func AdminResetPassword(ctx context.Context, sqlDB *sql.DB, targetID int64, passwordHash string) (string, error) {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var username, role string
+	err = tx.QueryRowContext(ctx, `SELECT username, role FROM users WHERE id = ?`, targetID).Scan(&username, &role)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	if role == "owner" {
+		return "", ErrProtectedTarget
+	}
+	now := db.Now()
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET password_hash = ?, must_change_password = 1, updated_at = ? WHERE id = ?`,
+		passwordHash, now, targetID); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM sessions WHERE user_id = ?`, targetID); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return username, nil
+}
+
+// SetUserQuotaOverride sets (or clears, with Valid=false) a per-user storage
+// quota override in bytes.
+func SetUserQuotaOverride(ctx context.Context, sqlDB *sql.DB, targetID int64, quota sql.NullInt64) error {
+	res, err := sqlDB.ExecContext(ctx, `UPDATE users SET storage_quota_bytes = ?, updated_at = ? WHERE id = ?`,
+		quota, db.Now(), targetID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// ImageFileRef identifies an on-disk image directory (scope = uploads dir).
+type ImageFileRef struct {
+	Key   string
+	Scope string // "uploads" or "private_uploads"
+}
+
+// DeleteUserCascade permanently removes a non-owner user and every row that
+// belongs to them (memos, images, reactions, grants, sessions, API tokens).
+// It returns the file references the caller must delete from disk.
+func DeleteUserCascade(ctx context.Context, sqlDB *sql.DB, targetID int64) (username, avatarKey string, images []ImageFileRef, err error) {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", "", nil, err
+	}
+	defer tx.Rollback()
+	var role string
+	var avatar sql.NullString
+	err = tx.QueryRowContext(ctx, `SELECT username, role, avatar_key FROM users WHERE id = ?`, targetID).
+		Scan(&username, &role, &avatar)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", "", nil, ErrNotFound
+	}
+	if err != nil {
+		return "", "", nil, err
+	}
+	if role == "owner" {
+		return "", "", nil, ErrProtectedTarget
+	}
+	rows, qerr := tx.QueryContext(ctx, `SELECT base_key, storage_scope FROM memo_images WHERE user_id = ? ORDER BY id`, targetID)
+	if qerr != nil {
+		return "", "", nil, qerr
+	}
+	for rows.Next() {
+		var key, scope string
+		if serr := rows.Scan(&key, &scope); serr != nil {
+			rows.Close()
+			return "", "", nil, serr
+		}
+		ref := ImageFileRef{Key: key, Scope: "uploads"}
+		if scope == "private" {
+			ref.Scope = "private_uploads"
+		}
+		images = append(images, ref)
+	}
+	if rerr := rows.Err(); rerr != nil {
+		rows.Close()
+		return "", "", nil, rerr
+	}
+	rows.Close()
+
+	stmts := []string{
+		`DELETE FROM reactions WHERE memo_id IN (SELECT id FROM memos WHERE user_id = ?)`,
+		`DELETE FROM memo_images WHERE user_id = ?`,
+		`DELETE FROM memos WHERE user_id = ?`,
+		`DELETE FROM user_titles WHERE user_id = ?`,
+		`DELETE FROM sessions WHERE user_id = ?`,
+		`DELETE FROM api_tokens WHERE user_id = ?`,
+		`DELETE FROM users WHERE id = ?`,
+	}
+	for _, s := range stmts {
+		if _, derr := tx.ExecContext(ctx, s, targetID); derr != nil {
+			return "", "", nil, derr
+		}
+	}
+	if cerr := tx.Commit(); cerr != nil {
+		return "", "", nil, cerr
+	}
+	if avatar.Valid {
+		avatarKey = avatar.String
+	}
+	return username, avatarKey, images, nil
+}
+
+// ListAllMemosForExport returns every memo (all visibilities, all authors,
+// excluding soft-deleted rows) for the owner-only full-site export.
+func ListAllMemosForExport(ctx context.Context, sqlDB *sql.DB) ([]Memo, error) {
+	rows, err := sqlDB.QueryContext(ctx, `SELECT `+memoJoinCols+memoJoinFrom+` WHERE m.deleted_at IS NULL ORDER BY m.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Memo
+	for rows.Next() {
+		m, err := scanMemo(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *m)
+	}
+	return out, rows.Err()
+}
+
+// ListAllImages returns every image row (pending included) ordered by id.
+func ListAllImages(ctx context.Context, sqlDB *sql.DB) ([]ImageRow, error) {
+	rows, err := sqlDB.QueryContext(ctx, `SELECT `+imageCols+` FROM memo_images ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []ImageRow
+	for rows.Next() {
+		im, err := scanImage(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *im)
+	}
+	return out, rows.Err()
+}
+
+// ListAllReactionCounts returns per-memo reaction counts grouped by memo id.
+func ListAllReactionCounts(ctx context.Context, sqlDB *sql.DB) (map[int64][]ReactionRow, error) {
+	rows, err := sqlDB.QueryContext(ctx, `SELECT memo_id, emoji, COUNT(*) FROM reactions GROUP BY memo_id, emoji ORDER BY memo_id, COUNT(*) DESC, emoji`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	out := map[int64][]ReactionRow{}
+	for rows.Next() {
+		var memoID int64
+		var r ReactionRow
+		if err := rows.Scan(&memoID, &r.Emoji, &r.Count); err != nil {
+			return nil, err
+		}
+		out[memoID] = append(out[memoID], r)
+	}
+	return out, rows.Err()
+}

@@ -509,7 +509,9 @@ func (a *App) buildViewer(ctx context.Context, u *store.User, now time.Time) *Vi
 	} else {
 		v.QuotaBytes = store.SettingInt64(a.Settings(), "default_user_quota_bytes", 209715200)
 	}
-	v.QuotaUsedBytes = 0
+	if used, err := store.UsedQuotaBytes(ctx, a.db, u.ID); err == nil {
+		v.QuotaUsedBytes = used
+	}
 	return v
 }
 
@@ -914,14 +916,58 @@ func flashFor(code string) string {
 		return "监听地址已更新并立即生效"
 	case "titles_saved":
 		return "头衔已保存"
+	case "titles_updated":
+		return "头衔已更新"
 	case "titles_deleted":
-		return "头衔已删除"
+		return "头衔已删除，相关授予与佩戴状态已清理"
+	case "title_taken":
+		return "该头衔名称已存在（不区分大小写）"
+	case "title_limit":
+		return "头衔库已达 50 个上限"
+	case "title_invalid":
+		return "头衔名称或颜色不合法"
+	case "title_missing":
+		return "头衔不存在或已被删除"
+	case "title_error":
+		return "头衔操作失败，请稍后重试"
+	case "title_granted":
+		return "已授予全体现有用户（不改变当前佩戴）"
+	case "titles_invalid":
+		return "头衔参数无效"
 	case "granted":
-		return "头衔授予已保存"
+		return "头衔授予与佩戴状态已保存"
 	case "member_updated":
 		return "成员信息已更新"
+	case "member_enabled":
+		return "成员已启用"
+	case "member_disabled":
+		return "成员已禁用，其全部会话已吊销"
+	case "member_reset":
+		return "已生成一次性临时密码，请转交成员并提醒首次登录后修改"
+	case "member_deleted":
+		return "成员及其全部数据已删除"
+	case "member_quota":
+		return "成员配额已更新"
+	case "member_quota_reset":
+		return "已恢复为默认配额"
+	case "member_quota_invalid":
+		return "配额需为 1–102400 MB 的整数"
+	case "member_protected":
+		return "不可对站长账号执行此操作"
+	case "member_missing":
+		return "成员不存在或已被删除"
+	case "member_error":
+		return "操作失败，请稍后重试"
+	case "note_deleted":
+		return "笔记已永久删除，关联图片文件已清理"
+	case "note_missing":
+		return "笔记不存在或无权删除"
+	case "title_worn":
+		return "头衔已更新"
 	case "export_ready":
-		return "导出已在演示模式下模拟完成（M4 将生成真实 ZIP）"
+		return "导出文件已生成"
+	case "export_failed":
+		return "导出失败，请检查数据目录权限后重试"
 	case "demo":
 		return "演示模式：该操作在 M1 仅作界面预览，不会写入数据库"
 	}

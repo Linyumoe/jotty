@@ -30,6 +30,7 @@
           <span class="title-admin-card__stat title-admin-card__stat--muted">{{icon "calendar" "icon--xs"}}<span>创建于 {{.CreatedTxt}}</span></span>
         </div>
         <div class="title-admin-card__actions">
+          <button type="button" class="btn btn--text btn--sm" data-title-open="grant-all" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-csrf="{{$.CSRFToken}}" title="将本头衔授予全体现有用户（不改变当前佩戴）">{{icon "group" "icon--sm"}}授予全体</button>
           <button type="button" class="btn btn--text btn--sm" data-title-open="edit" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-title-color="{{.Color}}" data-csrf="{{$.CSRFToken}}">{{icon "edit" "icon--sm"}}编辑</button>
           <button type="button" class="btn btn--text btn--sm btn--danger-text" data-title-open="delete" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-csrf="{{$.CSRFToken}}">{{icon "delete" "icon--sm"}}删除</button>
         </div>
@@ -50,6 +51,7 @@
     <ul class="info-list">
       <li>展示顺序：显示名 → 头衔胶囊 → 站长标识 → @用户名。顶栏头像芯片不显示头衔。</li>
       <li>RSS 与搜索索引不包含头衔；头衔不影响任何权限判断。</li>
+      <li>「授予全体」会在二次确认后把该头衔一次性授予当前全部成员（已持有者跳过），不会改变任何人的当前佩戴。</li>
       <li>删除头衔会同时撤销所有授予并清除佩戴状态，成员不受其他影响。</li>
       <li>建议避免「官方」「管理员」「站长」「客服」等可能被误认为身份的命名。</li>
     </ul>

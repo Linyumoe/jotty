@@ -80,7 +80,7 @@
         <div class="avatar-menu__head">
           {{template "avatar" .Viewer.Avatar}}
           <div class="avatar-menu__who">
-            <div class="avatar-menu__name"><span class="avatar-menu__display">{{.Viewer.DisplayName}}</span>{{if .Viewer.Title}}<span class="title-chip {{titleClass .Viewer.Title.Color}}" title="头衔：{{.Viewer.Title.Name}}">{{.Viewer.Title.Name}}</span>{{end}}{{if .Viewer.IsOwner}}<span class="owner-badge owner-badge--menu" title="站长"><span>站长</span></span>{{end}}</div>
+            <div class="avatar-menu__name"><span class="avatar-menu__display">{{.Viewer.DisplayName}}</span><span data-menu-title{{if not .Viewer.Title}} hidden{{end}}>{{if .Viewer.Title}}<span class="title-chip {{titleClass .Viewer.Title.Color}}" title="头衔：{{.Viewer.Title.Name}}" aria-label="头衔：{{.Viewer.Title.Name}}">{{.Viewer.Title.Name}}</span>{{end}}</span>{{if .Viewer.IsOwner}}<span class="owner-badge owner-badge--menu" title="站长"><span>站长</span></span>{{end}}</div>
             <div class="avatar-menu__handle">@{{.Viewer.Username}}</div>
           </div>
         </div>

@@ -71,6 +71,11 @@ type App struct {
 	ln           net.Listener
 	httpSrv      *http.Server
 	activeListen string
+
+	// oneTimePwd holds a freshly reset temporary password shown once on the
+	// next members page render (M4). Keyed by owner user id; never persisted.
+	oneTimeMu  sync.Mutex
+	oneTimePwd map[string]oneTimeSecret
 }
 
 // New loads the data directory state, prepares templates and returns an App.

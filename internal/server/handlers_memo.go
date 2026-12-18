@@ -303,6 +303,9 @@ func (a *App) handleMemoDelete(w http.ResponseWriter, r *http.Request) {
 	for key, scope := range imageKeys {
 		_ = media.RemoveDir(a.DataDir(), scope, key)
 	}
+	if u.IsOwner() && existing.UserID != u.ID {
+		a.adminLog(r, "note.delete", "删除笔记 #"+int64Str(id)+"（作者 @"+existing.Username+"）")
+	}
 	writeMemoResult(w, http.StatusOK, memoMutateResult{OK: true, ID: id, Message: "笔记已删除"})
 }
 

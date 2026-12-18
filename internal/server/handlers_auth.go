@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"strconv"
 	"strings"
 	"time"
 
@@ -421,12 +422,15 @@ func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]stri
 				page.QuotaPercent = pct
 			}
 		}
-		// Titles available to wear (M1 demo data preview; real title management lands in M4).
+		// Titles available to wear: granted titles for regular users; the owner
+		// may wear any title in the library without a grant (SPEC §3.9).
 		granted := viewer.GrantedTitles
 		if viewer.IsOwner {
-			granted = nil
-			for _, t := range a.demo.Titles {
-				granted = append(granted, TitleView{ID: t.ID, Name: t.Name, Color: t.Color})
+			if list, err := store.ListTitles(r.Context(), a.DB()); err == nil {
+				granted = nil
+				for _, t := range list {
+					granted = append(granted, TitleView{ID: t.ID, Name: t.Name, Color: t.Color})
+				}
 			}
 		}
 		page.GrantedTitles = granted
@@ -556,13 +560,98 @@ func (a *App) handleSettingsPassword(w http.ResponseWriter, r *http.Request) {
 	http.Redirect(w, r, "/settings?ok=password", http.StatusSeeOther)
 }
 
-// handleSettingsTitle previews title wearing in M1 (mock, redirects with a demo notice).
+// handleSettingsTitle saves the title a user wears (POST /settings/title).
+// Regular users may only wear granted titles; the owner may wear any title.
+// Switching is limited to 20/hour per user and every change is audited.
 func (a *App) handleSettingsTitle(w http.ResponseWriter, r *http.Request) {
-	if viewerFromCtx(r) == nil {
+	u := userFromCtx(r)
+	if u == nil {
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "message": "请先登录"})
+			return
+		}
 		http.Redirect(w, r, "/login?next=/settings", http.StatusFound)
 		return
 	}
-	http.Redirect(w, r, "/settings?ok=demo", http.StatusSeeOther)
+	_ = r.ParseForm()
+	sqlDB := a.DB()
+	if sqlDB == nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": "数据库尚未初始化"})
+		return
+	}
+	raw := strings.TrimSpace(r.PostFormValue("title_id"))
+	titleID := int64(0)
+	if raw != "" && raw != "0" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": "头衔参数无效"})
+			return
+		}
+		titleID = n
+	}
+	// Switching rate limit: 20/hour per user.
+	allowed, _, retryAfter, rlErr := store.HitRateLimit(r.Context(), sqlDB,
+		"titlewear:u:"+strconv.FormatInt(u.ID, 10), time.Hour, 20, time.Now())
+	if rlErr != nil || !allowed {
+		if !allowed {
+			w.Header().Set("Retry-After", formatRetryAfter(retryAfter))
+		}
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"ok": false, "message": "头衔切换过于频繁，请稍后再试"})
+		return
+	}
+	var title *store.Title
+	if titleID > 0 {
+		t, terr := store.GetTitleByID(r.Context(), sqlDB, titleID)
+		if terr != nil {
+			// A stale/deleted title falls back to "not wearing" automatically.
+			_ = store.SetUserWornTitle(r.Context(), sqlDB, u.ID, 0)
+			writeJSON(w, http.StatusOK, map[string]any{
+				"ok": true, "titleId": 0, "title": nil, "cleared": true,
+				"message": "该头衔已失效，已恢复为不显示",
+			})
+			return
+		}
+		title = t
+		if !u.IsOwner() {
+			granted, gerr := store.ListGrantedTitles(r.Context(), sqlDB, u.ID)
+			has := false
+			if gerr == nil {
+				for _, g := range granted {
+					if g.ID == titleID {
+						has = true
+						break
+					}
+				}
+			}
+			if !has {
+				writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "message": "您尚未获得该头衔"})
+				return
+			}
+		}
+	}
+	if err := store.SetUserWornTitle(r.Context(), sqlDB, u.ID, titleID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": "保存失败，请稍后重试"})
+		return
+	}
+	detail := "取消佩戴头衔"
+	resp := map[string]any{"ok": true, "titleId": titleID, "message": "已取消佩戴头衔"}
+	if title != nil {
+		detail = "佩戴头衔「" + title.Name + "」（ID #" + strconv.FormatInt(title.ID, 10) + "）"
+		resp["message"] = "已佩戴头衔「" + title.Name + "」"
+		resp["title"] = map[string]any{"id": title.ID, "name": title.Name, "color": title.Color}
+	} else {
+		resp["title"] = nil
+	}
+	_ = store.InsertAdminLog(r.Context(), sqlDB, u.ID, "title.wear", detail, a.clientIP(r))
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// wantsJSON reports whether the caller asked for a JSON response (fetch).
+func wantsJSON(r *http.Request) bool {
+	if strings.Contains(r.Header.Get("Accept"), "application/json") {
+		return true
+	}
+	return r.Header.Get("X-Requested-With") != ""
 }
 
 // handlePreview renders Markdown through the shared safe pipeline for the editor preview tab.

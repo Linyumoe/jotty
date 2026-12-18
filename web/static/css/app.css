@@ -1608,6 +1608,11 @@ a.heat-cell.is-selected { background: var(--md-primary); }
 html, body { width: 100%; max-width: 100%; }
 html { overflow-x: clip; }
 body { overflow-x: clip; }
+/* v0.20.1 — lightbox scroll lock on the root scroller. Never put overflow:hidden
+   on <body>: with html{overflow-x:clip}, that makes <body> its own scroll
+   container and the desktop sticky sidebar (top:0;height:100dvh) jumps to the
+   top of the document, pushing its bottom identity row into mid-screen. */
+html.is-scroll-locked { overflow: hidden; }
 img, svg, video, canvas { max-width: 100%; }
 button, input, select, textarea { max-width: 100%; }
 .page-wrap, .admin-page, .main-col, .main, .pjax-region { min-width: 0; }

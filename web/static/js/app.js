@@ -2586,6 +2586,7 @@ const lightbox = {
   next: null,
   tiles: [],
   index: 0,
+  scrollY: null,
   scale: 1,
   tx: 0,
   ty: 0,
@@ -2735,6 +2736,33 @@ function initLightbox() {
   lightbox.stage.addEventListener('pointercancel', endDrag);
 }
 
+// v0.20.1 — modal scroll lock must target the root scroller (html), never
+// <body>. With html{overflow-x:clip} in place, body{overflow:hidden} turns
+// <body> into its own scroll container; the desktop sidebar (position:sticky;
+// top:0; height:100dvh) then sticks to <body> at document top instead of the
+// viewport, so after scrolling down and opening the lightbox its logo/search/
+// calendar slid off-screen and the identity row landed mid-screen. Locking
+// html keeps the same scroller and offset; scrollbar-gutter:stable prevents a
+// width jump, and the saved offset is restored if a browser drops it.
+function setLightboxScrollLock(lock) {
+  const root = document.documentElement;
+  if (lock) {
+    lightbox.scrollY = window.scrollY || 0;
+    root.classList.add('is-scroll-locked');
+    if ((window.scrollY || 0) !== lightbox.scrollY) window.scrollTo(0, lightbox.scrollY);
+    return;
+  }
+  const y = lightbox.scrollY;
+  lightbox.scrollY = null;
+  root.classList.remove('is-scroll-locked');
+  if (y != null && (window.scrollY || 0) !== y) {
+    const prev = root.style.scrollBehavior;
+    root.style.scrollBehavior = 'auto';
+    window.scrollTo(0, y);
+    root.style.scrollBehavior = prev;
+  }
+}
+
 function openLightbox(tile) {
   if (!lightbox.root) return;
   const container = tile.closest('[data-media]') || tile.parentElement;
@@ -2746,7 +2774,7 @@ function openLightbox(tile) {
   // zooming. The backdrop + image fade in locally instead — no page repaint.
   lightbox.root.hidden = false;
   lightbox.root.setAttribute('aria-hidden', 'false');
-  document.body.style.overflow = 'hidden';
+  setLightboxScrollLock(true);
   lbShow(index);
   closeReactionPicker();
   $('[data-lightbox-close]', lightbox.root)?.focus?.();
@@ -2759,7 +2787,7 @@ function closeLightbox() {
     root.hidden = true;
     root.setAttribute('aria-hidden', 'true');
     root.classList.remove('is-closing');
-    document.body.style.overflow = '';
+    setLightboxScrollLock(false);
     lightbox.img.removeAttribute('src');
     lightbox.img.style.transform = '';
     lightbox.img.style.willChange = '';

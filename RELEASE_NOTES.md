@@ -1,3 +1,28 @@
+# Jotty v0.20.1（灯箱滚动锁修复：桌面侧边栏不再被顶出屏幕）
+
+本版只修复一个真机反馈的灯箱问题；数据库结构无变化，升级无需手动迁移。
+
+## 修复
+
+- **现象**：桌面端（≥1024px）把页面滚动到下方后点击图片打开灯箱，左侧栏会被「往上顶」——logo、搜索框、日历滑出屏幕，底部头像 + 用户名飞到屏幕中间。
+- **根因**：`openLightbox()` 通过 `document.body.style.overflow = 'hidden'` 锁背景滚动；本站 `html` 设有 `overflow-x: clip`，该声明不会传播到视口，而是把 `<body>` 变成独立滚动容器，桌面端 `position: sticky; top: 0; height: 100dvh` 的侧边栏改为相对 `<body>`（文档顶部）停靠；文档已经滚动后，整个侧边栏随之上移出屏。
+- **修复**：新增 `setLightboxScrollLock()`，把滚动锁挂到根滚动容器 `<html>`（`html.is-scroll-locked { overflow: hidden; }`），不再改动 `<body>` 的 `overflow`；打开时记录 `scrollY`，关闭时还原（还原前临时设 `scroll-behavior: auto`，避免 `html { scroll-behavior: smooth }` 触发滚动动画）；`html.js { scrollbar-gutter: stable; }` 保证滚动条隐藏时宽度不跳。
+- **影响范围**：仅灯箱打开 / 关闭时的滚动锁定方式；不动媒体请求、缩放 / 拖拽、布局与数据库，手机端抽屉式侧栏不受影响。
+
+## 验证
+
+- 真实 Chromium（Playwright，1440×900）实测：登录 → 首页滚动到底（`scrollY = 716`）→ 打开灯箱：侧边栏 `top = 0 / bottom = 900`、身份区 `top = 840 / bottom = 900` 保持不变；关闭后 `scrollY` 仍为 716，`is-scroll-locked` 已移除。
+- 对照复现旧行为（把 `overflow: hidden` 放回 `<body>`）：侧边栏 `top = -716 / bottom = 184`、身份区 `top = 124`（落在屏幕中部），与反馈截图一致。
+- `go vet ./...`、`go test ./...`（新增 `internal/server/v0201_test.go`）、`node --check web/static/js/app.js web/static/js/pjax.js`、`bash -n install.sh`、linux amd64 / arm64 交叉编译全部通过。
+- 升级后真机手测见 README「服务器手测清单（v0.20.1）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.20.1`。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.20.0（首个生产版：交互细节与实时更新修复）
 
 本版起进入生产版本线，**版本号不再带 `-m1` 后缀**。M1–M5 功能保持可用，数据库结构无变化，升级无需手动迁移。

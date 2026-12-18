@@ -531,6 +531,11 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 		PreviewURL:         "/api/preview",
 		Path:               r.URL.Path,
 		AppURL:             a.appURL(),
+		SiteTitle:          base.Site.Title,
+		SiteSubtitle:       base.Site.Subtitle,
+		FooterNote:         base.Site.FooterNote,
+		ICP:                base.Site.ICP,
+		Police:             base.Site.Police,
 	}
 	if base.Viewer != nil {
 		boot.Viewer = &BootViewer{

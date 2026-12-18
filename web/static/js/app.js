@@ -295,6 +295,52 @@ function applySiteDefaultTheme() {
   applyTheme(pref, seed, { persist: false });
 }
 
+/**
+ * v0.17.0-m1: saving the admin site page goes through pjax, which swaps only
+ * [data-pjax]. The sidebar brand, the shared footer and <title>/meta sit in
+ * the shell (outside the pjax region), so a renamed site or edited footer
+ * stayed stale until a full reload. Re-apply just the fields that changed —
+ * ordinary pjax navigation never touches the shell chrome.
+ */
+function applySiteChrome(prev) {
+  const old = prev || {};
+  const title = boot.siteTitle || '';
+  const oldTitle = old.siteTitle || '';
+  if (title !== oldTitle) {
+    $$('.sidebar-brand__name').forEach((n) => { n.textContent = title; });
+    $$('.sidebar-brand, .rail__logo').forEach((a) => { a.setAttribute('aria-label', `${title} 首页`); });
+    const feed = document.querySelector('link[rel="alternate"][type="application/atom+xml"]');
+    if (feed) feed.setAttribute('title', title);
+    const cur = document.title || '';
+    if (cur === oldTitle) document.title = title;
+    else if (oldTitle && cur.endsWith(' · ' + oldTitle)) {
+      document.title = cur.slice(0, cur.length - oldTitle.length) + title;
+    }
+  }
+  if ((boot.siteSubtitle || '') !== (old.siteSubtitle || '')) {
+    const desc = document.querySelector('meta[name="description"]');
+    if (desc) desc.setAttribute('content', boot.siteSubtitle || '');
+  }
+  const footer = $('.site-footer__inner');
+  if (footer) {
+    if (title !== oldTitle) {
+      const copy = $('[data-site-footer-copy]', footer);
+      if (copy) {
+        const year = copy.getAttribute('data-site-footer-year') || '';
+        copy.textContent = year ? `© ${year} ${title}` : `© ${title}`;
+      }
+    }
+    [['icp', boot.icp, old.icp], ['police', boot.police, old.police], ['note', boot.footerNote, old.footerNote]].forEach(([key, next, was]) => {
+      const value = next || '';
+      if (value === (was || '')) return;
+      const item = $(`[data-site-footer-${key}]`, footer);
+      const sep = $(`[data-site-footer-sep="${key}"]`, footer);
+      if (item) { item.textContent = value; item.hidden = !value; }
+      if (sep) sep.hidden = !value;
+    });
+  }
+}
+
 function withThemeTransition(origin, fn) {
   if (!document.startViewTransition || reduceMotion()) {
     fn();
@@ -3430,6 +3476,11 @@ document.addEventListener('jotty:pjax-after', () => {
         theme: boot.defaultTheme,
         seed: normalizeSeed(boot.defaultSeed || ''),
         allow: boot.allowThemeSwitch,
+        siteTitle: boot.siteTitle,
+        siteSubtitle: boot.siteSubtitle,
+        footerNote: boot.footerNote,
+        icp: boot.icp,
+        police: boot.police,
       };
       Object.assign(boot, JSON.parse(b.textContent || '{}'));
       // Appearance saved via pjax: re-apply the new site defaults live so the
@@ -3438,6 +3489,15 @@ document.addEventListener('jotty:pjax-after', () => {
           prev.seed !== normalizeSeed(boot.defaultSeed || '') ||
           prev.allow !== boot.allowThemeSwitch) {
         applySiteDefaultTheme();
+      }
+      // Site info saved via pjax: sync sidebar brand, footer and title live
+      // (v0.17.0-m1). Only fires when a site field actually changed.
+      if (prev.siteTitle !== boot.siteTitle ||
+          prev.siteSubtitle !== boot.siteSubtitle ||
+          prev.footerNote !== boot.footerNote ||
+          prev.icp !== boot.icp ||
+          prev.police !== boot.police) {
+        applySiteChrome(prev);
       }
     }
   } catch (e) { /* ignore */ }

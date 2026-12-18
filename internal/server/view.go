@@ -325,6 +325,13 @@ type BootConfig struct {
 	PreviewURL         string      `json:"previewUrl"`
 	Path               string      `json:"path"`
 	AppURL             string      `json:"appUrl,omitempty"`
+	// v0.17.0-m1: shell-level site chrome. Always emitted (no omitempty) so a
+	// cleared value arrives as "" instead of being dropped by Object.assign.
+	SiteTitle    string `json:"siteTitle"`
+	SiteSubtitle string `json:"siteSubtitle"`
+	FooterNote   string `json:"footerNote"`
+	ICP          string `json:"icp"`
+	Police       string `json:"police"`
 }
 
 // BootViewer is the minimal viewer info exposed to JS.

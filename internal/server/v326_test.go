@@ -132,10 +132,12 @@ func TestV326CardMoreMenu(t *testing.T) {
 // the sidebar scrim has no `hidden`, and a pinned note keeps its marker.
 func TestV326RenderedShell(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := ops.Init(dir, "127.0.0.1:28156", "http://127.0.0.1:28156", "owner", "OwnerPass123", "站长"); err != nil {
+	owner, err := ops.Init(dir, "127.0.0.1:28156", "http://127.0.0.1:28156", "owner", "OwnerPass123", "站长")
+	if err != nil {
 		t.Fatalf("ops.Init: %v", err)
 	}
 	app := newTestApp(t, dir, "")
+	m5Memo(t, app, owner.ID, "公开笔记 #测试", "public")
 	base := "http://" + app.ActiveListen()
 	c := newClient(t, false)
 

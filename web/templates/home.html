@@ -25,14 +25,9 @@
   </div>
   {{end}}
 
-  <div class="timeline" id="timeline" data-initial-batch="{{.InitialBatch}}" aria-label="笔记时间线">
-    {{range .Groups}}
-    <section class="tl-group" data-date-group="{{.Key}}">
-      <h2 class="tl-group__head"><span class="tl-group__label">{{.Label}}</span><span class="tl-group__weekday">{{.Weekday}}</span></h2>
-      <div class="tl-group__notes">
-        {{range .Notes}}{{template "note_card" .}}{{end}}
-      </div>
-    </section>
+  <div class="timeline" id="timeline" data-initial-batch="{{.InitialBatch}}" data-next-cursor="{{.NextCursor}}" data-has-more="{{if .HasMore}}1{{else}}0{{end}}" data-loaded="{{.Loaded}}" data-total="{{.Total}}" aria-label="笔记时间线">
+    {{if .Groups}}
+    {{template "timeline_groups" .}}
     {{else}}
     {{if .HasFilter}}
     <div class="empty-state">
@@ -50,8 +45,17 @@
     </div>
     {{end}}
     {{end}}
-    <div class="timeline__end" id="timeline-end" hidden>
-      <span class="timeline__end-icon">{{icon "check_circle" "icon--sm"}}</span><span>已经看完了全部 {{.Total}} 条笔记</span>
+    {{if .Before}}
+    <div class="timeline__history">
+      <a class="btn btn--text btn--sm" href="{{.LatestURL}}" data-timeline-latest>回到最新</a>
+    </div>
+    {{end}}
+    <div class="timeline__more" data-timeline-more{{if not .HasMore}} hidden{{end}}>
+      <a class="btn btn--tonal btn--sm timeline__more-btn" href="{{.MoreURL}}" data-load-more data-pjax-skip rel="next">加载更多</a>
+      <span class="timeline__more-status" data-load-more-status role="status" aria-live="polite"></span>
+    </div>
+    <div class="timeline__end" id="timeline-end"{{if or .HasMore (not .Groups)}} hidden{{end}}>
+      <span class="timeline__end-icon">{{icon "check_circle" "icon--sm"}}</span><span data-timeline-end-text>已经看完了全部 {{.Total}} 条笔记</span>
     </div>
   </div>
 

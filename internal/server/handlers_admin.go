@@ -60,19 +60,21 @@ func (a *App) logRows(r *http.Request, now time.Time, limit int) []LogRowView {
 			}
 		}
 	}
-	for _, d := range a.demo.Logs(now) {
-		if seenSignatures[d.Action+"|"+d.Detail] {
-			continue
+	if !a.Installed() {
+		for _, d := range a.demo.Logs(now) {
+			if seenSignatures[d.Action+"|"+d.Detail] {
+				continue
+			}
+			rows = append(rows, LogRowView{
+				TimeText: relTime(d.CreatedAt, now, loc),
+				TimeAbs:  formatAbs(d.CreatedAt, loc),
+				Username: d.Username,
+				Action:   d.Action,
+				Detail:   d.Detail,
+				IP:       d.IP,
+				IsDemo:   true,
+			})
 		}
-		rows = append(rows, LogRowView{
-			TimeText: relTime(d.CreatedAt, now, loc),
-			TimeAbs:  formatAbs(d.CreatedAt, loc),
-			Username: d.Username,
-			Action:   d.Action,
-			Detail:   d.Detail,
-			IP:       d.IP,
-			IsDemo:   true,
-		})
 	}
 	sort.SliceStable(rows, func(i, j int) bool {
 		// Rows are already formatted; sort by absolute timestamp descending as a good approximation.

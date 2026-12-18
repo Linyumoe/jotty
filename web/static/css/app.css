@@ -648,6 +648,13 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 .tl-group__notes { display: flex; flex-direction: column; gap: 14px; }
 .timeline__end { display: flex; align-items: center; justify-content: center; gap: 6px; padding: 22px 0 8px; font-size: 12.5px; color: var(--md-on-surface-variant); }
 .timeline__end-icon { display: inline-flex; color: var(--md-primary); }
+.timeline__history { display: flex; justify-content: center; padding: 8px 0 2px; }
+.timeline__more { display: flex; flex-direction: column; align-items: center; gap: 6px; padding: 14px 0 4px; }
+.timeline__more[hidden] { display: none; }
+.timeline__more-btn { min-width: 120px; }
+.timeline__more-btn[aria-busy="true"] { opacity: 0.62; pointer-events: none; }
+.timeline__more-status { font-size: 12.5px; line-height: 1.4; color: var(--md-on-surface-variant); text-align: center; }
+.timeline__more-status:empty { display: none; }
 
 /* ---------- Note card ---------- */
 .note-card {
@@ -758,6 +765,9 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 
 /* Card enter/exit */
 .note-card.is-entering { animation: card-in 460ms var(--ease-decel) both; animation-delay: calc(var(--i, 0) * 40ms); }
+/* Infinite-scroll batches: only the newly appended cards animate, at most 6
+   (SPEC §3.13), slightly faster than the first paint so scrolling stays calm. */
+.note-card.is-entering.is-batch { animation-duration: 320ms; animation-delay: calc(var(--i, 0) * 28ms); }
 .note-card.is-leaving { animation: card-out 260ms var(--ease-accel) both; pointer-events: none; }
 .note-card.is-flip { transition: transform 360ms var(--ease-standard); }
 

@@ -118,7 +118,28 @@ func authorViewFromMemo(m *store.Memo, viewer *ViewerView) AuthorView {
 	return av
 }
 
-// visibleRealNotes returns real DB memos scoped by visibleTo for the viewer.
+// visibleMemos returns every real memo the viewer may see, already ordered
+// pinned-first then newest by SQLite. Demo data is only a pre-install preview
+// aid: once the site is installed the production front renders real rows only.
+func (a *App) visibleMemos(ctx context.Context, viewer *ViewerView) []store.Memo {
+	sqlDB := a.DB()
+	if sqlDB == nil || !a.Installed() {
+		return nil
+	}
+	viewerID := int64(0)
+	if viewer != nil {
+		viewerID = viewer.ID
+	}
+	rows, err := store.ListAllMemos(ctx, sqlDB, store.MemoFilter{ViewerID: viewerID})
+	if err != nil {
+		return nil
+	}
+	return rows
+}
+
+// visibleRealNotes converts visible real memos into card views for pages that
+// still read a bounded window (detail related notes, profile, feed, admin
+// overview). The home timeline uses homeTimeline() with its own cursor paging.
 func (a *App) visibleRealNotes(ctx context.Context, viewer *ViewerView, now time.Time) []NoteView {
 	sqlDB := a.DB()
 	if sqlDB == nil || !a.Installed() {
@@ -140,17 +161,21 @@ func (a *App) visibleRealNotes(ctx context.Context, viewer *ViewerView, now time
 	return out
 }
 
-// visibleNotes is the unified read path: real memos first, then M1 demo notes.
-// M2 keeps the demo dataset for the preview site; real notes are persisted and
-// fully visible-scoped. Both are merged and sorted pinned-first/newest.
+// visibleNotes is the unified read path. Production (installed) sites read
+// real memos only; the M1 demo dataset is merged solely for an uninstalled
+// preview so it never mixes into a live timeline, search, feed or profile.
 func (a *App) visibleNotes(ctx context.Context, viewer *ViewerView, now time.Time) []NoteView {
 	out := a.visibleRealNotes(ctx, viewer, now)
+	if a.Installed() {
+		return out
+	}
 	out = append(out, a.visibleDemoNotes(viewer, now)...)
 	sortNotes(out)
 	return out
 }
 
-// findNoteByID looks up a real memo first (visibility-scoped), then demo notes.
+// findNoteByID looks up a real memo first (visibility-scoped). Demo notes are
+// only reachable before installation, like visibleNotes.
 func (a *App) findNoteByID(ctx context.Context, viewer *ViewerView, id int64, now time.Time) *NoteView {
 	sqlDB := a.DB()
 	if sqlDB != nil && a.Installed() {
@@ -162,6 +187,7 @@ func (a *App) findNoteByID(ctx context.Context, viewer *ViewerView, id int64, no
 			nv := a.buildNoteFromMemo(ctx, m, viewer, now, authorViewFromMemo(m, viewer))
 			return &nv
 		}
+		return nil
 	}
 	return a.findVisibleNote(viewer, id, now)
 }

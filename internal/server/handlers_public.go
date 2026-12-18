@@ -5,7 +5,6 @@ import (
 	"fmt"
 	"net/http"
 	"net/url"
-	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -33,6 +32,16 @@ type HomePage struct {
 	AllTagsURL   string
 	ClearURL     string
 	FilterText   string
+	// Cursor pagination (scroll-to-bottom load more, SPEC §3.1 / §3.13):
+	// the first page renders in the full page, later batches come from
+	// GET /timeline?before=<cursor> and are appended by app.js. The
+	// "加载更多" anchor is the no-JS fallback (full page with ?before=).
+	HasMore    bool
+	Loaded     int
+	NextCursor string
+	Before     string
+	MoreURL    string
+	LatestURL  string
 }
 
 // homeFilterURL builds the shareable home URL for a keyword / tag combination.
@@ -81,53 +90,9 @@ func homeFilterURL4(q, tag, date, month string) string {
 	return "/?" + v.Encode()
 }
 
-// calendarDaysFromNotes returns the distinct local dates that have visible
-// notes, for the sidebar mini-calendar dots.
-func calendarDaysFromNotes(notes []NoteView, loc *time.Location) []CalendarDay {
-	counts := map[string]int{}
-	for _, n := range notes {
-		counts[n.CreatedAt.In(loc).Format("2006-01-02")]++
-	}
-	out := make([]CalendarDay, 0, len(counts))
-	for k, c := range counts {
-		out = append(out, CalendarDay{Key: k, Count: c})
-	}
-	sort.Slice(out, func(i, j int) bool { return out[i].Key < out[j].Key })
-	return out
-}
-
-// filterNotes applies the keyword + tag filter over already visibility-filtered notes.
-func filterNotes(all []NoteView, q, tag string) []NoteView {
-	ql := strings.ToLower(q)
-	var out []NoteView
-	for _, n := range all {
-		if ql != "" {
-			hay := strings.ToLower(n.Plain + "\n" + n.ContentRaw + "\n" + n.Author.Username + "\n" + n.Author.DisplayName + "\n" + strings.Join(n.Tags, " "))
-			if !strings.Contains(hay, ql) {
-				continue
-			}
-		}
-		if tag != "" {
-			found := false
-			for _, t := range n.Tags {
-				if strings.EqualFold(t, tag) {
-					found = true
-					break
-				}
-			}
-			if !found {
-				continue
-			}
-		}
-		out = append(out, n)
-	}
-	return out
-}
-
 func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 	now := time.Now()
 	viewer := viewerFromCtx(r)
-	all := a.visibleNotes(r.Context(), viewer, now)
 
 	q := truncateRunes(strings.TrimSpace(r.URL.Query().Get("q")), 100)
 	q = strings.TrimSuffix(q, "…")
@@ -136,22 +101,15 @@ func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 		tag = string([]rune(tag)[:30])
 	}
 	date, _ := a.parseDateParam(r.URL.Query().Get("date"), now)
+	month := normalizeSidebarMonth(r.URL.Query().Get("month"), date, now, a.loc)
+	before := strings.TrimSpace(r.URL.Query().Get("before"))
 
-	tags := allVisibleTags(all)
+	tl := a.homeTimeline(r.Context(), viewer, now, q, tag, date, before)
+
+	tags := tl.AllTags
 	for i := range tags {
 		tags[i].Active = tag != "" && strings.EqualFold(tags[i].Name, tag)
 		tags[i].Href = homeFilterURL3(q, tags[i].Name, date)
-	}
-
-	notes := filterNotes(all, q, tag)
-	if date != "" {
-		filtered := notes[:0]
-		for _, n := range notes {
-			if n.CreatedAt.In(a.loc).Format("2006-01-02") == date {
-				filtered = append(filtered, n)
-			}
-		}
-		notes = filtered
 	}
 
 	title := a.Settings()["site_title"]
@@ -166,22 +124,34 @@ func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 	b := a.newBase(r, "home", title, "home")
 	b.SearchQuery = q
 
+	moreURL := ""
+	if tl.HasMore {
+		moreURL = homeURL(q, tag, date, month, tl.NextCursor)
+	}
 	page := &HomePage{
 		PageBase:     b,
-		Groups:       groupByDate(notes, now, a.loc),
-		TotalVisible: len(all),
-		InitialBatch: 20,
+		Groups:       groupByDate(tl.Notes, now, a.loc),
+		TotalVisible: tl.TotalVisible,
+		InitialBatch: homeBatchSize,
 		Query:        q,
 		Tag:          tag,
 		Date:         date,
 		Tags:         tags,
 		HasFilter:    q != "" || tag != "" || date != "",
-		Total:        len(notes),
+		Total:        tl.Total,
 		AllTagsURL:   homeFilterURL3(q, "", date),
 		ClearURL:     "/",
+		HasMore:      tl.HasMore,
+		Loaded:       tl.Loaded,
+		NextCursor:   tl.NextCursor,
+		MoreURL:      moreURL,
+		LatestURL:    homeURL(q, tag, date, month, ""),
+	}
+	if _, ok := parseTimelineCursor(before); ok {
+		page.Before = before
 	}
 	if page.HasFilter {
-		parts := []string{fmt.Sprintf("共找到 %d 条结果", len(notes))}
+		parts := []string{fmt.Sprintf("共找到 %d 条结果", tl.Total)}
 		if tag != "" {
 			parts = append(parts, "标签："+tag)
 		}
@@ -311,6 +281,10 @@ func (a *App) handleProfile(w http.ResponseWriter, r *http.Request) {
 		author = av
 		joined = formatAbs(parseStoredTime(realUser.CreatedAt), loc)
 	} else {
+		if a.Installed() {
+			a.handleNotFound(w, r)
+			return
+		}
 		da := a.demo.AuthorByUsername(username)
 		if da == nil {
 			a.handleNotFound(w, r)

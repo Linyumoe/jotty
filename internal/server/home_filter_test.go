@@ -17,10 +17,14 @@ var tagHrefRe = regexp.MustCompile(`href="/\?[^"]*?tag=([^"&]+)`)
 // account entry.
 func TestHomeSearchTagFilterAndShell(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := ops.Init(dir, "127.0.0.1:28124", "http://127.0.0.1:28124", "owner", "OwnerPass123", "站长"); err != nil {
+	owner, err := ops.Init(dir, "127.0.0.1:28124", "http://127.0.0.1:28124", "owner", "OwnerPass123", "站长")
+	if err != nil {
 		t.Fatalf("ops.Init: %v", err)
 	}
 	app := newTestApp(t, dir, "")
+	// The installed front renders real notes only; seed tagged production rows.
+	m5Memo(t, app, owner.ID, "Jotty 上手笔记 #Jotty #测试", "public")
+	m5Memo(t, app, owner.ID, "山野散步随手记 #山野", "public")
 	base := "http://" + app.ActiveListen()
 	c := newClient(t, false)
 

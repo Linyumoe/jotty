@@ -181,11 +181,17 @@ func TestFreshInstallFlow(t *testing.T) {
 
 func TestAuthCSRFPreviewAndSettings(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := ops.Init(dir, "127.0.0.1:28123", "http://127.0.0.1:28123", "owner", "OwnerPass123", "站长"); err != nil {
+	owner, err := ops.Init(dir, "127.0.0.1:28123", "http://127.0.0.1:28123", "owner", "OwnerPass123", "站长")
+	if err != nil {
 		t.Fatalf("ops.Init: %v", err)
 	}
 	app := newTestApp(t, dir, "")
 	base := "http://" + app.ActiveListen()
+	// Installed sites render real rows only; seed public / login / private notes.
+	publicID := m5Memo(t, app, owner.ID, "公开便签 #Jotty", "public")
+	other := m4CreateUser(t, app, "otheruser", "其他成员", "OtherPass123")
+	loginID := m5Memo(t, app, other.ID, "登录可见便签", "login")
+	privateID := m5Memo(t, app, other.ID, "他人的私密便签", "private")
 
 	// Guest: admin redirects to login; preview forbidden.
 	guest := newClient(t, false)
@@ -199,13 +205,13 @@ func TestAuthCSRFPreviewAndSettings(t *testing.T) {
 	if resp, body := getPage(t, guest, base+"/?q=Jotty"); resp.StatusCode != 200 || !strings.Contains(body, "共找到") {
 		t.Fatalf("home search filter = %d", resp.StatusCode)
 	}
-	if resp, _ := getPage(t, guest, base+"/m/1001"); resp.StatusCode != 200 {
-		t.Fatalf("guest should see public demo note 1001, got %d", resp.StatusCode)
+	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(publicID)); resp.StatusCode != 200 {
+		t.Fatalf("guest should see public note %d, got %d", publicID, resp.StatusCode)
 	}
-	// Login-only and private demo notes are hidden from guests (404, no existence leak).
-	for _, id := range []string{"1006", "1029"} {
-		if resp, _ := getPage(t, guest, base+"/m/"+id); resp.StatusCode != 404 {
-			t.Fatalf("guest should get 404 for restricted demo note %s, got %d", id, resp.StatusCode)
+	// Login-only and private notes are hidden from guests (404, no existence leak).
+	for _, id := range []int64{loginID, privateID} {
+		if resp, _ := getPage(t, guest, base+"/m/"+int64Str(id)); resp.StatusCode != 404 {
+			t.Fatalf("guest should get 404 for restricted note %d, got %d", id, resp.StatusCode)
 		}
 	}
 
@@ -231,11 +237,11 @@ func TestAuthCSRFPreviewAndSettings(t *testing.T) {
 		t.Fatalf("owner /admin = %d", resp.StatusCode)
 	}
 	// Logged-in users can read login-only notes, but not other people's private notes.
-	if resp, _ := getPage(t, guest, base+"/m/1006"); resp.StatusCode != 200 {
-		t.Fatalf("logged-in owner should see login-only demo note 1006, got %d", resp.StatusCode)
+	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(loginID)); resp.StatusCode != 200 {
+		t.Fatalf("logged-in owner should see login-only note %d, got %d", loginID, resp.StatusCode)
 	}
-	if resp, _ := getPage(t, guest, base+"/m/1029"); resp.StatusCode != 404 {
-		t.Fatalf("owner should get 404 for demo private note 1029, got %d", resp.StatusCode)
+	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(privateID)); resp.StatusCode != 404 {
+		t.Fatalf("owner should get 404 for another user's private note %d, got %d", privateID, resp.StatusCode)
 	}
 
 	// Admin site settings require CSRF and persist to settings.
@@ -385,20 +391,25 @@ func TestRuntimePortRebind(t *testing.T) {
 
 func TestVisibilityForGuestsAndMembers(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := ops.Init(dir, "127.0.0.1:28125", "http://127.0.0.1:28125", "owner", "OwnerPass123", "站长"); err != nil {
+	owner, err := ops.Init(dir, "127.0.0.1:28125", "http://127.0.0.1:28125", "owner", "OwnerPass123", "站长")
+	if err != nil {
 		t.Fatalf("ops.Init: %v", err)
 	}
 	app := newTestApp(t, dir, "")
 	base := "http://" + app.ActiveListen()
+	publicID := m5Memo(t, app, owner.ID, "公开便签", "public")
+	other := m4CreateUser(t, app, "author2", "作者二", "AuthorPass123")
+	loginID := m5Memo(t, app, other.ID, "登录可见便签", "login")
+	privateID := m5Memo(t, app, other.ID, "他人的私密便签", "private")
 
 	// Guest sees public notes only; login-only and private notes 404.
 	guest := newClient(t, false)
-	if resp, _ := getPage(t, guest, base+"/m/1001"); resp.StatusCode != 200 {
-		t.Fatalf("guest /m/1001 = %d", resp.StatusCode)
+	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(publicID)); resp.StatusCode != 200 {
+		t.Fatalf("guest /m/%d = %d", publicID, resp.StatusCode)
 	}
-	for _, id := range []string{"1006", "1029"} {
-		if resp, _ := getPage(t, guest, base+"/m/"+id); resp.StatusCode != 404 {
-			t.Fatalf("guest /m/%s = %d, want 404", id, resp.StatusCode)
+	for _, id := range []int64{loginID, privateID} {
+		if resp, _ := getPage(t, guest, base+"/m/"+int64Str(id)); resp.StatusCode != 404 {
+			t.Fatalf("guest /m/%d = %d, want 404", id, resp.StatusCode)
 		}
 	}
 
@@ -412,10 +423,10 @@ func TestVisibilityForGuestsAndMembers(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("register = %d", resp.StatusCode)
 	}
-	if resp, _ := getPage(t, member, base+"/m/1006"); resp.StatusCode != 200 {
-		t.Fatalf("member /m/1006 = %d, want 200", resp.StatusCode)
+	if resp, _ := getPage(t, member, base+"/m/"+int64Str(loginID)); resp.StatusCode != 200 {
+		t.Fatalf("member /m/%d = %d, want 200", loginID, resp.StatusCode)
 	}
-	if resp, _ := getPage(t, member, base+"/m/1029"); resp.StatusCode != 404 {
-		t.Fatalf("member /m/1029 = %d, want 404", resp.StatusCode)
+	if resp, _ := getPage(t, member, base+"/m/"+int64Str(privateID)); resp.StatusCode != 404 {
+		t.Fatalf("member /m/%d = %d, want 404", privateID, resp.StatusCode)
 	}
 }

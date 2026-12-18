@@ -388,3 +388,27 @@ func HeatmapCounts(ctx context.Context, sqlDB *sql.DB, authorID, viewerID int64)
 	}
 	return out, rows.Err()
 }
+
+// ListAllMemos returns every visible memo in timeline order (pinned first,
+// then created_at DESC, id DESC) without the per-page cap of ListMemos.
+// The home timeline filters and cursor-paginates the returned rows in memory,
+// then builds card views only for the requested batch.
+func ListAllMemos(ctx context.Context, sqlDB *sql.DB, f MemoFilter) ([]Memo, error) {
+	where, args := f.clauses()
+	q := `SELECT ` + memoJoinCols + memoJoinFrom + ` WHERE ` + where +
+		` ORDER BY m.pinned DESC, m.created_at DESC, m.id DESC`
+	rows, err := sqlDB.QueryContext(ctx, q, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Memo
+	for rows.Next() {
+		m, err := scanMemo(rows)
+		if err != nil {
+			return nil, err
+		}
+		out = append(out, *m)
+	}
+	return out, rows.Err()
+}

@@ -433,7 +433,7 @@ var pageTemplates = []string{
 	"settings", "install", "error",
 	"admin_dashboard", "admin_site", "admin_appearance", "admin_storage", "admin_members",
 	"admin_titles", "admin_notes", "admin_recycle", "admin_export", "admin_logs", "admin_system",
-	"recycle",
+	"recycle", "timeline_batch",
 }
 
 func (a *App) loadTemplates() error {
@@ -527,7 +527,14 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 	if base.Site.Title == "" {
 		base.Site = a.siteView(now)
 	}
-	visible := a.visibleNotes(context.Background(), base.Viewer, now)
+	// Sidebar data only needs raw memo rows (tags parsed from content and
+	// local-day buckets) — no card expansion / reaction / image queries.
+	memos := a.visibleMemos(context.Background(), base.Viewer)
+	sidebarTags := tagsFromMemos(memos)
+	bootTagNames := make([]string, 0, len(sidebarTags))
+	for _, t := range sidebarTags {
+		bootTagNames = append(bootTagNames, t.Name)
+	}
 	boot := BootConfig{
 		CSRF:               base.CSRFToken,
 		Page:               base.Page,
@@ -539,7 +546,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 		DefaultSeed:        base.Site.DefaultSeed,
 		Presets:            Presets,
 		Flash:              base.Flash,
-		Tags:               visibleTagNames(visible),
+		Tags:               bootTagNames,
 		Emojis:             allowedEmojis(),
 		PreviewURL:         "/api/preview",
 		Path:               r.URL.Path,
@@ -567,24 +574,15 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 	q := truncateRunes(strings.TrimSpace(r.URL.Query().Get("q")), 100)
 	curTag := strings.TrimSpace(r.URL.Query().Get("tag"))
 	curDate, _ := a.parseDateParam(r.URL.Query().Get("date"), now)
-	monthKey := strings.TrimSpace(r.URL.Query().Get("month"))
-	if len(monthKey) != 7 || monthKey[4] != '-' {
-		monthKey = ""
-	}
-	if monthKey == "" {
-		monthKey = now.In(a.loc).Format("2006-01")
-		if curDate != "" {
-			monthKey = curDate[:7]
-		}
-	}
-	tags := allVisibleTags(visible)
+	monthKey := normalizeSidebarMonth(r.URL.Query().Get("month"), curDate, now, a.loc)
+	tags := append([]TagCount(nil), sidebarTags...)
 	for i := range tags {
 		tags[i].Active = curTag != "" && strings.EqualFold(tags[i].Name, curTag)
 		tags[i].Href = homeFilterURL4(q, tags[i].Name, curDate, monthKey)
 	}
 	base.SidebarTags = tags
 	base.SidebarAllURL = homeFilterURL4(q, "", curDate, monthKey)
-	base.SidebarCalendar = calendarDaysFromNotes(visible, a.loc)
+	base.SidebarCalendar = calendarDaysFromMemos(memos, a.loc)
 	base.SidebarQuery = q
 	base.SidebarTag = curTag
 	base.SidebarDate = curDate
@@ -981,6 +979,7 @@ func (a *App) buildRouter() http.Handler {
 	r.Get("/manifest.webmanifest", a.handleManifest)
 	r.Get("/sw.js", a.handleServiceWorker)
 	r.Get("/", a.handleHome)
+	r.Get("/timeline", a.handleTimelineBatch)
 	r.Get("/install", a.handleInstallGet)
 	r.Post("/install", a.handleInstallPost)
 	r.Get("/install.php", a.handleInstallGet)

@@ -1,0 +1,1 @@
+{{define "timeline_batch"}}<div data-timeline-batch data-next-cursor="{{.NextCursor}}" data-has-more="{{if .HasMore}}1{{else}}0{{end}}" data-loaded="{{.Loaded}}" data-total="{{.Total}}">{{template "timeline_groups" .}}</div>{{end}}

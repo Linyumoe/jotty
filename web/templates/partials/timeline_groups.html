@@ -1,0 +1,8 @@
+{{define "timeline_groups"}}{{range .Groups}}
+    <section class="tl-group" data-date-group="{{.Key}}">
+      <h2 class="tl-group__head"><span class="tl-group__label">{{.Label}}</span><span class="tl-group__weekday">{{.Weekday}}</span></h2>
+      <div class="tl-group__notes">
+        {{range .Notes}}{{template "note_card" .}}{{end}}
+      </div>
+    </section>
+    {{end}}{{end}}

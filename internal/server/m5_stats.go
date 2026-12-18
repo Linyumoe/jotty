@@ -83,7 +83,7 @@ func (a *App) uvHash(date, ip, ua string) string {
 // statsSkippedPath lists GET paths that are not page views.
 func statsSkippedPath(p string) bool {
 	switch {
-	case p == "/__health", p == "/feed.xml", p == "/manifest.webmanifest", p == "/sw.js":
+	case p == "/__health", p == "/feed.xml", p == "/manifest.webmanifest", p == "/sw.js", p == "/timeline":
 		return true
 	case strings.HasPrefix(p, "/assets/"), strings.HasPrefix(p, "/media/"),
 		strings.HasPrefix(p, "/avatar/"), strings.HasPrefix(p, "/api/"),

@@ -178,10 +178,12 @@ func countCardBodies(n *html.Node, inCard bool) (inside, outside int) {
 // pin marker; profile renders the heatmap scroller.
 func TestV327RenderedShell(t *testing.T) {
 	dir := t.TempDir()
-	if _, err := ops.Init(dir, "127.0.0.1:28143", "http://127.0.0.1:28143", "owner", "OwnerPass123", "站长"); err != nil {
+	owner, err := ops.Init(dir, "127.0.0.1:28143", "http://127.0.0.1:28143", "owner", "OwnerPass123", "站长")
+	if err != nil {
 		t.Fatalf("ops.Init: %v", err)
 	}
 	app := newTestApp(t, dir, "")
+	m5Memo(t, app, owner.ID, "卡片渲染检查 #测试", "public")
 	base := "http://" + app.ActiveListen()
 	c := newClient(t, false)
 

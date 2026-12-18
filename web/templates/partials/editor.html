@@ -26,12 +26,6 @@
       </div>
       <div class="editor__pane editor__pane--preview markdown-body" data-editor-preview hidden></div>
     </div>
-    <div class="editor__tags" data-editor-tags>
-      <span class="editor__tags-icon" aria-hidden="true">{{icon "tag" "icon--sm"}}</span>
-      <span class="editor__tag-list" data-tag-list></span>
-      <input class="editor__tag-input" type="text" data-tag-input maxlength="31" placeholder="添加标签…" aria-label="添加标签" enterkeyhint="done" autocomplete="off">
-    </div>
-    <div class="tag-suggest" data-tag-suggest hidden role="tablist" aria-label="标签补全"></div>
     {{/* v3.22 #52: image button moved out of the toolbar into the bottom action
          row (left side). Same data hooks drive local preview + demo toast. */}}
     <input type="file" accept="image/*" multiple hidden data-editor-file aria-label="选择图片">
@@ -62,6 +56,20 @@
     <div class="editor__bar">
       <div class="editor__bar-left">
         <button type="button" class="icon-btn icon-btn--sm icon-btn--tonal editor__image-btn" data-editor-image aria-label="添加图片" title="添加图片（最多 4 张）">{{icon "image"}}</button>
+        {{/* v0.23.0 (scheme A): tags moved out of the body into an icon button
+             with a count badge; the input/chips live in a popover above the bar. */}}
+        <div class="editor__tag-wrap" data-editor-tags>
+          <button type="button" class="icon-btn icon-btn--sm icon-btn--tonal editor__tag-btn" data-tag-toggle aria-haspopup="dialog" aria-expanded="false" aria-label="标签" title="标签">{{icon "tag"}}<span class="editor__tag-count" data-tag-count hidden>0</span></button>
+          <div class="tag-pop" data-tag-pop role="dialog" aria-label="编辑标签" hidden>
+            <div class="tag-pop__head">
+              <span class="tag-pop__title">{{icon "tag" "icon--sm"}}<span>标签</span></span>
+              <span class="tag-pop__hint">最多 10 个</span>
+            </div>
+            <div class="editor__tag-list" data-tag-list></div>
+            <input class="editor__tag-input" type="text" data-tag-input maxlength="31" placeholder="输入标签，按 Enter 或逗号添加…" aria-label="添加标签" enterkeyhint="done" autocomplete="off">
+            <div class="tag-suggest" data-tag-suggest hidden role="listbox" aria-label="标签补全"></div>
+          </div>
+        </div>
       </div>
       <div class="editor__bar-right">
         <div class="vis-picker" data-vis-picker>

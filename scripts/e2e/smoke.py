@@ -125,19 +125,33 @@ async def run_checks(base, out_dir):
 
             # 1. Publish a new note: real id, success toast, no demo notice.
             # v0.22.0: tags live in their own input, never as #tag in the body.
+            # v0.23.0 (scheme A): the tag field lives in a popover behind a bottom-bar icon.
             await page.fill("[data-editor-input]", "e2e 冒烟笔记")
+            check(await page.evaluate("() => document.querySelector('[data-tag-pop]').hidden"),
+                  "tag popover starts closed")
+            await page.click("[data-tag-toggle]")
+            await page.wait_for_selector("[data-tag-pop]:not([hidden])", timeout=2000)
             await page.fill("[data-tag-input]", "quality ")
             await page.wait_for_timeout(150)
             editor_tags = await page.evaluate(
                 "() => [...document.querySelectorAll('.editor__tag-label')].map(e => e.textContent.trim())"
             )
+            badge = await page.evaluate("""() => {
+                const c = document.querySelector('[data-tag-count]');
+                return c && !c.hidden ? c.textContent.trim() : '';
+            }""")
             check(editor_tags == ["quality"], "tag input adds a chip to the editor")
+            check(badge == "1", "tag button badge shows selected count")
             await page.click("[data-publish]")
             card = page.locator(".note-card", has_text="e2e 冒烟笔记").first
             await card.wait_for(timeout=12000)
-            await page.wait_for_timeout(900)
+            await page.wait_for_timeout(1000)
             state = await card_state(card)
             ts = await toast_list(page)
+            publish_label = await page.evaluate("() => document.querySelector('[data-publish]').textContent.trim()")
+            check(publish_label == "发布", "publish button returns to a single label after publish")
+            check(await page.evaluate("() => document.querySelector('[data-tag-pop]').hidden"),
+                  "tag popover closes after publish")
             check(bool(state["noteId"]) and state["noteId"].isdigit(), "publish gives card a numeric real id")
             check(toast_hits(ts, "笔记已发布") >= 1, "publish shows success toast")
             check(not any("演示模式" in t for t in ts), "publish shows no demo toast")
@@ -275,11 +289,24 @@ async def run_checks(base, out_dir):
             await edit_item.click()
             await page.wait_for_selector(".note-card.is-editing [data-editor-input]", timeout=3000)
             before = await toast_list(page)
+            check(await page.evaluate("() => document.querySelector('.note-card.is-editing [data-tag-pop]').hidden"),
+                  "inline tag popover starts closed")
+            await page.fill(".note-card.is-editing [data-editor-input]",
+                            "e2e 冒烟笔记已编辑 [GitHub](https://github.com) [未知](https://example.com)")
+            # Editor preview renders the same external-link logo as the card.
+            await page.click(".note-card.is-editing [data-editor-tab='preview']")
+            await page.wait_for_selector(".note-card.is-editing [data-editor-preview] .link-logo--github", timeout=4000)
+            preview_logos = await page.evaluate(
+                "() => document.querySelectorAll('.note-card.is-editing [data-editor-preview] .link-logo').length"
+            )
+            check(preview_logos == 1, "editor preview renders GitHub logo only for known domain")
+            await page.click(".note-card.is-editing [data-editor-tab='write']")
+            await page.click(".note-card.is-editing [data-tag-toggle]")
+            await page.wait_for_selector(".note-card.is-editing [data-tag-pop]:not([hidden])", timeout=2000)
             edit_tags = await page.evaluate(
                 "() => [...document.querySelectorAll('.note-card.is-editing .editor__tag-label')].map(e => e.textContent.trim())"
             )
             check(edit_tags == ["quality"], "inline edit restores existing tags as chips")
-            await page.fill(".note-card.is-editing [data-editor-input]", "e2e 冒烟笔记已编辑")
             await page.fill(".note-card.is-editing [data-tag-input]", "batch3")
             await page.keyboard.press("Enter")
             await page.wait_for_timeout(150)
@@ -294,6 +321,12 @@ async def run_checks(base, out_dir):
                   "real edit shows saved toast without demo notice")
             check(any("batch3" in t for t in state["tagChips"]), "edit syncs tag chips immediately")
             check("quality" in state["tagChips"], "edit keeps existing tags")
+            card_logos = await card.evaluate("""el => ({
+                total: el.querySelectorAll('.note-card__content .link-logo').length,
+                github: !!el.querySelector('.note-card__content .link-logo--github'),
+            })""")
+            check(card_logos["total"] == 1 and card_logos["github"],
+                  "card renders GitHub logo only for known external link")
 
             await page.reload()
             await page.wait_for_load_state("networkidle")
@@ -302,6 +335,8 @@ async def run_checks(base, out_dir):
             state = await card_state(card)
             check("e2e 冒烟笔记已编辑" in state["raw"], "edit persists after reload")
             check(state["tags"].split() == ["quality", "batch3"], "edited tags persist after reload")
+            check(await card.evaluate("el => !!el.querySelector('.note-card__content .link-logo--github')"),
+                  "external link logo persists after reload")
 
             # 8. Unpin again and verify.
             await card.locator("[data-note-more]").click()

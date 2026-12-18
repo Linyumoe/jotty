@@ -48,9 +48,16 @@ function hideMissingIcons(root = document) {
 // update that text node instead of wrapping the label in a <span>.
 function setBtnText(btn, text) {
   if (!btn) return;
-  const last = btn.lastChild;
-  if (last && last.nodeType === 3) last.nodeValue = text;
-  else btn.appendChild(document.createTextNode(text));
+  // Ripple spans are appended as the last child after the first click, so
+  // looking only at lastChild would append a second label ("发布发布").
+  for (let i = btn.childNodes.length - 1; i >= 0; i--) {
+    const n = btn.childNodes[i];
+    if (n.nodeType === 3 && n.nodeValue.trim() !== '') { n.nodeValue = text; return; }
+  }
+  const node = document.createTextNode(text);
+  const ripple = btn.querySelector(':scope > .ripple');
+  if (ripple) btn.insertBefore(node, ripple);
+  else btn.appendChild(node);
 }
 
 // Idempotent binding helper: pjax now morphs nodes in place (v3.10), so page

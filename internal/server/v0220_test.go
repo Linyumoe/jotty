@@ -157,7 +157,7 @@ func TestV0220APITags(t *testing.T) {
 func TestV0220TagsUIAndIconButtons(t *testing.T) {
 	editor := readTemplate(t, "partials/editor.html")
 	m5Want(t, "editor.html", editor,
-		`data-editor-tags`, `data-tag-list`, `data-tag-input`, `placeholder="添加标签…"`,
+		`data-editor-tags`, `data-tag-list`, `data-tag-input`, `placeholder="输入标签，按 Enter 或逗号添加…"`,
 		`data-draft-state role="status" aria-live="polite"`,
 		`class="icon-btn icon-btn--sm editor__cancel" data-editor-cancel hidden aria-label="取消编辑" title="取消编辑"`,
 		`class="icon-btn icon-btn--sm icon-btn--tonal editor__image-btn" data-editor-image aria-label="添加图片"`,
@@ -188,7 +188,7 @@ func TestV0220TagsUIAndIconButtons(t *testing.T) {
 
 	css := readStatic(t, "css/app.css")
 	m5Want(t, "app.css", css,
-		".editor__draft.is-offline", ".editor__tags", ".editor__tag-input",
+		".editor__draft.is-offline", ".editor__tag-wrap", ".tag-pop", ".editor__tag-input",
 		".icon-btn--tonal", ".detail__bar .detail__back-mobile { display: none; }",
 		".vis-btn__label { display: none; }", ".detail__bar .detail__back-desktop { display: none; }",
 		".detail__bar .detail__back-mobile { display: inline-flex; }", ".note-card__fold-btn { width: 40px; height: 40px; }",

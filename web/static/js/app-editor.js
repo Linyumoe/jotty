@@ -109,6 +109,73 @@ function renderEditorTags(editor) {
     );
     list.appendChild(chip);
   });
+  // v0.23.0 scheme A: badge shows the selected count on the bottom-bar button.
+  const count = $('[data-tag-count]', editor);
+  if (count) {
+    count.textContent = String(tags.length);
+    count.hidden = tags.length === 0;
+  }
+  const toggle = $('[data-tag-toggle]', editor);
+  const pop = $('[data-tag-pop]', editor);
+  if (toggle) {
+    const label = tags.length ? `标签：已选 ${tags.length} 个` : '标签';
+    toggle.setAttribute('aria-label', label);
+    toggle.title = label;
+    toggle.classList.toggle('is-active', tags.length > 0 || !!pop && !pop.hidden);
+  }
+}
+
+// v0.23.0 scheme A: tag editor popover anchored to the bottom-bar tag button.
+// v0.23.0 scheme A: keep the popover inside the viewport on narrow screens.
+function positionTagPop(editor) {
+  const pop = $('[data-tag-pop]', editor);
+  if (!pop || pop.hidden) return;
+  pop.style.left = '';
+  const rect = pop.getBoundingClientRect();
+  if (!rect.width) return;
+  const margin = 16;
+  const maxLeft = Math.max(margin, window.innerWidth - margin - rect.width);
+  const desired = Math.min(Math.max(rect.left, margin), maxLeft);
+  const shift = Math.round(desired - rect.left);
+  if (shift) pop.style.left = `${shift}px`;
+}
+
+function setTagPopOpen(editor, open) {
+  const pop = $('[data-tag-pop]', editor);
+  const toggle = $('[data-tag-toggle]', editor);
+  if (!pop || !toggle) return;
+  if (open) closeTagPops(editor);
+  pop.hidden = !open;
+  toggle.setAttribute('aria-expanded', open ? 'true' : 'false');
+  if (open) {
+    closeAllMenus(null);
+    renderEditorTags(editor);
+    positionTagPop(editor);
+    const input = $('[data-tag-input]', editor);
+    if (input) input.focus();
+  } else {
+    hideTagSuggest(editor);
+    renderEditorTags(editor);
+  }
+}
+
+function closeTagPop(editor) {
+  const pop = $('[data-tag-pop]', editor);
+  if (!pop || pop.hidden) return;
+  const input = $('[data-tag-input]', editor);
+  if (input && input.value.trim()) {
+    addEditorTags(editor, input.value);
+    input.value = '';
+  }
+  setTagPopOpen(editor, false);
+}
+
+function closeTagPops(except) {
+  $$('[data-tag-pop]').forEach((pop) => {
+    if (pop.hidden) return;
+    const editor = pop.closest('[data-editor]');
+    if (editor && editor !== except) closeTagPop(editor);
+  });
 }
 
 function setEditorTags(editor, tags) {
@@ -163,38 +230,21 @@ function hideTagSuggest(editor) {
   if (box) { box.hidden = true; box.innerHTML = ''; }
 }
 
-function renderTagSuggestBox(editor, tags, mode) {
+function renderTagSuggestBox(editor, tags) {
   const box = $('[data-tag-suggest]', editor);
   if (!box) return;
   if (!tags.length) { hideTagSuggest(editor); return; }
   box.innerHTML = '';
   box.appendChild(el('span', { class: 'tag-suggest__label', html: `${svgIcon('tag', 'icon icon--xs')}<span>标签建议</span>` }));
   tags.forEach((t, i) => {
-    const ds = mode === 'field' ? { tagSuggestPick: t } : { tagInsert: t };
     const b = el('button', {
-      type: 'button', class: 'tag-suggest__item', dataset: ds, style: `--i:${i}`, role: 'option',
+      type: 'button', class: 'tag-suggest__item', dataset: { tagSuggestPick: t }, style: `--i:${i}`, role: 'option',
       'aria-label': `添加标签 ${t}`, html: `${svgIcon('tag', 'icon icon--xs')}<span></span>`,
     });
     b.querySelector('span').textContent = `#${t}`;
     box.appendChild(b);
   });
   box.hidden = false;
-}
-
-function updateTagSuggest(editor) {
-  const ta = $('[data-editor-input]', editor);
-  const box = $('[data-tag-suggest]', editor);
-  if (!ta || !box) return;
-  if (ta.selectionStart !== ta.selectionEnd) { hideTagSuggest(editor); return; }
-  const before = ta.value.slice(0, ta.selectionStart);
-  const m = before.match(/(?:^|\s)#([^\s#]{0,20})$/);
-  if (!m) { hideTagSuggest(editor); return; }
-  const q = m[1].toLowerCase();
-  const tags = (boot.tags || []).filter((t) => {
-    const lt = String(t).toLowerCase();
-    return lt !== q && lt.startsWith(q);
-  }).slice(0, 6);
-  renderTagSuggestBox(editor, tags, 'insert');
 }
 
 function updateTagFieldSuggest(editor) {
@@ -210,20 +260,7 @@ function updateTagFieldSuggest(editor) {
     if (used.has(lt)) return false;
     return q ? lt.startsWith(q) : true;
   }).slice(0, 6);
-  renderTagSuggestBox(editor, tags, 'field');
-}
-
-function insertTag(editor, tag) {
-  const ta = $('[data-editor-input]', editor);
-  if (!ta) return;
-  const caret = ta.selectionStart;
-  const before = ta.value.slice(0, caret);
-  const m = before.match(/(?:^|\s)#([^\s#]{0,20})$/);
-  const start = m ? caret - m[1].length - 1 : caret;
-  const text = `#${tag} `;
-  ta.setRangeText(text, start, caret, 'end');
-  ta.focus();
-  ta.dispatchEvent(new Event('input', { bubbles: true }));
+  renderTagSuggestBox(editor, tags);
 }
 
 function dispatchInput(ta) {
@@ -493,8 +530,11 @@ function resetEditorAfterPublish(editor) {
   hideTagSuggest(editor);
   clearEditorImages(editor);
   clearDraft(editor);
+  const tagInput = $('[data-tag-input]', editor);
+  if (tagInput) tagInput.value = '';
   const st = editorState(editor);
   st.tags = [];
+  closeTagPop(editor);
   renderEditorTags(editor);
   draftLabel(editor);
   if (editor.dataset.mode !== 'inline') {
@@ -742,8 +782,6 @@ async function publishEditor(editor) {
   const btn = $('[data-publish]', editor);
   if (!ta || !btn || btn.disabled) return;
   const content = ta.value.trim();
-  const st = editorState(editor);
-  const tags = (st.tags || []).slice();
   if (!content) {
     editor.classList.remove('is-shake');
     void editor.offsetWidth;
@@ -756,6 +794,14 @@ async function publishEditor(editor) {
     toast('正文不能超过 10000 个字符', 'error');
     return;
   }
+  const tagInput = $('[data-tag-input]', editor);
+  if (tagInput && tagInput.value.trim()) {
+    addEditorTags(editor, tagInput.value);
+    tagInput.value = '';
+  }
+  const st = editorState(editor);
+  const tags = (st.tags || []).slice();
+  closeTagPop(editor);
   hideTagSuggest(editor);
   setPublishState(btn, 'loading');
   try {
@@ -1112,7 +1158,6 @@ document.addEventListener('input', (e) => {
   if (!editor) return;
   updateCharCount(editor);
   autosizeTextarea(ta);
-  updateTagSuggest(editor);
   updateFormatState(editor);
   writeDraft(editor);
   draftLabel(editor);
@@ -1126,10 +1171,7 @@ document.addEventListener('selectionchange', () => {
   const ae = document.activeElement;
   if (ae && ae.matches?.('[data-editor-input]')) {
     const editor = ae.closest('[data-editor]');
-    if (editor) {
-      updateFormatState(editor);
-      updateTagSuggest(editor);
-    }
+    if (editor) updateFormatState(editor);
   }
 });
 
@@ -1152,7 +1194,13 @@ document.addEventListener('keydown', (e) => {
     if (tags.length) { e.preventDefault(); removeEditorTag(editor, tags.length - 1); }
     return;
   }
-  if (e.key === 'Escape') { hideTagSuggest(editor); tagInput.blur(); }
+  if (e.key === 'Escape') {
+    const box = $('[data-tag-suggest]', editor);
+    if (box && !box.hidden) { hideTagSuggest(editor); return; }
+    const toggle = $('[data-tag-toggle]', editor);
+    closeTagPop(editor);
+    if (toggle) toggle.focus();
+  }
 });
 
 document.addEventListener('focusin', (e) => {
@@ -1183,16 +1231,15 @@ document.addEventListener('click', (e) => {
   const target = e.target;
   if (!(target instanceof Element)) return;
 
-  // Tag suggestion insert
-  const tagBtn = target.closest('[data-tag-insert]');
-  if (tagBtn) {
-    const editor = tagBtn.closest('[data-editor]');
-    if (editor) insertTag(editor, tagBtn.dataset.tagInsert);
-    return;
-  }
-
   const editor = target.closest('[data-editor]');
   if (editor) {
+    if (!target.closest('[data-editor-tags]')) closeTagPop(editor);
+    const tagToggle = target.closest('[data-tag-toggle]');
+    if (tagToggle) {
+      const pop = $('[data-tag-pop]', editor);
+      if (pop) setTagPopOpen(editor, pop.hidden);
+      return;
+    }
     const fieldSuggest = target.closest('[data-tag-suggest-pick]');
     if (fieldSuggest) {
       const input = $('[data-tag-input]', editor);
@@ -1306,6 +1353,7 @@ document.addEventListener('click', (e) => {
   }
 
   // Outside click closes editor popovers
+  if (!target.closest('[data-editor-tags]')) closeTagPops(null);
   if (!target.closest('.vis-picker')) {
     $$('[data-vis-menu]').forEach((m) => {
       if (!m.hidden) {
@@ -1342,3 +1390,10 @@ function closeAllMenus(except) {
   });
 }
 
+window.addEventListener('resize', () => {
+  $$('[data-tag-pop]').forEach((pop) => {
+    if (pop.hidden) return;
+    const editor = pop.closest('[data-editor]');
+    if (editor) positionTagPop(editor);
+  });
+});

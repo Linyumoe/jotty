@@ -76,6 +76,7 @@ func (r *Renderer) Render(src string) string {
 	}
 	out := r.pol.SanitizeBytes(buf.Bytes())
 	out = extLinkRe.ReplaceAll(out, []byte(`<a href="$1" target="_blank" rel="noopener noreferrer"`))
+	out = injectLinkLogos(out)
 	return string(out)
 }
 

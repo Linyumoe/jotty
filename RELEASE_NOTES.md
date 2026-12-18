@@ -1,3 +1,52 @@
+# Jotty v0.23.0（标签浮层、外链品牌 Logo、发布按钮修复）
+
+本版把标签入口从正文下方移到底部操作栏的图标按钮 + 浮层，为 Markdown 外链加上常见站点品牌色 Logo，并修复桌面端发布按钮点击后变成「发布发布」且换行增高的问题。无需数据库迁移。
+
+## 改进
+
+### 标签入口改为底部操作栏浮层（方案 A）
+- 删除正文下方的标签条与独立输入框；编辑器底部操作栏图片按钮右侧新增 tonal 圆形「标签」图标按钮（`data-tag-toggle`），有标签时右上角显示数量徽标（`data-tag-count`）。
+- 点击按钮在上方打开浮层（`role="dialog"`）：标题「标签」+「最多 10 个」、已选胶囊（带 `×` 移除）、输入框「输入标签，按 Enter 或逗号添加…」与标签建议列表。
+- 保留全部输入能力：Enter / 空格 / 逗号 / 分号确认、逗号类字符自动拆条、空输入退格删除最后一个、失焦 / 点外部 / Esc / 发布收下残余文本、点击建议补全、最多 10 个与非法格式 Toast；草稿与内联编辑仍回填 tags。
+- 删除正文 `#标签` 自动补全旧代码（`updateTagSuggest` / `insertTag` / `data-tag-insert`）；卡片与详情标签胶囊不变。
+- 浮层定位：默认锚定按钮上方；打开时 `positionTagPop` 按视口宽度水平钳制（左右至少 16px），`resize` 时重算；一次只开一个编辑器浮层。390×844 实测浮层 `x=54, width=320`，完整在视口内，无横向滚动。
+
+### 外链常见站点品牌 Logo
+- 新增 `internal/markdown/linkicons.go` 与 `linkicons_data.go`（数据来自 Simple Icons v13，CC0），内置 27 个站点：GitHub、GitLab、YouTube、Bilibili、X、微博、知乎、小红书、微信、Telegram、Discord、Wikipedia、Stack Overflow、Reddit、Google、Gmail、Notion、Figma、Medium、V2EX、掘金、豆瓣、百度、Instagram、LinkedIn、OpenAI（含 `twitter.com`、`youtu.be`、`b23.tv`、`x.com`、`t.me`、`chatgpt.com` 等常见别名）。
+- 仅处理 `http://` / `https://` 外链：解析 host、去尾点、转小写，逐级去前缀匹配主域（`gist.github.com` → `github.com`），不匹配 `github.com.evil.example`、`evilgithub.com`、`gitlab.example.com` 等伪造域；相对 URL / `mailto:` / `javascript:` 不加。
+- 在链接文字前插入常量生成的 `<svg class="link-logo link-logo--<id>" aria-hidden="true" focusable="false">`，使用品牌原色 `fill`；接近黑色的品牌（GitHub / X / Notion / Medium / V2EX / 百度 / LinkedIn / OpenAI / Wikipedia）加 `link-logo--tile` 白底圆角方块，深色主题下仍清晰。
+- 未收录域名、未知链接保持原样；不联网抓取 favicon，不回显任何用户输入。
+- 编辑预览、卡片、详情共用 `markdown.Render`，统一生效；`PlainText` / 搜索摘要 / RSS / 折叠文本不含 SVG 与 Logo 文本。
+
+### 发布按钮「发布发布」修复
+- 根因：`setBtnText` 只改 `btn.lastChild`（若为文本节点）否则追加；首次点击后涟漪效果在按钮末尾追加 `<span class="ripple">`，后续 `setBtnText` 便把文本追加到 ripple 之后，发布结束 `setPublishState(btn, 'idle')` 时按钮出现两个文本节点「发布」「发布」，按钮被 `max-width:120px` 压窄并换行增高。
+- 修复：从后向前找第一个非空文本节点更新；找不到时新建文本节点并 `insertBefore` 到 `:scope > .ripple` 之前（无 ripple 则 append）；`.editor__publish` 增加 `white-space: nowrap`。
+- 实测（Chromium 1440×900）：发布前按钮 94×38，发布后仍 94×38，仅单个文本节点「发布」；手机 390×844 折叠后重新展开为 88×40、文本「发布」；发布后浮层自动关闭。
+
+### 测试与文档
+- 新增 `internal/markdown/linkicons_test.go`：`LinkIconID`（子域 / 大小写 / 端口 / 伪造域 / 非 http / 相对 URL / 空）、渲染 logo 数量与未知域名、`PlainText` 纯文本、恶意 title 转义与属性注入不成立。
+- 新增 `internal/server/v0230_test.go`：发布带多站点外链的笔记后卡片 / 详情 / `/api/preview` / `/feed.xml` 行为，以及标签浮层模板、CSS、JS 静态守卫与发布按钮修复接线。
+- `internal/server/v0220_test.go` 同步新标签输入 placeholder 与浮层 CSS 选择器；`tests/js/core.test.js` 保持 14/14。
+- `scripts/e2e/smoke.py` 适配方案 A 并扩充到 **42 项断言**（浮层初始关闭、徽标计数、发布后单「发布」、浮层关闭、预览 / 卡片 GitHub logo 且未知域名不加、编辑与刷新后标签与 logo 均持久）。
+- README 更新当前版本、功能特性、开发测试命令（42 项）及「服务器手测清单（v0.23.0）」。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 通过；`staticcheck ./...` 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；`scripts/check-coverage.py` 门禁通过：cmd/jotty 76.8%、auth 67.0%、config 72.6%、markdown **93.0%**、media 73.3%、ops 70.1%、server **73.2%**。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` **14/14** 通过。
+- `python scripts/e2e/smoke.py` 真实 Chromium（1440×900）通过：`E2E SMOKE PASSED (42 checks)`，无未捕获页面错误。
+- 额外 Playwright 实拍复核：桌面 1440×900（浮层、徽标、发布按钮 94×38 单文本、预览 / 卡片 / 详情 logo、深色主题白底 tile）；手机 390×844（浮层在视口内、徽标、发布按钮重新展开 88×40、无横向滚动）。
+- `bash -n install.sh` 通过；linux amd64 / arm64 交叉编译通过；`pjax.js` gzip 8135 B（预算 8192 B）。
+- 真机手测见 README「服务器手测清单（v0.23.0）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.23.0`；本版无数据库迁移，升级自动备份与回滚机制照常。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.22.0（标签独立字段 + 编辑器独立标签输入区 + 移动端 8 处图标化）
 
 本版把标签从正文中彻底拆出，改为独立字段存储，并顺手把移动端一批「文字按钮」改成小图标。旧笔记在升级时由数据库迁移 v2 自动搬迁标签并清理正文，无需手工操作。

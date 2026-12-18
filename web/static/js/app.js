@@ -267,6 +267,30 @@ function initTheme() {
   }
 }
 
+/**
+ * v0.16.3-m1: the appearance-settings page saves via pjax, which swaps only
+ * [data-pjax] — the <head> inline theme script and initTheme() never re-run, so
+ * a saved default-theme / seed change stayed invisible until a full reload.
+ * Worse, a seed previously picked in the theme dialog lives in localStorage and
+ * outranks the new site default. Re-apply the freshly saved boot defaults now:
+ * sync in-memory state, drop the per-browser override, and apply immediately.
+ * Called only when boot's appearance fields change, so ordinary pjax navigation
+ * never wipes a visitor's manual theme choice.
+ */
+function applySiteDefaultTheme() {
+  const pref = boot.defaultTheme || 'system';
+  const seed = normalizeSeed(boot.defaultSeed || '#6750A4');
+  themeState.allow = boot.allowThemeSwitch !== false;
+  themeState.pref = pref;
+  themeState.seed = seed;
+  if (themeState.allow) {
+    // The admin just redefined the site default; let it win over a stale local pick.
+    writeStored(THEME_KEY, '');
+    writeStored(SEED_KEY, '');
+  }
+  applyTheme(pref, seed, { persist: false });
+}
+
 function withThemeTransition(origin, fn) {
   if (!document.startViewTransition || reduceMotion()) {
     fn();
@@ -3397,7 +3421,21 @@ document.addEventListener('jotty:pjax-after', () => {
   closeSidebarDrawer();
   try {
     const b = document.getElementById('jotty-boot');
-    if (b) Object.assign(boot, JSON.parse(b.textContent || '{}'));
+    if (b) {
+      const prev = {
+        theme: boot.defaultTheme,
+        seed: normalizeSeed(boot.defaultSeed || ''),
+        allow: boot.allowThemeSwitch,
+      };
+      Object.assign(boot, JSON.parse(b.textContent || '{}'));
+      // Appearance saved via pjax: re-apply the new site defaults live so the
+      // dark/light mode and seed colour change without a full reload (v0.16.3-m1).
+      if (prev.theme !== boot.defaultTheme ||
+          prev.seed !== normalizeSeed(boot.defaultSeed || '') ||
+          prev.allow !== boot.allowThemeSwitch) {
+        applySiteDefaultTheme();
+      }
+    }
   } catch (e) { /* ignore */ }
   initEditors();
   initReactions();

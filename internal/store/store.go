@@ -104,6 +104,7 @@ func CountOwners(ctx context.Context, q interface {
 
 // CreateOwnerTx creates the single owner inside an immediate transaction.
 // It re-checks inside the transaction and returns ErrAlreadyInstalled if one exists.
+// The built-in system badge「站长」is ensured, granted and worn by the new owner.
 func CreateOwnerTx(ctx context.Context, tx *sql.Tx, username, displayName, passwordHash string) (*User, error) {
 	n, err := CountOwners(ctx, tx)
 	if err != nil {
@@ -112,7 +113,23 @@ func CreateOwnerTx(ctx context.Context, tx *sql.Tx, username, displayName, passw
 	if n > 0 {
 		return nil, ErrAlreadyInstalled
 	}
-	return insertUser(ctx, tx, username, displayName, passwordHash, "owner")
+	u, err := insertUser(ctx, tx, username, displayName, passwordHash, "owner")
+	if err != nil {
+		return nil, err
+	}
+	sysID, err := ensureSystemBadgeTx(ctx, tx)
+	if err != nil {
+		return nil, err
+	}
+	now := db.Now()
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_badges (user_id, badge_id, granted_at, granted_by) VALUES (?, ?, ?, ?)`,
+		u.ID, sysID, now, u.ID); err != nil {
+		return nil, err
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET badge_id = ?, updated_at = ? WHERE id = ? AND badge_id IS NULL`, sysID, now, u.ID); err != nil {
+		return nil, err
+	}
+	return GetUserByID(ctx, tx, u.ID)
 }
 
 // CreateUser inserts a regular user (registration).
@@ -416,11 +433,14 @@ type Title struct {
 }
 
 // Badge is a row of the badges table (v0.25.0, SPEC §3.19).
+// System marks the built-in「站长」badge (v0.27.0): it lives in the library
+// like any other badge but cannot be deleted, renamed or granted to members.
 type Badge struct {
 	ID        int64
 	Name      string
 	Color     string
 	Icon      string
+	System    bool
 	CreatedAt string
 	UpdatedAt string
 }
@@ -478,7 +498,7 @@ func ListGrantedTitles(ctx context.Context, sqlDB *sql.DB, userID int64) ([]Titl
 
 // ListBadges returns every badge ordered by id.
 func ListBadges(ctx context.Context, sqlDB *sql.DB) ([]Badge, error) {
-	rows, err := sqlDB.QueryContext(ctx, `SELECT id, name, color, icon, created_at, updated_at FROM badges ORDER BY id`)
+	rows, err := sqlDB.QueryContext(ctx, `SELECT id, name, color, icon, system, created_at, updated_at FROM badges ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -486,9 +506,11 @@ func ListBadges(ctx context.Context, sqlDB *sql.DB) ([]Badge, error) {
 	var out []Badge
 	for rows.Next() {
 		var b Badge
-		if err := rows.Scan(&b.ID, &b.Name, &b.Color, &b.Icon, &b.CreatedAt, &b.UpdatedAt); err != nil {
+		var system int
+		if err := rows.Scan(&b.ID, &b.Name, &b.Color, &b.Icon, &system, &b.CreatedAt, &b.UpdatedAt); err != nil {
 			return nil, err
 		}
+		b.System = system == 1
 		out = append(out, b)
 	}
 	return out, rows.Err()
@@ -497,20 +519,22 @@ func ListBadges(ctx context.Context, sqlDB *sql.DB) ([]Badge, error) {
 // GetBadgeByID returns a badge or ErrNotFound.
 func GetBadgeByID(ctx context.Context, sqlDB *sql.DB, id int64) (*Badge, error) {
 	var b Badge
-	err := sqlDB.QueryRowContext(ctx, `SELECT id, name, color, icon, created_at, updated_at FROM badges WHERE id = ?`, id).
-		Scan(&b.ID, &b.Name, &b.Color, &b.Icon, &b.CreatedAt, &b.UpdatedAt)
+	var system int
+	err := sqlDB.QueryRowContext(ctx, `SELECT id, name, color, icon, system, created_at, updated_at FROM badges WHERE id = ?`, id).
+		Scan(&b.ID, &b.Name, &b.Color, &b.Icon, &system, &b.CreatedAt, &b.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
 	if err != nil {
 		return nil, err
 	}
+	b.System = system == 1
 	return &b, nil
 }
 
 // ListGrantedBadges returns badges granted to a user.
 func ListGrantedBadges(ctx context.Context, sqlDB *sql.DB, userID int64) ([]Badge, error) {
-	rows, err := sqlDB.QueryContext(ctx, `SELECT b.id, b.name, b.color, b.icon, b.created_at, b.updated_at
+	rows, err := sqlDB.QueryContext(ctx, `SELECT b.id, b.name, b.color, b.icon, b.system, b.created_at, b.updated_at
 		FROM user_badges ub JOIN badges b ON b.id = ub.badge_id WHERE ub.user_id = ? ORDER BY b.id`, userID)
 	if err != nil {
 		return nil, err
@@ -519,9 +543,11 @@ func ListGrantedBadges(ctx context.Context, sqlDB *sql.DB, userID int64) ([]Badg
 	var out []Badge
 	for rows.Next() {
 		var b Badge
-		if err := rows.Scan(&b.ID, &b.Name, &b.Color, &b.Icon, &b.CreatedAt, &b.UpdatedAt); err != nil {
+		var system int
+		if err := rows.Scan(&b.ID, &b.Name, &b.Color, &b.Icon, &system, &b.CreatedAt, &b.UpdatedAt); err != nil {
 			return nil, err
 		}
+		b.System = system == 1
 		out = append(out, b)
 	}
 	return out, rows.Err()

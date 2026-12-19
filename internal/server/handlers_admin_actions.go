@@ -32,6 +32,8 @@ func memberErrCode(err error) string {
 		return "badge_taken"
 	case errors.Is(err, store.ErrBadgeLimit):
 		return "badge_limit"
+	case errors.Is(err, store.ErrBadgeSystem):
+		return "badge_system"
 	default:
 		return "member_error"
 	}
@@ -198,20 +200,6 @@ func (a *App) handleAdminMembersAction(w http.ResponseWriter, r *http.Request) {
 			}
 		}
 		detail := fmt.Sprintf("更新成员 @%s（ID #%d）徽标授予（%d 个），当前佩戴：%s", target.Username, targetID, len(ids), wearText)
-		if target.IsOwner() {
-			if raw := strings.TrimSpace(r.PostFormValue("owner_badge_visible")); raw == "0" || raw == "1" {
-				hide := raw != "1"
-				if err := a.updateSettings(r.Context(), map[string]string{settingOwnerBadgeHidden: boolBit(hide)}); err != nil {
-					redirect("member_error")
-					return
-				}
-				if hide {
-					detail += "；站长身份标识：已摘下"
-				} else {
-					detail += "；站长身份标识：显示"
-				}
-			}
-		}
 		a.adminLog(r, "member.badges", detail)
 		redirect("badges_granted")
 
@@ -391,6 +379,8 @@ func (a *App) handleAdminBadgesAction(w http.ResponseWriter, r *http.Request) {
 		}
 		if err := store.UpdateBadge(r.Context(), sqlDB, id, name, color, icon); err != nil {
 			switch {
+			case errors.Is(err, store.ErrBadgeSystem):
+				redirect("badge_system")
 			case errors.Is(err, store.ErrBadgeTaken):
 				redirect("badge_taken")
 			case errors.Is(err, store.ErrNotFound):
@@ -410,9 +400,12 @@ func (a *App) handleAdminBadgesAction(w http.ResponseWriter, r *http.Request) {
 		}
 		name, err := store.DeleteBadge(r.Context(), sqlDB, id)
 		if err != nil {
-			if errors.Is(err, store.ErrNotFound) {
+			switch {
+			case errors.Is(err, store.ErrBadgeSystem):
+				redirect("badge_system")
+			case errors.Is(err, store.ErrNotFound):
 				redirect("badge_missing")
-			} else {
+			default:
 				redirect("badge_error")
 			}
 			return
@@ -427,9 +420,12 @@ func (a *App) handleAdminBadgesAction(w http.ResponseWriter, r *http.Request) {
 		}
 		n, err := store.GrantBadgeToAllUsers(r.Context(), sqlDB, id, owner.ID)
 		if err != nil {
-			if errors.Is(err, store.ErrNotFound) {
+			switch {
+			case errors.Is(err, store.ErrBadgeSystem):
+				redirect("badge_system")
+			case errors.Is(err, store.ErrNotFound):
 				redirect("badge_missing")
-			} else {
+			default:
 				redirect("badge_error")
 			}
 			return

@@ -229,7 +229,7 @@ func TestV0260OwnerBadgeRemovable(t *testing.T) {
 	// grant / wear and then take off the badge.
 	_, members := getPage(t, owner, base+"/admin/members")
 	m5NotWant(t, "admin members owner row", members, "不可修改站长自身", `data-member-action="badges" aria-label="管理徽标" data-tooltip="管理徽标" disabled`)
-	m5Want(t, "admin members owner row", members, "管理徽标（站长可摘下）", "管理头衔（站长可摘下）")
+	m5Want(t, "admin members owner row", members, "管理徽标", "管理头衔", `data-badge-system="1"`, "系统内置徽标")
 
 	if code := m5PostCode(t, owner, base+"/admin/members/action", url.Values{
 		"_csrf": {csrf}, "action": {"badges"}, "user_id": {int64Str(ownerUser.ID)},
@@ -249,8 +249,21 @@ func TestV0260OwnerBadgeRemovable(t *testing.T) {
 	if got, _ := store.GetUserByID(ctx, app.DB(), ownerUser.ID); got.BadgeID.Valid {
 		t.Fatalf("owner badge after admin remove = %+v, want NULL", got.BadgeID)
 	}
-	if granted, _ := store.ListGrantedBadges(ctx, app.DB(), ownerUser.ID); len(granted) != 1 || granted[0].ID != b1 {
-		t.Errorf("owner grants after admin remove = %+v, want badge kept", granted)
+	if granted, _ := store.ListGrantedBadges(ctx, app.DB(), ownerUser.ID); len(granted) != 2 {
+		t.Errorf("owner grants after admin remove = %+v, want b1 + system badge kept", granted)
+	} else {
+		hasB1, hasSys := false, false
+		for _, g := range granted {
+			if g.ID == b1 {
+				hasB1 = true
+			}
+			if g.System {
+				hasSys = true
+			}
+		}
+		if !hasB1 || !hasSys {
+			t.Errorf("owner grants after admin remove = %+v, want b1 + system badge kept", granted)
+		}
 	}
 	logs, _ = store.ListAdminLogs(ctx, app.DB(), 50)
 	foundMemberLog := false
@@ -405,8 +418,18 @@ func TestV0260ExportImportRoundTrip(t *testing.T) {
 	if err := json.Unmarshal(files["badges.json"], &expBadges); err != nil {
 		t.Fatalf("badges.json: %v", err)
 	}
-	if len(expBadges) != 2 {
-		t.Errorf("badges.json = %d entries, want 2 (incl. unused #%d)", len(expBadges), unusedBadge)
+	// v0.27.0: the export includes the built-in system badge「站长」flagged as system.
+	sysExported := 0
+	for _, b := range expBadges {
+		if b.System {
+			sysExported++
+			if b.Name != store.SystemBadgeName {
+				t.Errorf("system badge exported as %q", b.Name)
+			}
+		}
+	}
+	if len(expBadges) != 3 || sysExported != 1 {
+		t.Errorf("badges.json = %d entries (system=%d), want 3 incl. system + unused #%d", len(expBadges), sysExported, unusedBadge)
 	}
 	// Secrets still never exported in v2.
 	for _, name := range []string{"notes.json", "users_public.json", "titles.json", "badges.json", "manifest.json"} {
@@ -576,8 +599,8 @@ func TestV0260ExportImportRoundTrip(t *testing.T) {
 	for _, b := range badges2 {
 		badgeByName[b.Name] = b
 	}
-	if len(badges2) != 2 {
-		t.Fatalf("restored badges = %+v, want 2 (incl. unused catalog entry)", badges2)
+	if len(badges2) != 3 || !badgeByName[store.SystemBadgeName].System {
+		t.Fatalf("restored badges = %+v, want 3 incl. system + unused catalog entry", badges2)
 	}
 	rb := badgeByName["机器人"]
 	if rb.Color != "sky" || rb.Icon != "smart_toy" {
@@ -697,11 +720,23 @@ func TestV0260ImportV1Archive(t *testing.T) {
 		t.Fatalf("v1 derived titles = %+v", titles)
 	}
 	badges, _ := store.ListBadges(ctx, app.DB())
-	if len(badges) != 1 || badges[0].Name != "老用户" || badges[0].Color != "violet" || badges[0].Icon != "" {
+	var sysBadge *store.Badge
+	var derivedBadges []store.Badge
+	for i := range badges {
+		if badges[i].System {
+			sysBadge = &badges[i]
+		} else {
+			derivedBadges = append(derivedBadges, badges[i])
+		}
+	}
+	if sysBadge == nil || sysBadge.Name != "站长" {
+		t.Fatalf("v1 system badge missing = %+v", badges)
+	}
+	if len(derivedBadges) != 1 || derivedBadges[0].Name != "老用户" || derivedBadges[0].Color != "violet" || derivedBadges[0].Icon != "" {
 		t.Fatalf("v1 derived badges = %+v", badges)
 	}
 	if got, _ := store.GetUserByID(ctx, app.DB(), alice.ID); !got.TitleID.Valid || got.TitleID.Int64 != titles[0].ID ||
-		!got.BadgeID.Valid || got.BadgeID.Int64 != badges[0].ID {
+		!got.BadgeID.Valid || got.BadgeID.Int64 != derivedBadges[0].ID {
 		t.Errorf("v1 alice worn title/badge = %+v/%+v", got.TitleID, got.BadgeID)
 	}
 	memos, _ := store.ListAllMemosForExport(ctx, app.DB())
@@ -849,11 +884,12 @@ func TestV0260StaticGuards(t *testing.T) {
 
 	members := readTemplate(t, "admin_members.html")
 	m5NotWant(t, "admin_members.html", members, "不可修改站长自身")
-	m5Want(t, "admin_members.html", members, "管理徽标（站长可摘下）", "管理头衔（站长可摘下）")
+	m5Want(t, "admin_members.html", members, "管理徽标", "管理头衔", `data-badge-system="{{if .System}}1{{else}}0{{end}}"`)
 	card := readTemplate(t, "partials/member_card.html")
 	m5NotWant(t, "member_card.html", card, "不可修改站长自身")
-	m5Want(t, "member_card.html", card, "管理徽标（站长可摘下）")
+	m5Want(t, "member_card.html", card, "管理徽标", "管理头衔")
 
 	settings := readTemplate(t, "settings.html")
-	m5Want(t, "settings.html", settings, "不显示徽标", `data-badge-id="0"`, "徽标库为空")
+	m5Want(t, "settings.html", settings, "不显示徽标", `data-badge-id="0"`, "系统内置的「站长」徽标")
+	m5NotWant(t, "settings.html", settings, "data-owner-mark-toggle", "owner-mark-pref")
 }

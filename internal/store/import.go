@@ -32,10 +32,13 @@ import (
 //     counts are restored as synthetic actor rows ("import:<memo>:<emoji>:<n>").
 
 // ImportCatalog is one title or badge library entry from the archive.
+// System marks the built-in「站长」badge (v0.27.0): the target site already
+// owns that badge, so imports map to the local row instead of creating one.
 type ImportCatalog struct {
-	Name  string
-	Color string
-	Icon  string
+	Name   string
+	Color  string
+	Icon   string
+	System bool
 }
 
 // ImportUser is one member from users_public.json (v1 or v2).
@@ -227,6 +230,19 @@ func ApplyImport(ctx context.Context, sqlDB *sql.DB, ownerID int64, plan *Import
 		if key == "" {
 			continue
 		}
+		if item.System || strings.EqualFold(name, SystemBadgeName) {
+			// The target site always has its own system badge; map the archive
+			// name to it (creating it only if somehow missing) and never count
+			// it against the library cap.
+			if _, ok := badgeIDs[key]; !ok {
+				sysID, serr := ensureSystemBadgeTx(ctx, tx)
+				if serr != nil {
+					return res, serr
+				}
+				badgeIDs[key] = sysID
+			}
+			continue
+		}
 		if _, ok := badgeIDs[key]; ok {
 			continue
 		}
@@ -246,6 +262,10 @@ func ApplyImport(ctx context.Context, sqlDB *sql.DB, ownerID int64, plan *Import
 		badgeIDs[key] = id
 		badgeCount++
 		res.BadgesCreated++
+	}
+	sysBadgeID, err := systemBadgeIDTx(ctx, tx)
+	if err != nil {
+		return res, err
 	}
 
 	// --- existing users ---
@@ -403,6 +423,12 @@ func ApplyImport(ctx context.Context, sqlDB *sql.DB, ownerID int64, plan *Import
 				wornBadgeID = id
 			}
 		}
+		// System badge (v0.27.0): only the local owner may hold or wear it.
+		if uid != ownerID {
+			if wornBadgeID == sysBadgeID && sysBadgeID > 0 {
+				wornBadgeID = 0
+			}
+		}
 		seenBadge := map[string]bool{}
 		for _, name := range append(append([]string{}, iu.GrantedBadges...), iu.WornBadge) {
 			nk := strings.ToLower(strings.TrimSpace(name))
@@ -414,6 +440,9 @@ func ApplyImport(ctx context.Context, sqlDB *sql.DB, ownerID int64, plan *Import
 			if !ok {
 				continue
 			}
+			if bid == sysBadgeID && sysBadgeID > 0 && uid != ownerID {
+				continue
+			}
 			r, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_badges (user_id, badge_id, granted_at, granted_by) VALUES (?, ?, ?, ?)`,
 				uid, bid, now, grantedBy)
 			if err != nil {
@@ -423,7 +452,14 @@ func ApplyImport(ctx context.Context, sqlDB *sql.DB, ownerID int64, plan *Import
 				res.GrantsAdded++
 			}
 		}
-		if !eu.badgeID.Valid && wornBadgeID > 0 {
+		// A worn badge is only restored when the account currently wears none.
+		// For the owner, the default system badge (worn automatically since
+		// v0.27.0) does not block restoring the archive's explicit worn badge.
+		restoreWorn := !eu.badgeID.Valid
+		if uid == ownerID && wornBadgeID > 0 && eu.badgeID.Valid && sysBadgeID > 0 && eu.badgeID.Int64 == sysBadgeID {
+			restoreWorn = true
+		}
+		if restoreWorn && wornBadgeID > 0 {
 			if _, err := tx.ExecContext(ctx, `UPDATE users SET badge_id = ?, updated_at = ? WHERE id = ?`, wornBadgeID, now, uid); err != nil {
 				return res, err
 			}

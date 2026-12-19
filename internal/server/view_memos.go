@@ -99,13 +99,12 @@ func (a *App) authorViewFromMemo(m *store.Memo, viewer *ViewerView) AuthorView {
 		display = m.Username
 	}
 	av := AuthorView{
-		ID:             m.UserID,
-		Username:       m.Username,
-		DisplayName:    display,
-		Role:           m.Role,
-		IsOwner:        m.Role == "owner",
-		ShowOwnerBadge: m.Role == "owner" && !a.ownerBadgeHidden(),
-		IsViewer:       viewer != nil && viewer.ID == m.UserID,
+		ID:          m.UserID,
+		Username:    m.Username,
+		DisplayName: display,
+		Role:        m.Role,
+		IsOwner:     m.Role == "owner",
+		IsViewer:    viewer != nil && viewer.ID == m.UserID,
 		Avatar: AvatarView{
 			Initial: initialOf(display),
 			Color:   demo.AvatarColor(m.Username),

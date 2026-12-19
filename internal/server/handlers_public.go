@@ -264,15 +264,14 @@ func (a *App) handleProfile(w http.ResponseWriter, r *http.Request) {
 		kind = "real"
 		authorID = realUser.ID
 		av := AuthorView{
-			ID:             realUser.ID,
-			Username:       realUser.Username,
-			DisplayName:    realUser.EffectiveDisplayName(),
-			Role:           realUser.Role,
-			IsOwner:        realUser.IsOwner(),
-			ShowOwnerBadge: realUser.IsOwner() && !a.ownerBadgeHidden(),
-			IsViewer:       viewer != nil && viewer.ID == realUser.ID,
-			Avatar:         AvatarView{Initial: initialOf(realUser.EffectiveDisplayName()), Color: demo.AvatarColor(realUser.Username), Name: realUser.EffectiveDisplayName(), URL: avatarURL(realUser.AvatarKey)},
-			ProfileURL:     "/u/" + realUser.Username,
+			ID:          realUser.ID,
+			Username:    realUser.Username,
+			DisplayName: realUser.EffectiveDisplayName(),
+			Role:        realUser.Role,
+			IsOwner:     realUser.IsOwner(),
+			IsViewer:    viewer != nil && viewer.ID == realUser.ID,
+			Avatar:      AvatarView{Initial: initialOf(realUser.EffectiveDisplayName()), Color: demo.AvatarColor(realUser.Username), Name: realUser.EffectiveDisplayName(), URL: avatarURL(realUser.AvatarKey)},
+			ProfileURL:  "/u/" + realUser.Username,
 		}
 		if realUser.TitleID.Valid && a.DB() != nil {
 			if t, err := store.GetTitleByID(r.Context(), a.DB(), realUser.TitleID.Int64); err == nil {
@@ -281,7 +280,7 @@ func (a *App) handleProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		if realUser.BadgeID.Valid && a.DB() != nil {
 			if b, err := store.GetBadgeByID(r.Context(), a.DB(), realUser.BadgeID.Int64); err == nil {
-				av.Badge = &BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon}
+				av.Badge = &BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon, System: b.System}
 			}
 		}
 		author = av

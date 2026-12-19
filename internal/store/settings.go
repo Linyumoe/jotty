@@ -24,10 +24,6 @@ var DefaultSettings = map[string]string{
 	"default_user_quota_bytes": "209715200",
 	"media_rate_per_min":       "60",
 	"media_rate_per_10min":     "600",
-	// owner_badge_hidden is a display preference for the single owner account:
-	// "1" hides the built-in「站长」identity chip everywhere without changing
-	// any permission. It is not part of the site-settings form (SettingsOrder).
-	"owner_badge_hidden": "0",
 }
 
 // SettingsOrder is the canonical key order for admin forms.

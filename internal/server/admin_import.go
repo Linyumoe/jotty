@@ -457,14 +457,6 @@ func (a *App) importExportZip(ctx context.Context, zipPath string, owner *store.
 		}
 		return summary, aerr
 	}
-	// v0.26.1: restore the owner's「站长」chip preference from the manifest.
-	// Only a hidden state is carried over; a visible export leaves the current
-	// site's preference untouched.
-	if ar.manifest.OwnerBadgeHidden {
-		if uerr := a.updateSettings(ctx, map[string]string{settingOwnerBadgeHidden: "1"}); uerr != nil {
-			ps.warn("站长身份标识的显示偏好未能随导入恢复，可在账户设置中手动摘下")
-		}
-	}
 
 	summary = ImportSummary{
 		UsersMatched:      res.UsersMatched,
@@ -618,11 +610,24 @@ func (a *App) buildImportPlan(ar *importArchive, now time.Time) (*store.ImportPl
 		plan.Titles = append(plan.Titles, store.ImportCatalog{Name: clean, Color: c, Icon: ic})
 		return clean
 	}
-	addBadge := func(name, color, icon string) string {
+	addBadge := func(name, color, icon string, system bool) string {
 		clean, verr := auth.ValidateTitleName(name)
 		if verr != nil {
 			ps.warn("忽略无效徽标名称「%s」", strings.TrimSpace(name))
 			return ""
+		}
+		// v0.27.0: the built-in「站长」badge is a system badge. The target site
+		// already owns it (imports map the archive name to the local row), so
+		// it is flagged as System and never created as a regular library row.
+		if system || strings.EqualFold(clean, store.SystemBadgeName) {
+			clean = store.SystemBadgeName
+			key := strings.ToLower(clean)
+			if existing, ok := badgeSeen[key]; ok {
+				return existing
+			}
+			badgeSeen[key] = clean
+			plan.Badges = append(plan.Badges, store.ImportCatalog{Name: clean, Color: store.SystemBadgeColor, Icon: store.SystemBadgeIcon, System: true})
+			return clean
 		}
 		key := strings.ToLower(clean)
 		if existing, ok := badgeSeen[key]; ok {
@@ -644,7 +649,7 @@ func (a *App) buildImportPlan(ar *importArchive, now time.Time) (*store.ImportPl
 		addTitle(t.Name, t.Color, t.Icon)
 	}
 	for _, b := range ar.badges {
-		addBadge(b.Name, b.Color, b.Icon)
+		addBadge(b.Name, b.Color, b.Icon, b.System)
 	}
 
 	// --- users ---
@@ -712,7 +717,7 @@ func (a *App) buildImportPlan(ar *importArchive, now time.Time) (*store.ImportPl
 			if b == nil {
 				return
 			}
-			name := addBadge(b.Name, b.Color, b.Icon)
+			name := addBadge(b.Name, b.Color, b.Icon, b.System)
 			if name == "" {
 				return
 			}

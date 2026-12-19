@@ -5,6 +5,7 @@ import (
 	"context"
 	"database/sql"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -77,6 +78,7 @@ var migrations = []migration{
 	{version: 2, statements: migrationV2Statements, run: migrationV2Run},
 	{version: 3, statements: migrationV3Statements},
 	{version: 4, statements: migrationV4Statements},
+	{version: 5, statements: migrationV5Statements, run: migrationV5Run},
 }
 
 // Migrate applies all pending migrations in ascending order, each inside its own transaction.
@@ -308,6 +310,75 @@ type memoTagFix struct {
 	id      int64
 	content string
 	tags    string
+}
+
+// migrationV5 turns the built-in「站长」identity into a system badge inside
+// the badge library (v0.27.0, SPEC §3.19). The badges.system flag marks the
+// single built-in row: it cannot be deleted, renamed or granted to anyone
+// except the owner. Existing sites get the「站长」badge created (or an existing
+// same-named badge promoted) and granted to the owner; whether the owner wears
+// it follows the legacy owner_badge_hidden preference (hidden => not worn,
+// unless the owner was already wearing a custom badge, since only one badge
+// may be worn). The legacy settings row is removed afterwards.
+var migrationV5Statements = []string{
+	`ALTER TABLE badges ADD COLUMN system INTEGER NOT NULL DEFAULT 0`,
+}
+
+func migrationV5Run(ctx context.Context, tx *sql.Tx) error {
+	const sysName, sysColor, sysIcon = "站长", "amber", "admin_panel_settings"
+	now := Now()
+	var ownerID int64
+	err := tx.QueryRowContext(ctx, `SELECT id FROM users WHERE role = 'owner' ORDER BY id LIMIT 1`).Scan(&ownerID)
+	if errors.Is(err, sql.ErrNoRows) {
+		_, derr := tx.ExecContext(ctx, `DELETE FROM settings WHERE setting_key = 'owner_badge_hidden'`)
+		return derr
+	}
+	if err != nil {
+		return err
+	}
+	var sysID int64
+	err = tx.QueryRowContext(ctx, `SELECT id FROM badges WHERE name = ? COLLATE NOCASE ORDER BY id LIMIT 1`, sysName).Scan(&sysID)
+	switch {
+	case errors.Is(err, sql.ErrNoRows):
+		res, ierr := tx.ExecContext(ctx, `INSERT INTO badges (name, color, icon, system, created_at, updated_at) VALUES (?, ?, ?, 1, ?, ?)`,
+			sysName, sysColor, sysIcon, now, now)
+		if ierr != nil {
+			return ierr
+		}
+		if sysID, err = res.LastInsertId(); err != nil {
+			return err
+		}
+	case err != nil:
+		return err
+	default:
+		if _, uerr := tx.ExecContext(ctx, `UPDATE badges SET system = 1, updated_at = ? WHERE id = ?`, now, sysID); uerr != nil {
+			return uerr
+		}
+	}
+	// Only the owner may hold the system badge.
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_badges WHERE badge_id = ? AND user_id <> ?`, sysID, ownerID); err != nil {
+		return err
+	}
+	if _, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_badges (user_id, badge_id, granted_at, granted_by) VALUES (?, ?, ?, ?)`,
+		ownerID, sysID, now, ownerID); err != nil {
+		return err
+	}
+	var hidden string
+	if herr := tx.QueryRowContext(ctx, `SELECT value FROM settings WHERE setting_key = 'owner_badge_hidden'`).Scan(&hidden); herr != nil && !errors.Is(herr, sql.ErrNoRows) {
+		return herr
+	}
+	hidden = strings.TrimSpace(strings.ToLower(hidden))
+	if hidden == "1" || hidden == "true" {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET badge_id = NULL, updated_at = ? WHERE id = ? AND badge_id = ?`, now, ownerID, sysID); err != nil {
+			return err
+		}
+	} else {
+		if _, err := tx.ExecContext(ctx, `UPDATE users SET badge_id = ?, updated_at = ? WHERE id = ? AND badge_id IS NULL`, sysID, now, ownerID); err != nil {
+			return err
+		}
+	}
+	_, err = tx.ExecContext(ctx, `DELETE FROM settings WHERE setting_key = 'owner_badge_hidden'`)
+	return err
 }
 
 func migrationV2Run(ctx context.Context, tx *sql.Tx) error {

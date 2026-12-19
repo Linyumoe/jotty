@@ -48,12 +48,12 @@
         </thead>
         <tbody>
           {{range .Members}}
-          <tr class="member-row{{if .IsSelf}} is-self{{end}}" data-member-row data-user-id="{{.ID}}" data-username="{{.Username}}" data-display="{{.DisplayName}}" data-role="{{.Role}}" data-status="{{.Status}}" data-owner="{{if .IsOwner}}1{{else}}0{{end}}" data-self="{{if .IsSelf}}1{{else}}0{{end}}" data-demo="{{if .IsDemo}}1{{else}}0{{end}}" data-granted="{{.GrantedCSV}}" data-title-id="{{.CurrentTitleID}}" data-badge-granted="{{.BadgeGrantedCSV}}" data-badge-id="{{.CurrentBadgeID}}" data-owner-badge-visible="{{if .ShowOwnerBadge}}1{{else}}0{{end}}" data-csrf="{{$.CSRFToken}}">
+          <tr class="member-row{{if .IsSelf}} is-self{{end}}" data-member-row data-user-id="{{.ID}}" data-username="{{.Username}}" data-display="{{.DisplayName}}" data-role="{{.Role}}" data-status="{{.Status}}" data-owner="{{if .IsOwner}}1{{else}}0{{end}}" data-self="{{if .IsSelf}}1{{else}}0{{end}}" data-demo="{{if .IsDemo}}1{{else}}0{{end}}" data-granted="{{.GrantedCSV}}" data-title-id="{{.CurrentTitleID}}" data-badge-granted="{{.BadgeGrantedCSV}}" data-badge-id="{{.CurrentBadgeID}}" data-csrf="{{$.CSRFToken}}">
             <td>
               <div class="member-cell">
                 {{template "avatar" .Avatar}}
                 <div class="member-cell__text">
-                  <div class="member-cell__name">{{.DisplayName}}{{if .ShowOwnerBadge}}<span class="owner-badge">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}{{if .MustChange}}<span class="badge badge--warn" title="下次登录需要修改密码">需改密</span>{{end}}{{if .IsSelf}}<span class="badge">当前账号</span>{{end}}</div>
+                  <div class="member-cell__name">{{.DisplayName}}{{if .MustChange}}<span class="badge badge--warn" title="下次登录需要修改密码">需改密</span>{{end}}{{if .IsSelf}}<span class="badge">当前账号</span>{{end}}</div>
                   <div class="member-cell__sub">@{{.Username}} · ID #{{.ID}}</div>
                 </div>
               </div>
@@ -86,8 +86,8 @@
                 <button type="button" class="icon-btn icon-btn--sm" data-member-action="quota" aria-label="调整配额" data-tooltip="调整配额"{{if .IsOwner}} disabled title="站长不限空间"{{end}}>{{icon "tune"}}</button>
                 <!-- 头衔（站长也可管理自身佩戴，便于摘下） -->
                 <button type="button" class="icon-btn icon-btn--sm" data-member-action="titles" aria-label="管理头衔" data-tooltip="管理头衔（站长可摘下）">{{icon "tag"}}</button>
-                <!-- 徽标（站长也可管理自身佩戴，便于摘下） -->
-                <button type="button" class="icon-btn icon-btn--sm" data-member-action="badges" aria-label="管理徽标" data-tooltip="管理徽标（站长可摘下）">{{icon "sparkle"}}</button>
+                <!-- 徽标（站长也可管理自身佩戴，系统徽标随站长佩戴状态） -->
+                <button type="button" class="icon-btn icon-btn--sm" data-member-action="badges" aria-label="管理徽标" data-tooltip="管理徽标">{{icon "sparkle"}}</button>
                 <!-- 重置密码 -->
                 <button type="button" class="icon-btn icon-btn--sm" data-member-action="reset-password" aria-label="重置密码" data-tooltip="重置密码"{{if .IsOwner}} disabled title="请使用账户设置或恢复页修改站长密码"{{end}}>{{icon "key"}}</button>
                 <!-- 启用/禁用 -->
@@ -119,7 +119,6 @@
     <input type="hidden" name="granted" value="">
     <input type="hidden" name="title_id" value="">
     <input type="hidden" name="badge_id" value="">
-    <input type="hidden" name="owner_badge_visible" value="">
     <input type="hidden" name="quota_mb" value="">
   </form>
 
@@ -164,7 +163,7 @@
       <li><strong>禁用</strong>：立即吊销该成员全部会话并阻止登录，数据保留。</li>
       <li><strong>重置密码</strong>：生成一次性随机临时密码并强制下次登录修改；仅展示一次。</li>
       <li><strong>删除成员</strong>：二次确认后级联删除其笔记、图片文件、头像目录、表情反应、头衔 / 徽标授予记录与会话，不可恢复。</li>
-      <li><strong>头衔与徽标</strong>：只作展示不代表任何权限；头衔库共 {{len .Titles}} 个，徽标库共 {{len .Badges}} 个；各最多佩戴 1 枚。</li>
+      <li><strong>头衔与徽标</strong>：只作展示不代表任何权限；头衔库共 {{len .Titles}} 个，徽标库共 {{len .Badges}} 个（含系统内置的「站长」徽标）；各最多佩戴 1 枚。系统徽标「站长」仅站长持有、仅可佩戴于站长本人，不可授予普通成员；站长佩戴其他徽标时不再显示「站长」。</li>
     </ul>
   </div>
 
@@ -209,10 +208,10 @@
         <h2 class="dialog__title" id="member-badges-title">{{icon "sparkle" "icon--sm"}}<span>管理徽标</span></h2>
         <button type="button" class="icon-btn icon-btn--sm" data-dialog-close aria-label="关闭">{{icon "close"}}</button>
       </header>
-      <p class="muted-text dialog__sub">为 <strong data-member-badges-name></strong> 勾选已授予的徽标；勾选「当前佩戴」决定其在全站显示的徽标。</p>
+      <p class="muted-text dialog__sub">为 <strong data-member-badges-name></strong> 勾选已授予的徽标；勾选「当前佩戴」决定其在全站显示的徽标。徽标为系统内置时仅站长可持有与佩戴，且站长佩戴其他徽标时不再显示「站长」。</p>
       <div class="title-grant-list" data-badge-grant-list>
         {{range .Badges}}
-        <div class="title-grant-row" data-badge-row data-badge-id="{{.ID}}">
+        <div class="title-grant-row" data-badge-row data-badge-id="{{.ID}}" data-badge-name="{{.Name}}" data-badge-system="{{if .System}}1{{else}}0{{end}}"{{if .System}} title="系统内置徽标：仅站长持有与佩戴，不可授予普通成员"{{end}}>
           <label class="title-grant-row__check"><input type="checkbox" data-badge-grant value="{{.ID}}"><span class="checkbox-box">{{icon "check" "icon--xs"}}</span></label>
           {{template "badge_chip" .}}
           <span class="title-grant-row__wearing" aria-hidden="true">当前佩戴</span>
@@ -228,9 +227,6 @@
           <span class="title-grant-row__check"><input type="radio" name="member-wear-badge" value="0" data-badge-wear-pick checked><span class="checkbox-box checkbox-box--radio">{{icon "check" "icon--xs"}}</span></span>
           <span>不佩戴徽标</span>
         </label>
-      </div>
-      <div class="owner-mark-grant" data-owner-mark-row hidden>
-        <label class="check-row"><input type="checkbox" data-owner-mark-visible><span class="checkbox-box">{{icon "check" "icon--xs"}}</span><span>显示「站长」身份标识（摘下后全站不显示，站长权限不变）</span></label>
       </div>
       <footer class="dialog__foot">
         <button type="button" class="btn btn--text" data-dialog-close>取消</button>

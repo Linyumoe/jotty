@@ -629,7 +629,7 @@ function buildLocalCard(html, raw, visibility, images, tags) {
   );
 
   // v3.27 #57: TWO-LINE head (same shape as SSR cards). Line 1 = name +
-  // title/owner badge + @handle; line 2 = time + visibility + pin. Right = one ⋮.
+  // title/badge + @handle; line 2 = time + visibility + pin. Right = one ⋮.
   const titleChip = v.titleName ? titleChipNode({ name: v.titleName, color: v.titleColor }) : null;
   if (titleChip && v.titleIcon) {
     const icon = chipIconNode(v.titleIcon, 'title-chip__icon');
@@ -640,7 +640,6 @@ function buildLocalCard(html, raw, visibility, images, tags) {
     el('a', { class: 'note-card__name', href: '/u/' + encodeURIComponent(v.username || ''), text: v.displayName || v.username || '' }),
     titleChip,
     badgeChip,
-    v.showOwnerBadge ? el('span', { class: 'owner-badge', title: '站长', 'aria-label': '站长', html: `${svgIcon('admin_panel_settings', 'icon icon--xs')}<span>站长</span>` }) : null,
     el('span', { class: 'note-card__handle', text: '@' + (v.username || '') })
   );
   const subLine = el('div', { class: 'note-card__meta-line note-card__meta-line--sub' },

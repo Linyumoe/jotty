@@ -91,7 +91,9 @@ func TestV0250BadgeLibraryAndGrants(t *testing.T) {
 	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("owner GET /admin/badges = %d", resp.StatusCode)
 	}
-	m5Want(t, "empty admin badges", page, "徽标管理", "徽标库还是空的", "0 / 50", "新建徽标", "内置图标")
+	// v0.27.0: the badge library always starts with the built-in system badge「站长」.
+	m5Want(t, "initial admin badges", page, "徽标管理", "站长", "1 / 50", "系统内置", "新建徽标", "内置图标")
+	m5NotWant(t, "initial admin badges", page, "徽标库还是空的")
 
 	// Owner creates a badge with a built-in icon; no icon is stored as "".
 	if code := m5PostCode(t, owner, base+"/admin/badges/action", url.Values{
@@ -100,17 +102,17 @@ func TestV0250BadgeLibraryAndGrants(t *testing.T) {
 		t.Fatalf("create badge = %q", code)
 	}
 	badges, err := store.ListBadges(ctx, app.DB())
-	if err != nil || len(badges) != 1 || badges[0].Name != "机器人" || badges[0].Color != "sky" || badges[0].Icon != "smart_toy" {
+	if err != nil || len(badges) != 2 || !badges[0].System || badges[0].Name != "站长" || badges[1].Name != "机器人" || badges[1].Color != "sky" || badges[1].Icon != "smart_toy" {
 		t.Fatalf("badges after create = %+v err=%v", badges, err)
 	}
-	b1 := badges[0].ID
+	b1 := badges[1].ID
 	if code := m5PostCode(t, owner, base+"/admin/badges/action", url.Values{
 		"_csrf": {csrf}, "action": {"create"}, "name": {"小助手"}, "color": {"auto"},
 	}, "/admin/badges"); code != "badges_saved" {
 		t.Fatalf("create badge without icon = %q", code)
 	}
 	badges, _ = store.ListBadges(ctx, app.DB())
-	b2 := badges[1].ID
+	b2 := badges[len(badges)-1].ID
 	if b, err := store.GetBadgeByID(ctx, app.DB(), b2); err != nil || b.Icon != "" {
 		t.Fatalf("badge without icon = %+v err=%v", b, err)
 	}
@@ -128,7 +130,7 @@ func TestV0250BadgeLibraryAndGrants(t *testing.T) {
 			t.Errorf("bad badge %q/%q/%q = %q, want badge_invalid", tc.name, tc.color, tc.icon, code)
 		}
 	}
-	if list, _ := store.ListBadges(ctx, app.DB()); len(list) != 2 {
+	if list, _ := store.ListBadges(ctx, app.DB()); len(list) != 3 {
 		t.Fatalf("invalid badge inputs created rows: %+v", list)
 	}
 	v0250Badge(t, app, "Robot", "auto", "")
@@ -210,7 +212,8 @@ func TestV0250BadgeLibraryAndGrants(t *testing.T) {
 func TestV0250BadgeLimit(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	owner, csrf := m4OwnerClient(t, base)
-	for i := 0; i < store.MaxBadges; i++ {
+	// The built-in system badge already occupies one of the MaxBadges slots.
+	for i := 0; i < store.MaxBadges-1; i++ {
 		if _, err := store.CreateBadge(context.Background(), app.DB(), "徽标"+strconv.Itoa(i), "auto", ""); err != nil {
 			t.Fatalf("badge #%d: %v", i, err)
 		}

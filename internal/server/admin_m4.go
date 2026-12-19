@@ -99,10 +99,7 @@ type exportManifest struct {
 	GeneratedAt     string         `json:"generated_at"`
 	IncludesPrivate bool           `json:"includes_private"`
 	Counts          map[string]int `json:"counts"`
-	// OwnerBadgeHidden preserves the owner's display preference for the
-	// built-in「站长」chip (v0.26.1); omitted when the chip is shown.
-	OwnerBadgeHidden bool   `json:"owner_badge_hidden,omitempty"`
-	Notice           string `json:"notice"`
+	Notice          string         `json:"notice"`
 }
 
 type exportTitle struct {
@@ -113,10 +110,11 @@ type exportTitle struct {
 }
 
 type exportBadge struct {
-	ID    int64  `json:"id"`
-	Name  string `json:"name"`
-	Color string `json:"color"`
-	Icon  string `json:"icon,omitempty"`
+	ID     int64  `json:"id"`
+	Name   string `json:"name"`
+	Color  string `json:"color"`
+	Icon   string `json:"icon,omitempty"`
+	System bool   `json:"system,omitempty"`
 }
 
 type exportUser struct {
@@ -293,12 +291,12 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 		}
 		if u.BadgeID.Valid {
 			if b, berr := store.GetBadgeByID(ctx, sqlDB, u.BadgeID.Int64); berr == nil {
-				eu.CurrentBadge = &exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon}
+				eu.CurrentBadge = &exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon, System: b.System}
 			}
 		}
 		if granted, gerr := store.ListGrantedBadges(ctx, sqlDB, u.ID); gerr == nil {
 			for _, b := range granted {
-				eu.GrantedBadges = append(eu.GrantedBadges, exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon})
+				eu.GrantedBadges = append(eu.GrantedBadges, exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon, System: b.System})
 			}
 		}
 		if u.AvatarKey.Valid && u.AvatarKey.String != "" {
@@ -324,7 +322,7 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 	}
 	badgesExport := make([]exportBadge, 0, len(badgeList))
 	for _, b := range badgeList {
-		badgesExport = append(badgesExport, exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon})
+		badgesExport = append(badgesExport, exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon, System: b.System})
 	}
 
 	// images/: every variant directory (public + private + pending).
@@ -383,8 +381,7 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 			"titles": len(titlesExport),
 			"badges": len(badgesExport),
 		},
-		OwnerBadgeHidden: a.ownerBadgeHidden(),
-		Notice:           "全站导出包含非公开笔记（仅登录 / 仅自己）、全部图片变体与头像，以及头衔 / 徽标库；不包含密码哈希、会话令牌或 API 令牌。",
+		Notice: "全站导出包含非公开笔记（仅登录 / 仅自己）、全部图片变体与头像，以及头衔 / 徽标库（含系统内置的「站长」徽标）；不包含密码哈希、会话令牌或 API 令牌。",
 	}
 	counts = exportCounts{Notes: len(notes), Users: len(exports), Images: len(images), Avatars: len(avatarKeys)}
 

@@ -575,14 +575,13 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 	}
 	if base.Viewer != nil {
 		boot.Viewer = &BootViewer{
-			ID:             base.Viewer.ID,
-			Username:       base.Viewer.Username,
-			DisplayName:    base.Viewer.DisplayName,
-			Initial:        base.Viewer.Avatar.Initial,
-			Color:          base.Viewer.Avatar.Color,
-			IsOwner:        base.Viewer.IsOwner,
-			ShowOwnerBadge: base.Viewer.OwnerBadgeVisible,
-			AvatarURL:      base.Viewer.Avatar.URL,
+			ID:          base.Viewer.ID,
+			Username:    base.Viewer.Username,
+			DisplayName: base.Viewer.DisplayName,
+			Initial:     base.Viewer.Avatar.Initial,
+			Color:       base.Viewer.Avatar.Color,
+			IsOwner:     base.Viewer.IsOwner,
+			AvatarURL:   base.Viewer.Avatar.URL,
 		}
 		if base.Viewer.Title != nil {
 			boot.Viewer.TitleName = base.Viewer.Title.Name
@@ -1051,7 +1050,6 @@ func (a *App) buildRouter() http.Handler {
 	r.Post("/settings/password", a.handleSettingsPassword)
 	r.Post("/settings/title", a.handleSettingsTitle)
 	r.Post("/settings/badge", a.handleSettingsBadge)
-	r.Post("/settings/owner-badge", a.handleSettingsOwnerBadge)
 	r.Get("/recycle", a.handleRecycle)
 	r.Post("/recycle/action", a.handleRecycleAction)
 	r.Post("/settings/tokens", a.handleSettingsTokenCreate)

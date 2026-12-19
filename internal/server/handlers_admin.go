@@ -639,7 +639,6 @@ type MemberRow struct {
 	Role              string
 	Status            string
 	IsOwner           bool
-	ShowOwnerBadge    bool
 	IsDemo            bool
 	IsSelf            bool
 	Avatar            AvatarView
@@ -694,27 +693,25 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 	var badges []BadgeView
 	if list, err := store.ListBadges(r.Context(), sqlDB); err == nil {
 		for _, b := range list {
-			badges = append(badges, BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon})
+			badges = append(badges, BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon, System: b.System})
 		}
 	}
 	ql := strings.ToLower(strings.TrimSpace(q))
-	ownerBadgeHidden := a.ownerBadgeHidden()
 
 	var rows []MemberRow
 	if users, err := store.ListUsers(r.Context(), sqlDB); err == nil {
 		for _, u := range users {
 			row := MemberRow{
-				ID:             u.ID,
-				Username:       u.Username,
-				DisplayName:    u.EffectiveDisplayName(),
-				Role:           u.Role,
-				Status:         u.Status,
-				IsOwner:        u.IsOwner(),
-				ShowOwnerBadge: u.IsOwner() && !ownerBadgeHidden,
-				IsSelf:         viewer != nil && viewer.ID == u.ID,
-				Avatar:         AvatarView{Initial: initialOf(u.EffectiveDisplayName()), Color: demo.AvatarColor(u.Username), Name: u.EffectiveDisplayName(), URL: avatarURL(u.AvatarKey)},
-				CreatedText:    formatAbs(parseStoredTime(u.CreatedAt), loc),
-				MustChange:     u.MustChangePassword,
+				ID:          u.ID,
+				Username:    u.Username,
+				DisplayName: u.EffectiveDisplayName(),
+				Role:        u.Role,
+				Status:      u.Status,
+				IsOwner:     u.IsOwner(),
+				IsSelf:      viewer != nil && viewer.ID == u.ID,
+				Avatar:      AvatarView{Initial: initialOf(u.EffectiveDisplayName()), Color: demo.AvatarColor(u.Username), Name: u.EffectiveDisplayName(), URL: avatarURL(u.AvatarKey)},
+				CreatedText: formatAbs(parseStoredTime(u.CreatedAt), loc),
+				MustChange:  u.MustChangePassword,
 			}
 			if u.TitleID.Valid {
 				if t, err := store.GetTitleByID(r.Context(), sqlDB, u.TitleID.Int64); err == nil {
@@ -733,7 +730,7 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 			row.GrantedCSV = strings.Join(ids, ",")
 			if u.BadgeID.Valid {
 				if b, err := store.GetBadgeByID(r.Context(), sqlDB, u.BadgeID.Int64); err == nil {
-					bv := BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon}
+					bv := BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon, System: b.System}
 					row.Badge = &bv
 					row.CurrentBadgeID = b.ID
 				}
@@ -832,6 +829,7 @@ type BadgeRow struct {
 	Class      string
 	Holders    int
 	Wearing    int
+	System     bool
 	CreatedTxt string
 }
 
@@ -922,6 +920,7 @@ func (a *App) buildAdminBadges(r *http.Request, ok string) *AdminBadgesPage {
 				Class:      "badge-chip--" + c,
 				Holders:    st.Holders,
 				Wearing:    st.Wearing,
+				System:     st.System,
 				CreatedTxt: formatAbs(parseStoredTime(st.CreatedAt), loc),
 			})
 		}

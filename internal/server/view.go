@@ -67,6 +67,7 @@ type BadgeIconOption struct {
 }
 
 // BadgeIconOptions is the canonical order shown in the admin pickers.
+// v0.27.0 expands the shared title/badge icon set to 59 built-in icons.
 var BadgeIconOptions = []BadgeIconOption{
 	{"", "无图标"},
 	{"sparkle", "星光"}, {"smart_toy", "机器人"}, {"star", "星星"},
@@ -76,6 +77,15 @@ var BadgeIconOptions = []BadgeIconOption{
 	{"palette", "调色板"}, {"image", "图片"}, {"code", "代码"}, {"database", "数据库"},
 	{"storage", "存储"}, {"calendar", "日历"}, {"folder", "文件夹"}, {"link", "链接"},
 	{"bolt", "闪电"}, {"heart", "爱心"}, {"bookmark", "书签"}, {"flag", "旗帜"},
+	// v0.27.0 additions (identity / hobby / lifestyle icons).
+	{"admin_panel_settings", "管理员"}, {"crown", "皇冠"}, {"trophy", "奖杯"}, {"medal", "奖章"},
+	{"diamond", "钻石"}, {"rocket", "火箭"}, {"flame", "火焰"}, {"cloud", "云朵"},
+	{"moon", "月亮"}, {"sun", "太阳"}, {"coffee", "咖啡"}, {"music_note", "音乐"},
+	{"headphones", "耳机"}, {"book", "书本"}, {"school", "学校"}, {"brush", "画笔"},
+	{"camera", "相机"}, {"movie", "电影"}, {"gamepad", "游戏"}, {"paw", "宠物"},
+	{"flower", "花朵"}, {"compass", "指南针"}, {"map_pin", "定位"}, {"gift", "礼物"},
+	{"bell", "铃铛"}, {"lightbulb", "灯泡"}, {"science", "科学"}, {"terminal", "终端"},
+	{"cake", "蛋糕"}, {"feather", "羽毛"}, {"leaf", "叶子"}, {"bug", "虫子"},
 }
 
 // ValidBadgeIcon reports whether icon is "" (no icon at all) or one of the
@@ -117,12 +127,14 @@ type TitleView struct {
 	Icon  string
 }
 
-// BadgeView is a rendered badge chip (v0.25.0).
+// BadgeView is a rendered badge chip (v0.25.0). System marks the built-in
+// 「站长」badge (v0.27.0).
 type BadgeView struct {
-	ID    int64
-	Name  string
-	Color string
-	Icon  string
+	ID     int64
+	Name   string
+	Color  string
+	Icon   string
+	System bool
 }
 
 // Class returns the CSS palette class for the badge color.
@@ -171,14 +183,11 @@ type AuthorView struct {
 	DisplayName string
 	Role        string
 	IsOwner     bool
-	// ShowOwnerBadge is IsOwner plus the owner's「站长」chip visibility
-	// preference (v0.26.1). Display-only; never used for permission checks.
-	ShowOwnerBadge bool
-	IsViewer       bool
-	Avatar         AvatarView
-	Title          *TitleView
-	Badge          *BadgeView
-	ProfileURL     string
+	IsViewer    bool
+	Avatar      AvatarView
+	Title       *TitleView
+	Badge       *BadgeView
+	ProfileURL  string
 }
 
 // SiteView exposes site settings to templates and boot JS.
@@ -203,14 +212,11 @@ type SiteView struct {
 
 // ViewerView is the logged-in user as seen by templates.
 type ViewerView struct {
-	ID          int64
-	Username    string
-	DisplayName string
-	Role        string
-	IsOwner     bool
-	// OwnerBadgeVisible is true only for the owner when the「站长」identity
-	// chip has not been taken off in settings (v0.26.1). Never a permission.
-	OwnerBadgeVisible  bool
+	ID                 int64
+	Username           string
+	DisplayName        string
+	Role               string
+	IsOwner            bool
 	Avatar             AvatarView
 	Title              *TitleView
 	GrantedTitles      []TitleView
@@ -418,26 +424,13 @@ type BootViewer struct {
 	Initial     string `json:"initial"`
 	Color       string `json:"color"`
 	IsOwner     bool   `json:"isOwner"`
-	// ShowOwnerBadge mirrors ViewerView.OwnerBadgeVisible for the local note
-	// card preview (v0.26.1).
-	ShowOwnerBadge bool   `json:"showOwnerBadge"`
-	AvatarURL      string `json:"avatarUrl,omitempty"`
-	TitleName      string `json:"titleName,omitempty"`
-	TitleColor     string `json:"titleColor,omitempty"`
-	TitleIcon      string `json:"titleIcon,omitempty"`
-	BadgeName      string `json:"badgeName,omitempty"`
-	BadgeColor     string `json:"badgeColor,omitempty"`
-	BadgeIcon      string `json:"badgeIcon,omitempty"`
-}
-
-// settingOwnerBadgeHidden stores the owner's display preference for the
-// built-in「站长」identity chip. Taking it off hides the chip site-wide and
-// never changes the owner's role or permissions (v0.26.1).
-const settingOwnerBadgeHidden = "owner_badge_hidden"
-
-// ownerBadgeHidden reports whether the owner has taken off the「站长」chip.
-func (a *App) ownerBadgeHidden() bool {
-	return store.SettingBool(a.Settings(), settingOwnerBadgeHidden)
+	AvatarURL   string `json:"avatarUrl,omitempty"`
+	TitleName   string `json:"titleName,omitempty"`
+	TitleColor  string `json:"titleColor,omitempty"`
+	TitleIcon   string `json:"titleIcon,omitempty"`
+	BadgeName   string `json:"badgeName,omitempty"`
+	BadgeColor  string `json:"badgeColor,omitempty"`
+	BadgeIcon   string `json:"badgeIcon,omitempty"`
 }
 
 // Emoji reactions allowed in the picker.
@@ -573,7 +566,6 @@ func (a *App) buildViewer(ctx context.Context, u *store.User, now time.Time) *Vi
 		DisplayName:        u.EffectiveDisplayName(),
 		Role:               u.Role,
 		IsOwner:            u.IsOwner(),
-		OwnerBadgeVisible:  u.IsOwner() && !a.ownerBadgeHidden(),
 		CreatedAt:          u.CreatedAt,
 		CreatedText:        formatAbs(parseStoredTime(u.CreatedAt), a.loc),
 		MustChangePassword: u.MustChangePassword,
@@ -599,13 +591,13 @@ func (a *App) buildViewer(ctx context.Context, u *store.User, now time.Time) *Vi
 		}
 		if u.BadgeID.Valid {
 			if b, err := store.GetBadgeByID(ctx, a.db, u.BadgeID.Int64); err == nil {
-				bv := BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon}
+				bv := BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon, System: b.System}
 				v.Badge = &bv
 			}
 		}
 		if list, err := store.ListGrantedBadges(ctx, a.db, u.ID); err == nil {
 			for _, b := range list {
-				v.GrantedBadges = append(v.GrantedBadges, BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon})
+				v.GrantedBadges = append(v.GrantedBadges, BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon, System: b.System})
 			}
 		}
 	}
@@ -625,13 +617,12 @@ func (a *App) buildViewer(ctx context.Context, u *store.User, now time.Time) *Vi
 // authorViewFromDemo converts a demo author into an AuthorView.
 func authorViewFromDemo(a *demo.Author, viewer *ViewerView) AuthorView {
 	av := AuthorView{
-		ID:             a.ID,
-		Username:       a.Username,
-		DisplayName:    a.DisplayName,
-		Role:           a.Role,
-		IsOwner:        a.Role == "owner",
-		ShowOwnerBadge: a.Role == "owner",
-		ProfileURL:     "/u/" + a.Username,
+		ID:          a.ID,
+		Username:    a.Username,
+		DisplayName: a.DisplayName,
+		Role:        a.Role,
+		IsOwner:     a.Role == "owner",
+		ProfileURL:  "/u/" + a.Username,
 	}
 	av.Avatar = AvatarView{Initial: initialOf(a.DisplayName), Color: demo.AvatarColor(a.Username), Name: a.DisplayName}
 	if a.TitleName != "" && a.TitleColor != "" {
@@ -640,6 +631,11 @@ func authorViewFromDemo(a *demo.Author, viewer *ViewerView) AuthorView {
 		} else {
 			av.Title = &TitleView{Name: a.TitleName, Color: a.TitleColor}
 		}
+	}
+	// Demo mode has no database: show the built-in「站长」badge on the demo
+	// owner so the card looks the same as an installed site (v0.27.0).
+	if a.Role == "owner" {
+		av.Badge = &BadgeView{Name: store.SystemBadgeName, Color: store.SystemBadgeColor, Icon: store.SystemBadgeIcon, System: true}
 	}
 	return av
 }
@@ -656,15 +652,14 @@ func demoColors(name, color string) (string, bool) {
 // authorViewFromViewer converts the logged-in real user into an AuthorView.
 func authorViewFromViewer(v *ViewerView) AuthorView {
 	av := AuthorView{
-		ID:             v.ID,
-		Username:       v.Username,
-		DisplayName:    v.DisplayName,
-		Role:           v.Role,
-		IsOwner:        v.IsOwner,
-		ShowOwnerBadge: v.OwnerBadgeVisible,
-		IsViewer:       true,
-		Avatar:         AvatarView{Initial: v.Avatar.Initial, Color: v.Avatar.Color, Name: v.DisplayName, URL: v.Avatar.URL},
-		ProfileURL:     "/u/" + v.Username,
+		ID:          v.ID,
+		Username:    v.Username,
+		DisplayName: v.DisplayName,
+		Role:        v.Role,
+		IsOwner:     v.IsOwner,
+		IsViewer:    true,
+		Avatar:      AvatarView{Initial: v.Avatar.Initial, Color: v.Avatar.Color, Name: v.DisplayName, URL: v.Avatar.URL},
+		ProfileURL:  "/u/" + v.Username,
 	}
 	if v.Title != nil {
 		t := *v.Title
@@ -1031,6 +1026,8 @@ func flashFor(code string) string {
 		return "徽标操作失败，请稍后重试"
 	case "badge_granted":
 		return "已将徽标授予全体现有用户（不改变当前佩戴）"
+	case "badge_system":
+		return "系统徽标「站长」仅站长可佩戴，不可改名、删除或授予他人（可调整颜色与图标）"
 	case "badges_invalid":
 		return "徽标参数无效"
 	case "badges_granted":

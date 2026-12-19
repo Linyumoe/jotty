@@ -99,7 +99,10 @@ type exportManifest struct {
 	GeneratedAt     string         `json:"generated_at"`
 	IncludesPrivate bool           `json:"includes_private"`
 	Counts          map[string]int `json:"counts"`
-	Notice          string         `json:"notice"`
+	// OwnerBadgeHidden preserves the owner's display preference for the
+	// built-in「站长」chip (v0.26.1); omitted when the chip is shown.
+	OwnerBadgeHidden bool   `json:"owner_badge_hidden,omitempty"`
+	Notice           string `json:"notice"`
 }
 
 type exportTitle struct {
@@ -380,7 +383,8 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 			"titles": len(titlesExport),
 			"badges": len(badgesExport),
 		},
-		Notice: "全站导出包含非公开笔记（仅登录 / 仅自己）、全部图片变体与头像，以及头衔 / 徽标库；不包含密码哈希、会话令牌或 API 令牌。",
+		OwnerBadgeHidden: a.ownerBadgeHidden(),
+		Notice:           "全站导出包含非公开笔记（仅登录 / 仅自己）、全部图片变体与头像，以及头衔 / 徽标库；不包含密码哈希、会话令牌或 API 令牌。",
 	}
 	counts = exportCounts{Notes: len(notes), Users: len(exports), Images: len(images), Avatars: len(avatarKeys)}
 

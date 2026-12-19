@@ -48,12 +48,12 @@
         </thead>
         <tbody>
           {{range .Members}}
-          <tr class="member-row{{if .IsSelf}} is-self{{end}}" data-member-row data-user-id="{{.ID}}" data-username="{{.Username}}" data-display="{{.DisplayName}}" data-role="{{.Role}}" data-status="{{.Status}}" data-owner="{{if .IsOwner}}1{{else}}0{{end}}" data-self="{{if .IsSelf}}1{{else}}0{{end}}" data-demo="{{if .IsDemo}}1{{else}}0{{end}}" data-granted="{{.GrantedCSV}}" data-title-id="{{.CurrentTitleID}}" data-badge-granted="{{.BadgeGrantedCSV}}" data-badge-id="{{.CurrentBadgeID}}" data-csrf="{{$.CSRFToken}}">
+          <tr class="member-row{{if .IsSelf}} is-self{{end}}" data-member-row data-user-id="{{.ID}}" data-username="{{.Username}}" data-display="{{.DisplayName}}" data-role="{{.Role}}" data-status="{{.Status}}" data-owner="{{if .IsOwner}}1{{else}}0{{end}}" data-self="{{if .IsSelf}}1{{else}}0{{end}}" data-demo="{{if .IsDemo}}1{{else}}0{{end}}" data-granted="{{.GrantedCSV}}" data-title-id="{{.CurrentTitleID}}" data-badge-granted="{{.BadgeGrantedCSV}}" data-badge-id="{{.CurrentBadgeID}}" data-owner-badge-visible="{{if .ShowOwnerBadge}}1{{else}}0{{end}}" data-csrf="{{$.CSRFToken}}">
             <td>
               <div class="member-cell">
                 {{template "avatar" .Avatar}}
                 <div class="member-cell__text">
-                  <div class="member-cell__name">{{.DisplayName}}{{if .IsOwner}}<span class="owner-badge">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}{{if .MustChange}}<span class="badge badge--warn" title="下次登录需要修改密码">需改密</span>{{end}}{{if .IsSelf}}<span class="badge">当前账号</span>{{end}}</div>
+                  <div class="member-cell__name">{{.DisplayName}}{{if .ShowOwnerBadge}}<span class="owner-badge">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}{{if .MustChange}}<span class="badge badge--warn" title="下次登录需要修改密码">需改密</span>{{end}}{{if .IsSelf}}<span class="badge">当前账号</span>{{end}}</div>
                   <div class="member-cell__sub">@{{.Username}} · ID #{{.ID}}</div>
                 </div>
               </div>
@@ -119,6 +119,7 @@
     <input type="hidden" name="granted" value="">
     <input type="hidden" name="title_id" value="">
     <input type="hidden" name="badge_id" value="">
+    <input type="hidden" name="owner_badge_visible" value="">
     <input type="hidden" name="quota_mb" value="">
   </form>
 
@@ -227,6 +228,9 @@
           <span class="title-grant-row__check"><input type="radio" name="member-wear-badge" value="0" data-badge-wear-pick checked><span class="checkbox-box checkbox-box--radio">{{icon "check" "icon--xs"}}</span></span>
           <span>不佩戴徽标</span>
         </label>
+      </div>
+      <div class="owner-mark-grant" data-owner-mark-row hidden>
+        <label class="check-row"><input type="checkbox" data-owner-mark-visible><span class="checkbox-box">{{icon "check" "icon--xs"}}</span><span>显示「站长」身份标识（摘下后全站不显示，站长权限不变）</span></label>
       </div>
       <footer class="dialog__foot">
         <button type="button" class="btn btn--text" data-dialog-close>取消</button>

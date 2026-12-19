@@ -171,11 +171,14 @@ type AuthorView struct {
 	DisplayName string
 	Role        string
 	IsOwner     bool
-	IsViewer    bool
-	Avatar      AvatarView
-	Title       *TitleView
-	Badge       *BadgeView
-	ProfileURL  string
+	// ShowOwnerBadge is IsOwner plus the owner's「站长」chip visibility
+	// preference (v0.26.1). Display-only; never used for permission checks.
+	ShowOwnerBadge bool
+	IsViewer       bool
+	Avatar         AvatarView
+	Title          *TitleView
+	Badge          *BadgeView
+	ProfileURL     string
 }
 
 // SiteView exposes site settings to templates and boot JS.
@@ -200,11 +203,14 @@ type SiteView struct {
 
 // ViewerView is the logged-in user as seen by templates.
 type ViewerView struct {
-	ID                 int64
-	Username           string
-	DisplayName        string
-	Role               string
-	IsOwner            bool
+	ID          int64
+	Username    string
+	DisplayName string
+	Role        string
+	IsOwner     bool
+	// OwnerBadgeVisible is true only for the owner when the「站长」identity
+	// chip has not been taken off in settings (v0.26.1). Never a permission.
+	OwnerBadgeVisible  bool
 	Avatar             AvatarView
 	Title              *TitleView
 	GrantedTitles      []TitleView
@@ -412,13 +418,26 @@ type BootViewer struct {
 	Initial     string `json:"initial"`
 	Color       string `json:"color"`
 	IsOwner     bool   `json:"isOwner"`
-	AvatarURL   string `json:"avatarUrl,omitempty"`
-	TitleName   string `json:"titleName,omitempty"`
-	TitleColor  string `json:"titleColor,omitempty"`
-	TitleIcon   string `json:"titleIcon,omitempty"`
-	BadgeName   string `json:"badgeName,omitempty"`
-	BadgeColor  string `json:"badgeColor,omitempty"`
-	BadgeIcon   string `json:"badgeIcon,omitempty"`
+	// ShowOwnerBadge mirrors ViewerView.OwnerBadgeVisible for the local note
+	// card preview (v0.26.1).
+	ShowOwnerBadge bool   `json:"showOwnerBadge"`
+	AvatarURL      string `json:"avatarUrl,omitempty"`
+	TitleName      string `json:"titleName,omitempty"`
+	TitleColor     string `json:"titleColor,omitempty"`
+	TitleIcon      string `json:"titleIcon,omitempty"`
+	BadgeName      string `json:"badgeName,omitempty"`
+	BadgeColor     string `json:"badgeColor,omitempty"`
+	BadgeIcon      string `json:"badgeIcon,omitempty"`
+}
+
+// settingOwnerBadgeHidden stores the owner's display preference for the
+// built-in「站长」identity chip. Taking it off hides the chip site-wide and
+// never changes the owner's role or permissions (v0.26.1).
+const settingOwnerBadgeHidden = "owner_badge_hidden"
+
+// ownerBadgeHidden reports whether the owner has taken off the「站长」chip.
+func (a *App) ownerBadgeHidden() bool {
+	return store.SettingBool(a.Settings(), settingOwnerBadgeHidden)
 }
 
 // Emoji reactions allowed in the picker.
@@ -554,6 +573,7 @@ func (a *App) buildViewer(ctx context.Context, u *store.User, now time.Time) *Vi
 		DisplayName:        u.EffectiveDisplayName(),
 		Role:               u.Role,
 		IsOwner:            u.IsOwner(),
+		OwnerBadgeVisible:  u.IsOwner() && !a.ownerBadgeHidden(),
 		CreatedAt:          u.CreatedAt,
 		CreatedText:        formatAbs(parseStoredTime(u.CreatedAt), a.loc),
 		MustChangePassword: u.MustChangePassword,
@@ -605,12 +625,13 @@ func (a *App) buildViewer(ctx context.Context, u *store.User, now time.Time) *Vi
 // authorViewFromDemo converts a demo author into an AuthorView.
 func authorViewFromDemo(a *demo.Author, viewer *ViewerView) AuthorView {
 	av := AuthorView{
-		ID:          a.ID,
-		Username:    a.Username,
-		DisplayName: a.DisplayName,
-		Role:        a.Role,
-		IsOwner:     a.Role == "owner",
-		ProfileURL:  "/u/" + a.Username,
+		ID:             a.ID,
+		Username:       a.Username,
+		DisplayName:    a.DisplayName,
+		Role:           a.Role,
+		IsOwner:        a.Role == "owner",
+		ShowOwnerBadge: a.Role == "owner",
+		ProfileURL:     "/u/" + a.Username,
 	}
 	av.Avatar = AvatarView{Initial: initialOf(a.DisplayName), Color: demo.AvatarColor(a.Username), Name: a.DisplayName}
 	if a.TitleName != "" && a.TitleColor != "" {
@@ -635,14 +656,15 @@ func demoColors(name, color string) (string, bool) {
 // authorViewFromViewer converts the logged-in real user into an AuthorView.
 func authorViewFromViewer(v *ViewerView) AuthorView {
 	av := AuthorView{
-		ID:          v.ID,
-		Username:    v.Username,
-		DisplayName: v.DisplayName,
-		Role:        v.Role,
-		IsOwner:     v.IsOwner,
-		IsViewer:    true,
-		Avatar:      AvatarView{Initial: v.Avatar.Initial, Color: v.Avatar.Color, Name: v.DisplayName, URL: v.Avatar.URL},
-		ProfileURL:  "/u/" + v.Username,
+		ID:             v.ID,
+		Username:       v.Username,
+		DisplayName:    v.DisplayName,
+		Role:           v.Role,
+		IsOwner:        v.IsOwner,
+		ShowOwnerBadge: v.OwnerBadgeVisible,
+		IsViewer:       true,
+		Avatar:         AvatarView{Initial: v.Avatar.Initial, Color: v.Avatar.Color, Name: v.DisplayName, URL: v.Avatar.URL},
+		ProfileURL:     "/u/" + v.Username,
 	}
 	if v.Title != nil {
 		t := *v.Title

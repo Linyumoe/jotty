@@ -793,6 +793,60 @@ func (a *App) handleSettingsBadge(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, resp)
 }
 
+// handleSettingsOwnerBadge lets the owner take off or re-show the built-in
+// 「站长」identity chip (POST /settings/owner-badge). The chip is display-only:
+// hiding it never changes the owner's role, admin access or any permission.
+// The preference is stored in settings (owner_badge_hidden), limited to 20
+// changes per hour and audited as owner_badge.toggle.
+func (a *App) handleSettingsOwnerBadge(w http.ResponseWriter, r *http.Request) {
+	u := userFromCtx(r)
+	if u == nil {
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "message": "请先登录"})
+			return
+		}
+		http.Redirect(w, r, "/login?next=/settings", http.StatusFound)
+		return
+	}
+	if !u.IsOwner() {
+		writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "message": "仅站长可设置站长身份标识"})
+		return
+	}
+	_ = r.ParseForm()
+	sqlDB := a.DB()
+	if sqlDB == nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": "数据库尚未初始化"})
+		return
+	}
+	raw := strings.TrimSpace(r.PostFormValue("hidden"))
+	if raw != "0" && raw != "1" {
+		writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": "参数无效"})
+		return
+	}
+	allowed, _, retryAfter, rlErr := store.HitRateLimit(r.Context(), sqlDB,
+		"ownermark:u:"+strconv.FormatInt(u.ID, 10), time.Hour, 20, time.Now())
+	if rlErr != nil || !allowed {
+		if !allowed {
+			w.Header().Set("Retry-After", formatRetryAfter(retryAfter))
+		}
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"ok": false, "message": "站长标识切换过于频繁，请稍后再试"})
+		return
+	}
+	hide := raw == "1"
+	if err := a.updateSettings(r.Context(), map[string]string{settingOwnerBadgeHidden: raw}); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": "保存失败，请稍后重试"})
+		return
+	}
+	detail := "显示站长身份标识"
+	message := "已显示站长身份标识"
+	if hide {
+		detail = "摘下站长身份标识"
+		message = "已摘下站长身份标识"
+	}
+	_ = store.InsertAdminLog(r.Context(), sqlDB, u.ID, "owner_badge.toggle", detail, a.clientIP(r))
+	writeJSON(w, http.StatusOK, map[string]any{"ok": true, "hidden": hide, "visible": !hide, "message": message})
+}
+
 // wantsJSON reports whether the caller asked for a JSON response (fetch).
 func wantsJSON(r *http.Request) bool {
 	if strings.Contains(r.Header.Get("Accept"), "application/json") {

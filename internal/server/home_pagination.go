@@ -244,7 +244,7 @@ func (a *App) homeTimeline(ctx context.Context, viewer *ViewerView, now time.Tim
 	notes := make([]NoteView, 0, len(pageItems))
 	for i := range pageItems {
 		m := pageItems[i].m
-		notes = append(notes, a.buildNoteFromMemo(ctx, &m, viewer, now, authorViewFromMemo(&m, viewer)))
+		notes = append(notes, a.buildNoteFromMemo(ctx, &m, viewer, now, a.authorViewFromMemo(&m, viewer)))
 	}
 
 	res := homeTimelineResult{

@@ -640,7 +640,7 @@ function buildLocalCard(html, raw, visibility, images, tags) {
     el('a', { class: 'note-card__name', href: '/u/' + encodeURIComponent(v.username || ''), text: v.displayName || v.username || '' }),
     titleChip,
     badgeChip,
-    v.isOwner ? el('span', { class: 'owner-badge', title: '站长', 'aria-label': '站长', html: `${svgIcon('admin_panel_settings', 'icon icon--xs')}<span>站长</span>` }) : null,
+    v.showOwnerBadge ? el('span', { class: 'owner-badge', title: '站长', 'aria-label': '站长', html: `${svgIcon('admin_panel_settings', 'icon icon--xs')}<span>站长</span>` }) : null,
     el('span', { class: 'note-card__handle', text: '@' + (v.username || '') })
   );
   const subLine = el('div', { class: 'note-card__meta-line note-card__meta-line--sub' },

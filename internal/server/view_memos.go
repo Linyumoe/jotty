@@ -93,18 +93,19 @@ func (a *App) buildNoteFromMemo(ctx context.Context, m *store.Memo, viewer *View
 	return nv
 }
 
-func authorViewFromMemo(m *store.Memo, viewer *ViewerView) AuthorView {
+func (a *App) authorViewFromMemo(m *store.Memo, viewer *ViewerView) AuthorView {
 	display := m.DisplayName
 	if display == "" {
 		display = m.Username
 	}
 	av := AuthorView{
-		ID:          m.UserID,
-		Username:    m.Username,
-		DisplayName: display,
-		Role:        m.Role,
-		IsOwner:     m.Role == "owner",
-		IsViewer:    viewer != nil && viewer.ID == m.UserID,
+		ID:             m.UserID,
+		Username:       m.Username,
+		DisplayName:    display,
+		Role:           m.Role,
+		IsOwner:        m.Role == "owner",
+		ShowOwnerBadge: m.Role == "owner" && !a.ownerBadgeHidden(),
+		IsViewer:       viewer != nil && viewer.ID == m.UserID,
 		Avatar: AvatarView{
 			Initial: initialOf(display),
 			Color:   demo.AvatarColor(m.Username),
@@ -161,7 +162,7 @@ func (a *App) visibleRealNotes(ctx context.Context, viewer *ViewerView, now time
 	out := make([]NoteView, 0, len(rows))
 	for i := range rows {
 		m := &rows[i]
-		out = append(out, a.buildNoteFromMemo(ctx, m, viewer, now, authorViewFromMemo(m, viewer)))
+		out = append(out, a.buildNoteFromMemo(ctx, m, viewer, now, a.authorViewFromMemo(m, viewer)))
 	}
 	return out
 }
@@ -189,7 +190,7 @@ func (a *App) findNoteByID(ctx context.Context, viewer *ViewerView, id int64, no
 			viewerID = viewer.ID
 		}
 		if m, err := store.GetVisibleMemo(ctx, sqlDB, id, viewerID); err == nil {
-			nv := a.buildNoteFromMemo(ctx, m, viewer, now, authorViewFromMemo(m, viewer))
+			nv := a.buildNoteFromMemo(ctx, m, viewer, now, a.authorViewFromMemo(m, viewer))
 			return &nv
 		}
 		return nil

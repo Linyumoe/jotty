@@ -7,7 +7,7 @@
         <div class="profile-card__name-row">
           <h1 class="profile-card__name">{{.Profile.Author.DisplayName}}</h1>
           {{template "title_chip" .Profile.Author.Title}}{{template "badge_chip" .Profile.Author.Badge}}
-          {{if .Profile.Author.IsOwner}}<span class="owner-badge" title="站长">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}
+          {{if .Profile.Author.ShowOwnerBadge}}<span class="owner-badge" title="站长">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}
         </div>
         <div class="profile-card__handle">@{{.Profile.Author.Username}}</div>
         <div class="profile-card__meta">

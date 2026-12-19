@@ -639,6 +639,7 @@ type MemberRow struct {
 	Role              string
 	Status            string
 	IsOwner           bool
+	ShowOwnerBadge    bool
 	IsDemo            bool
 	IsSelf            bool
 	Avatar            AvatarView
@@ -697,21 +698,23 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 		}
 	}
 	ql := strings.ToLower(strings.TrimSpace(q))
+	ownerBadgeHidden := a.ownerBadgeHidden()
 
 	var rows []MemberRow
 	if users, err := store.ListUsers(r.Context(), sqlDB); err == nil {
 		for _, u := range users {
 			row := MemberRow{
-				ID:          u.ID,
-				Username:    u.Username,
-				DisplayName: u.EffectiveDisplayName(),
-				Role:        u.Role,
-				Status:      u.Status,
-				IsOwner:     u.IsOwner(),
-				IsSelf:      viewer != nil && viewer.ID == u.ID,
-				Avatar:      AvatarView{Initial: initialOf(u.EffectiveDisplayName()), Color: demo.AvatarColor(u.Username), Name: u.EffectiveDisplayName(), URL: avatarURL(u.AvatarKey)},
-				CreatedText: formatAbs(parseStoredTime(u.CreatedAt), loc),
-				MustChange:  u.MustChangePassword,
+				ID:             u.ID,
+				Username:       u.Username,
+				DisplayName:    u.EffectiveDisplayName(),
+				Role:           u.Role,
+				Status:         u.Status,
+				IsOwner:        u.IsOwner(),
+				ShowOwnerBadge: u.IsOwner() && !ownerBadgeHidden,
+				IsSelf:         viewer != nil && viewer.ID == u.ID,
+				Avatar:         AvatarView{Initial: initialOf(u.EffectiveDisplayName()), Color: demo.AvatarColor(u.Username), Name: u.EffectiveDisplayName(), URL: avatarURL(u.AvatarKey)},
+				CreatedText:    formatAbs(parseStoredTime(u.CreatedAt), loc),
+				MustChange:     u.MustChangePassword,
 			}
 			if u.TitleID.Valid {
 				if t, err := store.GetTitleByID(r.Context(), sqlDB, u.TitleID.Int64); err == nil {

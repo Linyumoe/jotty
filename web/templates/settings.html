@@ -23,7 +23,7 @@
           <span class="identity-line__display">{{.Viewer.DisplayName}}</span>
           <span data-profile-title{{if not .Viewer.Title}} hidden{{end}}>{{template "title_chip" .Viewer.Title}}</span>
           <span data-profile-badge{{if not .Viewer.Badge}} hidden{{end}}>{{template "badge_chip" .Viewer.Badge}}</span>
-          {{if .Viewer.IsOwner}}<span class="owner-badge" title="站长"><span>站长</span></span>{{end}}
+          {{if .Viewer.IsOwner}}<span class="owner-badge" data-profile-owner-badge title="站长"{{if not .Viewer.OwnerBadgeVisible}} hidden{{end}}><span>站长</span></span>{{end}}
           {{if ne .Viewer.DisplayName .Viewer.Username}}<span class="muted-text identity-line__handle">@{{.Viewer.Username}}</span>{{end}}
         </div>
         <p class="muted-text">支持 JPG / PNG / WebP / GIF，最大 5MB，自动居中裁切为正方形并生成 96 / 256 两种尺寸。头像不计入图片配额，未设置时使用显示名首字与稳定色。</p>
@@ -132,6 +132,19 @@
   <section class="settings-card surface-card" aria-labelledby="set-badge">
     <h2 class="section-title" id="set-badge">{{icon "sparkle" "icon--sm"}}<span>我的徽标</span></h2>
     <p class="muted-text">徽标仅作展示，不代表任何权限。只能从站长已授予的徽标中单选佩戴，点选即保存；未选择图标的徽标只显示颜色文字，不渲染任何图标节点。</p>
+    {{if .Viewer.IsOwner}}
+    <div class="owner-mark-pref" data-owner-mark-pref>
+      <div class="owner-mark-pref__body">
+        <div class="owner-mark-pref__title">
+          <span class="owner-badge" title="站长"><span>站长</span></span>
+          <strong>站长身份标识</strong>
+          <span class="owner-mark-pref__state" data-owner-mark-state>{{if .Viewer.OwnerBadgeVisible}}显示中{{else}}已摘下{{end}}</span>
+        </div>
+        <p class="muted-text">这是站长账号固定的身份标签，不在徽标库中；可在这里摘下或重新显示。摘下后全站名字旁不再出现「站长」标签，后台管理与站长权限保持不变。</p>
+      </div>
+      <button type="button" class="btn btn--tonal btn--sm" data-owner-mark-toggle data-hidden="{{if .Viewer.OwnerBadgeVisible}}0{{else}}1{{end}}" data-csrf="{{.CSRFToken}}" aria-pressed="{{if not .Viewer.OwnerBadgeVisible}}true{{else}}false{{end}}">{{icon "admin_panel_settings" "icon--sm"}}{{if .Viewer.OwnerBadgeVisible}}摘下站长标识{{else}}显示站长标识{{end}}</button>
+    </div>
+    {{end}}
     {{if .GrantedBadges}}
     <div class="title-wear badge-wear" data-badge-wear data-csrf="{{.CSRFToken}}" role="radiogroup" aria-label="我的徽标">
       <button type="button" class="title-option{{if eq .CurrentBadgeID 0}} is-active{{end}}" data-badge-id="0" data-badge-name="" role="radio" aria-checked="{{if eq .CurrentBadgeID 0}}true{{else}}false{{end}}">

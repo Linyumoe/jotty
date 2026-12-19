@@ -457,6 +457,14 @@ func (a *App) importExportZip(ctx context.Context, zipPath string, owner *store.
 		}
 		return summary, aerr
 	}
+	// v0.26.1: restore the owner's「站长」chip preference from the manifest.
+	// Only a hidden state is carried over; a visible export leaves the current
+	// site's preference untouched.
+	if ar.manifest.OwnerBadgeHidden {
+		if uerr := a.updateSettings(ctx, map[string]string{settingOwnerBadgeHidden: "1"}); uerr != nil {
+			ps.warn("站长身份标识的显示偏好未能随导入恢复，可在账户设置中手动摘下")
+		}
+	}
 
 	summary = ImportSummary{
 		UsersMatched:      res.UsersMatched,

@@ -187,6 +187,36 @@ function renderProfileBadge(badge) {
   }
 }
 
+// v0.26.1: .btn labels must stay a single text node next to the icon
+// (SPEC v3.11 #37), so update the existing text node instead of a <span>.
+function setOwnerMarkButtonLabel(toggle, text) {
+  if (!toggle) return;
+  let replaced = false;
+  for (const node of Array.from(toggle.childNodes)) {
+    if (node.nodeType === 3) {
+      if (!replaced) { node.textContent = text; replaced = true; }
+      else if (!node.textContent.trim()) node.remove();
+    }
+  }
+  if (!replaced) toggle.appendChild(document.createTextNode(text));
+}
+
+// v0.26.1: live preview for the built-in「站长」identity chip toggle.
+function applyOwnerMark(hidden) {
+  ['[data-profile-owner-badge]', '[data-menu-owner-badge]'].forEach((sel) => {
+    $$(sel).forEach((slot) => { slot.hidden = !!hidden; });
+  });
+  const toggle = $('[data-owner-mark-toggle]');
+  if (toggle) {
+    toggle.dataset.hidden = hidden ? '1' : '0';
+    toggle.setAttribute('aria-pressed', hidden ? 'true' : 'false');
+    setOwnerMarkButtonLabel(toggle, hidden ? '显示站长标识' : '摘下站长标识');
+  }
+  const state = $('[data-owner-mark-state]');
+  if (state) state.textContent = hidden ? '已摘下' : '显示中';
+  if (boot.viewer) boot.viewer.showOwnerBadge = !hidden;
+}
+
 function initSettings() {
   const wear = $('[data-title-wear]');
   if (wear && bindOnce(wear, 'TitleWear')) {
@@ -277,6 +307,37 @@ function initSettings() {
         toast(err.message || '保存失败，请稍后重试', 'error');
       } finally {
         btn.removeAttribute('aria-busy');
+      }
+    });
+  }
+  const ownerMark = $('[data-owner-mark-toggle]');
+  if (ownerMark && bindOnce(ownerMark, 'OwnerMark')) {
+    ownerMark.addEventListener('click', async () => {
+      if (ownerMark.getAttribute('aria-busy') === 'true') return;
+      const csrf = ownerMark.dataset.csrf || boot.csrf || '';
+      if (!csrf) { toast('页面令牌缺失，请刷新页面后重试', 'error'); return; }
+      const nextHidden = ownerMark.dataset.hidden === '1' ? '0' : '1';
+      ownerMark.setAttribute('aria-busy', 'true');
+      try {
+        const res = await fetch('/settings/owner-badge', {
+          method: 'POST', credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            'X-CSRF-Token': csrf,
+            'X-Requested-With': 'fetch',
+            Accept: 'application/json',
+          },
+          body: new URLSearchParams({ _csrf: csrf, hidden: nextHidden }).toString(),
+        });
+        let data = null;
+        try { data = await res.json(); } catch (err) { /* ignore */ }
+        if (!res.ok || !data || data.ok !== true) throw new Error((data && data.message) || '保存失败，请稍后重试');
+        applyOwnerMark(!!data.hidden);
+        toast(data.message || '站长身份标识已更新', 'success');
+      } catch (err) {
+        toast(err.message || '保存失败，请稍后重试', 'error');
+      } finally {
+        ownerMark.removeAttribute('aria-busy');
       }
     });
   }
@@ -439,6 +500,13 @@ function initAdminMembers() {
         const noneRadio = $('[data-badge-wear-pick][value="0"]', badgesDialog);
         if (noneRadio) noneRadio.checked = true;
       }
+      const ownerMarkRow = $('[data-owner-mark-row]', badgesDialog);
+      const ownerMarkCb = $('[data-owner-mark-visible]', badgesDialog);
+      if (ownerMarkRow && ownerMarkCb) {
+        const isOwnerRow = row.dataset.owner === '1';
+        ownerMarkRow.hidden = !isOwnerRow;
+        if (isOwnerRow) ownerMarkCb.checked = row.dataset.ownerBadgeVisible !== '0';
+      }
       badgesDialog.showModal();
       return;
     }
@@ -502,10 +570,17 @@ function initAdminMembers() {
       const wearId = wear ? wear.value : '0';
       const granted = $$('[data-badge-grant]', badgesDialog).filter((cb) => cb.checked).map((cb) => cb.value);
       if (wearId !== '0' && !granted.includes(wearId)) granted.push(wearId);
-      badgesDialog.close();
-      submitHiddenForm('member-action-form', {
+      const payload = {
         action: 'badges', user_id: activeRow.dataset.userId, granted: granted.join(','), badge_id: wearId,
-      });
+        owner_badge_visible: '',
+      };
+      const ownerMarkRow = $('[data-owner-mark-row]', badgesDialog);
+      const ownerMarkCb = $('[data-owner-mark-visible]', badgesDialog);
+      if (ownerMarkRow && !ownerMarkRow.hidden && ownerMarkCb) {
+        payload.owner_badge_visible = ownerMarkCb.checked ? '1' : '0';
+      }
+      badgesDialog.close();
+      submitHiddenForm('member-action-form', payload);
     });
   }
 }

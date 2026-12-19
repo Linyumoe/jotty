@@ -1,12 +1,12 @@
 {{define "member_card"}}
-<article class="member-card{{if .IsSelf}} is-self{{end}}" data-member-card data-member-row data-user-id="{{.ID}}" data-username="{{.Username}}" data-display="{{.DisplayName}}" data-role="{{.Role}}" data-status="{{.Status}}" data-owner="{{if .IsOwner}}1{{else}}0{{end}}" data-self="{{if .IsSelf}}1{{else}}0{{end}}" data-demo="{{if .IsDemo}}1{{else}}0{{end}}" data-granted="{{.GrantedCSV}}" data-title-id="{{.CurrentTitleID}}" data-badge-granted="{{.BadgeGrantedCSV}}" data-badge-id="{{.CurrentBadgeID}}">
+<article class="member-card{{if .IsSelf}} is-self{{end}}" data-member-card data-member-row data-user-id="{{.ID}}" data-username="{{.Username}}" data-display="{{.DisplayName}}" data-role="{{.Role}}" data-status="{{.Status}}" data-owner="{{if .IsOwner}}1{{else}}0{{end}}" data-self="{{if .IsSelf}}1{{else}}0{{end}}" data-demo="{{if .IsDemo}}1{{else}}0{{end}}" data-granted="{{.GrantedCSV}}" data-title-id="{{.CurrentTitleID}}" data-badge-granted="{{.BadgeGrantedCSV}}" data-badge-id="{{.CurrentBadgeID}}" data-owner-badge-visible="{{if .ShowOwnerBadge}}1{{else}}0{{end}}">
   <div class="member-card__head">
     {{template "avatar" .Avatar}}
     <div class="member-card__who">
       <div class="member-card__name">
         <span class="member-card__display">{{.DisplayName}}</span>
         {{template "title_chip" .Title}}{{template "badge_chip" .Badge}}
-        {{if .IsOwner}}<span class="owner-badge" title="站长">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}
+        {{if .ShowOwnerBadge}}<span class="owner-badge" title="站长">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}
         <span class="badge {{if .IsOwner}}badge--primary{{else}}badge--neutral{{end}}">{{if .IsOwner}}owner{{else}}user{{end}}</span>
         <span class="badge {{if eq .Status "active"}}badge--ok{{else}}badge--danger{{end}}">{{if eq .Status "active"}}正常{{else}}已禁用{{end}}</span>
         {{if .MustChange}}<span class="badge badge--warn" title="下次登录需要修改密码">需改密</span>{{end}}

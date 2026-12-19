@@ -197,7 +197,22 @@ func (a *App) handleAdminMembersAction(w http.ResponseWriter, r *http.Request) {
 				wearText = b.Name
 			}
 		}
-		a.adminLog(r, "member.badges", fmt.Sprintf("更新成员 @%s（ID #%d）徽标授予（%d 个），当前佩戴：%s", target.Username, targetID, len(ids), wearText))
+		detail := fmt.Sprintf("更新成员 @%s（ID #%d）徽标授予（%d 个），当前佩戴：%s", target.Username, targetID, len(ids), wearText)
+		if target.IsOwner() {
+			if raw := strings.TrimSpace(r.PostFormValue("owner_badge_visible")); raw == "0" || raw == "1" {
+				hide := raw != "1"
+				if err := a.updateSettings(r.Context(), map[string]string{settingOwnerBadgeHidden: boolBit(hide)}); err != nil {
+					redirect("member_error")
+					return
+				}
+				if hide {
+					detail += "；站长身份标识：已摘下"
+				} else {
+					detail += "；站长身份标识：显示"
+				}
+			}
+		}
+		a.adminLog(r, "member.badges", detail)
 		redirect("badges_granted")
 
 	default:

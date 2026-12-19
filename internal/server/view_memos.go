@@ -115,7 +115,10 @@ func authorViewFromMemo(m *store.Memo, viewer *ViewerView) AuthorView {
 	}
 	av.Avatar.URL = avatarURL(m.AvatarKey)
 	if m.TitleID.Valid && m.TitleName.Valid {
-		av.Title = &TitleView{ID: m.TitleID.Int64, Name: m.TitleName.String, Color: m.TitleColor.String}
+		av.Title = &TitleView{ID: m.TitleID.Int64, Name: m.TitleName.String, Color: m.TitleColor.String, Icon: m.TitleIcon.String}
+	}
+	if m.BadgeID.Valid && m.BadgeName.Valid {
+		av.Badge = &BadgeView{ID: m.BadgeID.Int64, Name: m.BadgeName.String, Color: m.BadgeColor.String, Icon: m.BadgeIcon.String}
 	}
 	return av
 }

@@ -107,18 +107,52 @@ function initHeatmaps() {
 /* ==========================================================================
    Settings page
    ========================================================================== */
+// v0.25.0: a missing icon produces NO svg node — never an empty span,
+// placeholder square or default dot. The icon key always comes from the
+// server-side built-in whitelist (or the local picker whitelist).
+function chipIconNode(icon, cls) {
+  if (!icon || !/^[a-z0-9_]+$/.test(icon)) return null;
+  const ns = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(ns, 'svg');
+  svg.setAttribute('class', 'icon icon--xs ' + cls);
+  svg.setAttribute('aria-hidden', 'true');
+  svg.setAttribute('focusable', 'false');
+  const use = document.createElementNS(ns, 'use');
+  use.setAttribute('href', '#i-' + icon);
+  svg.appendChild(use);
+  return svg;
+}
+
 function titleChipNode(title) {
   const chip = document.createElement('span');
   const c = title && title.color && /^[a-z]+$/.test(title.color) ? title.color : 'auto';
   chip.className = 'title-chip title-chip--' + c;
   chip.title = '头衔：' + title.name;
   chip.setAttribute('aria-label', '头衔：' + title.name);
-  chip.textContent = title.name;
+  const icon = chipIconNode(title && title.icon, 'title-chip__icon');
+  if (icon) chip.appendChild(icon);
+  const text = document.createElement('span');
+  text.className = 'title-chip__text';
+  text.textContent = title.name;
+  chip.appendChild(text);
   return chip;
 }
 
-// v0.17.0-m1: refresh the profile preview and the sidebar identity menu chip
-// right after a title change, without a full reload.
+function badgeChipNode(badge) {
+  const chip = document.createElement('span');
+  const c = badge && badge.color && /^[a-z]+$/.test(badge.color) ? badge.color : 'auto';
+  chip.className = 'badge-chip badge-chip--' + c;
+  chip.title = '徽标：' + badge.name;
+  chip.setAttribute('aria-label', '徽标：' + badge.name);
+  const icon = chipIconNode(badge && badge.icon, 'badge-chip__icon');
+  if (icon) chip.appendChild(icon);
+  const text = document.createElement('span');
+  text.className = 'badge-chip__text';
+  text.textContent = badge.name;
+  chip.appendChild(text);
+  return chip;
+}
+
 function renderProfileTitle(title) {
   ['[data-profile-title]', '[data-menu-title]'].forEach((sel) => {
     $$(sel).forEach((slot) => {
@@ -128,7 +162,29 @@ function renderProfileTitle(title) {
       slot.hidden = false;
     });
   });
-  if (boot.viewer) boot.viewer.title = title ? { id: title.id, name: title.name, color: title.color } : null;
+  if (boot.viewer) {
+    boot.viewer.title = title ? { id: title.id, name: title.name, color: title.color, icon: title.icon || '' } : null;
+    boot.viewer.titleName = title ? title.name : '';
+    boot.viewer.titleColor = title ? title.color : '';
+    boot.viewer.titleIcon = title ? (title.icon || '') : '';
+  }
+}
+
+// v0.25.0: same live preview for the badge chip in settings + sidebar menu.
+function renderProfileBadge(badge) {
+  ['[data-profile-badge]', '[data-menu-badge]'].forEach((sel) => {
+    $$(sel).forEach((slot) => {
+      slot.textContent = '';
+      if (!badge) { slot.hidden = true; return; }
+      slot.appendChild(badgeChipNode(badge));
+      slot.hidden = false;
+    });
+  });
+  if (boot.viewer) {
+    boot.viewer.badgeName = badge ? badge.name : '';
+    boot.viewer.badgeColor = badge ? badge.color : '';
+    boot.viewer.badgeIcon = badge ? (badge.icon || '') : '';
+  }
 }
 
 function initSettings() {
@@ -171,6 +227,52 @@ function initSettings() {
         if (current) current.textContent = title ? title.name : '不显示';
         renderProfileTitle(title);
         toast(data.message || '头衔已更新', 'success');
+      } catch (err) {
+        toast(err.message || '保存失败，请稍后重试', 'error');
+      } finally {
+        btn.removeAttribute('aria-busy');
+      }
+    });
+  }
+  const badgeWear = $('[data-badge-wear]');
+  if (badgeWear && bindOnce(badgeWear, 'BadgeWear')) {
+    badgeWear.addEventListener('click', async (e) => {
+      const btn = e.target.closest('.title-option');
+      if (!btn || btn.classList.contains('is-active') || btn.getAttribute('aria-busy') === 'true') return;
+      const badgeId = btn.dataset.badgeId || '0';
+      const csrf = badgeWear.dataset.csrf || boot.csrf || '';
+      if (!csrf) { toast('页面令牌缺失，请刷新页面后重试', 'error'); return; }
+      btn.setAttribute('aria-busy', 'true');
+      try {
+        const res = await fetch('/settings/badge', {
+          method: 'POST', credentials: 'same-origin',
+          headers: {
+            'Content-Type': 'application/x-www-form-urlencoded;charset=UTF-8',
+            'X-CSRF-Token': csrf,
+            'X-Requested-With': 'fetch',
+            Accept: 'application/json',
+          },
+          body: new URLSearchParams({ _csrf: csrf, badge_id: badgeId }).toString(),
+        });
+        let data = null;
+        try { data = await res.json(); } catch (err) { /* ignore */ }
+        if (!res.ok || !data || data.ok !== true) throw new Error((data && data.message) || '保存失败，请稍后重试');
+        const applied = String(data.badgeId || 0);
+        $$('.title-option', badgeWear).forEach((b) => {
+          const on = (b.dataset.badgeId || '0') === applied;
+          b.classList.toggle('is-active', on);
+          b.setAttribute('aria-checked', on ? 'true' : 'false');
+        });
+        const active = $('.title-option.is-active', badgeWear);
+        if (active && !reduceMotion()) {
+          active.classList.add('is-popping');
+          setTimeout(() => active.classList.remove('is-popping'), 480);
+        }
+        const badge = data.badge || null;
+        const current = $('[data-current-badge]');
+        if (current) current.textContent = badge ? badge.name : '不显示';
+        renderProfileBadge(badge);
+        toast(data.message || '徽标已更新', 'success');
       } catch (err) {
         toast(err.message || '保存失败，请稍后重试', 'error');
       } finally {
@@ -276,6 +378,7 @@ function initAdminMembers() {
   const root = $('[data-members-root]');
   if (!root || !bindOnce(root, 'Members')) return;
   const titlesDialog = $('[data-member-titles-dialog]');
+  const badgesDialog = $('[data-member-badges-dialog]');
   let activeRow = null;
 
   root.addEventListener('click', async (e) => {
@@ -324,6 +427,22 @@ function initAdminMembers() {
       return;
     }
 
+    if (action === 'badges') {
+      if (!badgesDialog || !activeRow) return;
+      const nameEl = $('[data-member-badges-name]', badgesDialog);
+      if (nameEl) nameEl.textContent = `${display}（@${username}）`;
+      const granted = new Set((row.dataset.badgeGranted || '').split(',').filter(Boolean));
+      const currentBadge = row.dataset.badgeId || '0';
+      $$('[data-badge-grant]', badgesDialog).forEach((cb) => { cb.checked = granted.has(cb.value); });
+      $$('[data-badge-wear-pick]', badgesDialog).forEach((r) => { r.checked = r.value === currentBadge; });
+      if (!$('[data-badge-wear-pick]:checked', badgesDialog)) {
+        const noneRadio = $('[data-badge-wear-pick][value="0"]', badgesDialog);
+        if (noneRadio) noneRadio.checked = true;
+      }
+      badgesDialog.showModal();
+      return;
+    }
+
     let title = '';
     let message = '';
     let confirmText = '确认';
@@ -344,7 +463,7 @@ function initAdminMembers() {
       formAction = disabled ? 'enable' : 'disable';
     } else if (action === 'delete') {
       title = '删除该成员？';
-      message = `将永久删除 ${display}（@${username}）及其全部笔记、图片文件、头像、表情反应、头衔授予记录与会话，不可恢复。`;
+      message = `将永久删除 ${display}（@${username}）及其全部笔记、图片文件、头像、表情反应、头衔 / 徽标授予记录与会话，不可恢复。`;
       confirmText = '删除成员';
       formAction = 'delete';
       extra = { username };
@@ -372,6 +491,23 @@ function initAdminMembers() {
       });
     });
   }
+
+  if (badgesDialog) {
+    $$('[data-dialog-close]', badgesDialog).forEach((b) => b.addEventListener('click', () => badgesDialog.close()));
+    badgesDialog.addEventListener('click', (e) => { if (e.target === badgesDialog) badgesDialog.close(); });
+    const saveBtn = $('[data-member-badges-save]', badgesDialog);
+    saveBtn?.addEventListener('click', () => {
+      if (!activeRow) return;
+      const wear = $('[data-badge-wear-pick]:checked', badgesDialog);
+      const wearId = wear ? wear.value : '0';
+      const granted = $$('[data-badge-grant]', badgesDialog).filter((cb) => cb.checked).map((cb) => cb.value);
+      if (wearId !== '0' && !granted.includes(wearId)) granted.push(wearId);
+      badgesDialog.close();
+      submitHiddenForm('member-action-form', {
+        action: 'badges', user_id: activeRow.dataset.userId, granted: granted.join(','), badge_id: wearId,
+      });
+    });
+  }
 }
 
 let titleCtx = null;
@@ -379,7 +515,7 @@ let titleDocBound = false;
 
 async function onTitleDocClick(e) {
   if (!titleCtx) return;
-  const { editDialog, deleteDialog, nameInput, nameError, preselectColor, setEditingId } = titleCtx;
+  const { editDialog, deleteDialog, nameInput, nameError, preselectColor, preselectIcon, setEditingId } = titleCtx;
   const target = e.target;
   if (!(target instanceof Element)) return;
   const openBtn = target.closest('[data-title-open]');
@@ -397,9 +533,11 @@ async function onTitleDocClick(e) {
     if (mode === 'edit') {
       nameInput.value = openBtn.dataset.titleName || card?.dataset.titleName || '';
       preselectColor(openBtn.dataset.titleColor || card?.dataset.titleColor || 'auto');
+      preselectIcon(openBtn.dataset.titleIcon || card?.dataset.titleIcon || '');
     } else {
       nameInput.value = '';
       preselectColor('auto');
+      preselectIcon('');
     }
     editDialog.dataset.titleId = id;
     editDialog.showModal();
@@ -439,11 +577,14 @@ function initAdminTitles() {
   const zeroWidthRe = /[\u200B-\u200D\u2060\uFEFF]/;
 
   const currentColor = () => (editDialog && $('[data-title-color-input]:checked', editDialog)?.value) || 'auto';
+  const currentIcon = () => (editDialog && $('[data-title-icon-input]:checked', editDialog)?.value) || '';
   const syncPreview = () => {
     if (!preview) return;
     const name = (nameInput?.value || '').trim() || '头衔';
     preview.textContent = name;
     preview.className = 'title-chip title-chip--' + currentColor();
+    const icon = chipIconNode(currentIcon(), 'title-chip__icon');
+    if (icon) preview.insertBefore(icon, preview.firstChild);
   };
   const preselectColor = (color) => {
     const c = color && /^[a-z]+$/.test(color) ? color : 'auto';
@@ -451,9 +592,15 @@ function initAdminTitles() {
     if (input) input.checked = true;
     syncPreview();
   };
+  const preselectIcon = (icon) => {
+    const key = icon && /^[a-z0-9_]+$/.test(icon) ? icon : '';
+    const input = $(`[data-title-icon-input][value="${key}"]`, editDialog) || $('[data-title-icon-input][value=""]', editDialog);
+    if (input) input.checked = true;
+    syncPreview();
+  };
 
   titleCtx = {
-    editDialog, deleteDialog, nameInput, nameError, preselectColor,
+    editDialog, deleteDialog, nameInput, nameError, preselectColor, preselectIcon,
     setEditingId: (v) => { editingId = v; },
   };
   if (!titleDocBound) { titleDocBound = true; document.addEventListener('click', onTitleDocClick); }
@@ -467,6 +614,7 @@ function initAdminTitles() {
       syncPreview();
     });
     $$('[data-title-color-input]', editDialog).forEach((r) => r.addEventListener('change', syncPreview));
+    $$('[data-title-icon-input]', editDialog).forEach((r) => r.addEventListener('change', syncPreview));
     const save = () => {
       const raw = nameInput.value;
       const name = raw.trim();
@@ -484,7 +632,7 @@ function initAdminTitles() {
       const id = editDialog.dataset.titleId || '';
       editDialog.close();
       submitHiddenForm('title-action-form', {
-        action: id ? 'update' : 'create', id: id || '', name, color: currentColor(),
+        action: id ? 'update' : 'create', id: id || '', name, color: currentColor(), icon: currentIcon(),
       });
     };
     $('[data-title-edit-save]', editDialog)?.addEventListener('click', save);
@@ -501,6 +649,147 @@ function initAdminTitles() {
       const id = deleteDialog.dataset.titleId || '';
       deleteDialog.close();
       submitHiddenForm('title-action-form', { action: 'delete', id });
+    });
+  }
+}
+
+let badgeCtx = null;
+let badgeDocBound = false;
+
+async function onBadgeDocClick(e) {
+  if (!badgeCtx) return;
+  const { editDialog, deleteDialog, nameInput, nameError, preselectColor, preselectIcon, setEditingId } = badgeCtx;
+  const target = e.target;
+  if (!(target instanceof Element)) return;
+  const openBtn = target.closest('[data-badge-open]');
+  if (!openBtn) return;
+  const mode = openBtn.dataset.badgeOpen;
+  const card = openBtn.closest('[data-badge-card]');
+  if (mode === 'create' || mode === 'edit') {
+    if (!editDialog) return;
+    const id = mode === 'edit' ? (openBtn.dataset.badgeId || card?.dataset.badgeId || '') : '';
+    setEditingId(id);
+    const heading = $('[data-badge-edit-title]', editDialog);
+    if (heading) heading.textContent = mode === 'edit' ? '编辑徽标' : '新建徽标';
+    if (nameError) nameError.hidden = true;
+    nameInput.classList.remove('is-invalid');
+    if (mode === 'edit') {
+      nameInput.value = openBtn.dataset.badgeName || card?.dataset.badgeName || '';
+      preselectColor(openBtn.dataset.badgeColor || card?.dataset.badgeColor || 'auto');
+      preselectIcon(openBtn.dataset.badgeIcon || card?.dataset.badgeIcon || '');
+    } else {
+      nameInput.value = '';
+      preselectColor('auto');
+      preselectIcon('');
+    }
+    editDialog.dataset.badgeId = id;
+    editDialog.showModal();
+    setTimeout(() => { nameInput.focus(); nameInput.select?.(); }, 40);
+  } else if (mode === 'grant-all') {
+    const name = openBtn.dataset.badgeName || card?.dataset.badgeName || '';
+    const id = openBtn.dataset.badgeId || card?.dataset.badgeId || '';
+    const ok = await confirmDialog({
+      title: '将徽标授予全体成员？',
+      message: `确定要把徽标「${name}」一次性授予当前全部成员吗？已持有该徽标的成员会自动跳过，且不会改变任何人的当前佩戴。`,
+      confirmText: '确认授予全体',
+    });
+    if (!ok) return;
+    submitHiddenForm('badge-action-form', { action: 'grant_all', id });
+  } else if (mode === 'delete') {
+    if (!deleteDialog) return;
+    const name = openBtn.dataset.badgeName || card?.dataset.badgeName || '';
+    const id = openBtn.dataset.badgeId || card?.dataset.badgeId || '';
+    const nameEl = $('[data-badge-delete-name]', deleteDialog);
+    if (nameEl) nameEl.textContent = name;
+    deleteDialog.dataset.badgeId = id;
+    deleteDialog.showModal();
+  }
+}
+
+function initAdminBadges() {
+  const editDialog = document.getElementById('badge-edit-dialog');
+  const deleteDialog = document.getElementById('badge-delete-dialog');
+  if (!editDialog && !deleteDialog) { badgeCtx = null; return; }
+  if (!bindOnce(editDialog || deleteDialog, 'Badges')) return;
+  const editForm = editDialog ? $('[data-badge-edit-form]', editDialog) : null;
+  const nameInput = editDialog ? $('[data-badge-name-input]', editDialog) : null;
+  const nameError = editDialog ? $('[data-badge-name-error]', editDialog) : null;
+  const preview = editDialog ? $('[data-badge-preview]', editDialog) : null;
+  let editingId = '';
+  const zeroWidthRe = /[\u200B-\u200D\u2060\uFEFF]/;
+
+  const currentColor = () => (editDialog && $('[data-badge-color-input]:checked', editDialog)?.value) || 'auto';
+  const currentIcon = () => (editDialog && $('[data-badge-icon-input]:checked', editDialog)?.value) || '';
+  const syncPreview = () => {
+    if (!preview) return;
+    const name = (nameInput?.value || '').trim() || '徽标';
+    preview.textContent = name;
+    preview.className = 'badge-chip badge-chip--' + currentColor();
+    const icon = chipIconNode(currentIcon(), 'badge-chip__icon');
+    if (icon) preview.insertBefore(icon, preview.firstChild);
+  };
+  const preselectColor = (color) => {
+    const c = color && /^[a-z]+$/.test(color) ? color : 'auto';
+    const input = $(`[data-badge-color-input][value="${c}"]`, editDialog) || $('[data-badge-color-input][value="auto"]', editDialog);
+    if (input) input.checked = true;
+    syncPreview();
+  };
+  const preselectIcon = (icon) => {
+    const key = icon && /^[a-z0-9_]+$/.test(icon) ? icon : '';
+    const input = $(`[data-badge-icon-input][value="${key}"]`, editDialog) || $('[data-badge-icon-input][value=""]', editDialog);
+    if (input) input.checked = true;
+    syncPreview();
+  };
+
+  badgeCtx = {
+    editDialog, deleteDialog, nameInput, nameError, preselectColor, preselectIcon,
+    setEditingId: (v) => { editingId = v; },
+  };
+  if (!badgeDocBound) { badgeDocBound = true; document.addEventListener('click', onBadgeDocClick); }
+
+  if (editDialog) {
+    $$('[data-dialog-close]', editDialog).forEach((b) => b.addEventListener('click', () => editDialog.close()));
+    editDialog.addEventListener('click', (e) => { if (e.target === editDialog) editDialog.close(); });
+    nameInput.addEventListener('input', () => {
+      nameError.hidden = true;
+      nameInput.classList.remove('is-invalid');
+      syncPreview();
+    });
+    $$('[data-badge-color-input]', editDialog).forEach((r) => r.addEventListener('change', syncPreview));
+    $$('[data-badge-icon-input]', editDialog).forEach((r) => r.addEventListener('change', syncPreview));
+    const save = () => {
+      const name = nameInput.value.trim();
+      const len = Array.from(name).length;
+      let err = '';
+      if (len < 1 || len > 12) err = '徽标名称需为 1–12 个字符';
+      else if (/[<>\u0000-\u001F\u007F]/.test(name) || zeroWidthRe.test(name)) err = '名称不能包含尖括号、控制字符或零宽字符';
+      if (err) {
+        nameError.textContent = err;
+        nameError.hidden = false;
+        nameInput.classList.add('is-invalid');
+        nameInput.focus();
+        return;
+      }
+      const id = editDialog.dataset.badgeId || '';
+      editDialog.close();
+      submitHiddenForm('badge-action-form', {
+        action: id ? 'update' : 'create', id: id || '', name, color: currentColor(), icon: currentIcon(),
+      });
+    };
+    $('[data-badge-edit-save]', editDialog)?.addEventListener('click', save);
+    editForm?.addEventListener('submit', (e) => { e.preventDefault(); save(); });
+    nameInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') { e.preventDefault(); save(); }
+    });
+  }
+
+  if (deleteDialog) {
+    $$('[data-dialog-close]', deleteDialog).forEach((b) => b.addEventListener('click', () => deleteDialog.close()));
+    deleteDialog.addEventListener('click', (e) => { if (e.target === deleteDialog) deleteDialog.close(); });
+    $('[data-badge-delete-confirm]', deleteDialog)?.addEventListener('click', () => {
+      const id = deleteDialog.dataset.badgeId || '';
+      deleteDialog.close();
+      submitHiddenForm('badge-action-form', { action: 'delete', id });
     });
   }
 }

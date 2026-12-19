@@ -35,6 +35,7 @@ type User struct {
 	AvatarKey          sql.NullString
 	AvatarUpdatedAt    sql.NullString
 	TitleID            sql.NullInt64
+	BadgeID            sql.NullInt64
 	CreatedAt          string
 	UpdatedAt          string
 	LastLoginAt        sql.NullString
@@ -52,7 +53,7 @@ func (u *User) EffectiveDisplayName() string {
 }
 
 const userCols = `id, username, display_name, password_hash, role, status, must_change_password,
-	storage_quota_bytes, avatar_key, avatar_updated_at, title_id, created_at, updated_at, last_login_at`
+	storage_quota_bytes, avatar_key, avatar_updated_at, title_id, badge_id, created_at, updated_at, last_login_at`
 
 type rowScanner interface {
 	Scan(dest ...any) error
@@ -62,7 +63,7 @@ func scanUser(s rowScanner) (*User, error) {
 	u := &User{}
 	var mustChange int
 	err := s.Scan(&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Status, &mustChange,
-		&u.StorageQuotaBytes, &u.AvatarKey, &u.AvatarUpdatedAt, &u.TitleID, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt)
+		&u.StorageQuotaBytes, &u.AvatarKey, &u.AvatarUpdatedAt, &u.TitleID, &u.BadgeID, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt)
 	if err != nil {
 		return nil, err
 	}
@@ -225,7 +226,7 @@ func CreateSession(ctx context.Context, sqlDB *sql.DB, userID int64, tokenHash s
 // revocation and account status.
 func GetSessionUser(ctx context.Context, sqlDB *sql.DB, tokenHash string, now time.Time) (*User, error) {
 	u, err := scanUser(sqlDB.QueryRowContext(ctx, `SELECT u.id, u.username, u.display_name, u.password_hash, u.role, u.status,
-		u.must_change_password, u.storage_quota_bytes, u.avatar_key, u.avatar_updated_at, u.title_id,
+		u.must_change_password, u.storage_quota_bytes, u.avatar_key, u.avatar_updated_at, u.title_id, u.badge_id,
 		u.created_at, u.updated_at, u.last_login_at
 		FROM sessions s JOIN users u ON u.id = s.user_id
 		WHERE s.token_hash = ? AND s.revoked_at IS NULL AND s.expires_at > ? AND u.status = 'active'`, tokenHash, db.FormatTime(now)))
@@ -404,18 +405,29 @@ func ListAdminLogs(ctx context.Context, sqlDB *sql.DB, limit int) ([]AdminLogRow
 
 // --- Titles ---
 
-// Title is a row of the titles table.
+// Title is a row of the titles table. Icon is an optional built-in sprite key.
 type Title struct {
 	ID        int64
 	Name      string
 	Color     string
+	Icon      string
+	CreatedAt string
+	UpdatedAt string
+}
+
+// Badge is a row of the badges table (v0.25.0, SPEC §3.19).
+type Badge struct {
+	ID        int64
+	Name      string
+	Color     string
+	Icon      string
 	CreatedAt string
 	UpdatedAt string
 }
 
 // ListTitles returns all titles ordered by id.
 func ListTitles(ctx context.Context, sqlDB *sql.DB) ([]Title, error) {
-	rows, err := sqlDB.QueryContext(ctx, `SELECT id, name, color, created_at, updated_at FROM titles ORDER BY id`)
+	rows, err := sqlDB.QueryContext(ctx, `SELECT id, name, color, icon, created_at, updated_at FROM titles ORDER BY id`)
 	if err != nil {
 		return nil, err
 	}
@@ -423,7 +435,7 @@ func ListTitles(ctx context.Context, sqlDB *sql.DB) ([]Title, error) {
 	var out []Title
 	for rows.Next() {
 		var t Title
-		if err := rows.Scan(&t.ID, &t.Name, &t.Color, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Color, &t.Icon, &t.CreatedAt, &t.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
@@ -434,7 +446,8 @@ func ListTitles(ctx context.Context, sqlDB *sql.DB) ([]Title, error) {
 // GetTitleByID returns a title or ErrNotFound.
 func GetTitleByID(ctx context.Context, sqlDB *sql.DB, id int64) (*Title, error) {
 	var t Title
-	err := sqlDB.QueryRowContext(ctx, `SELECT id, name, color, created_at, updated_at FROM titles WHERE id = ?`, id).Scan(&t.ID, &t.Name, &t.Color, &t.CreatedAt, &t.UpdatedAt)
+	err := sqlDB.QueryRowContext(ctx, `SELECT id, name, color, icon, created_at, updated_at FROM titles WHERE id = ?`, id).
+		Scan(&t.ID, &t.Name, &t.Color, &t.Icon, &t.CreatedAt, &t.UpdatedAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
 	}
@@ -446,7 +459,7 @@ func GetTitleByID(ctx context.Context, sqlDB *sql.DB, id int64) (*Title, error) 
 
 // ListGrantedTitles returns titles granted to a user.
 func ListGrantedTitles(ctx context.Context, sqlDB *sql.DB, userID int64) ([]Title, error) {
-	rows, err := sqlDB.QueryContext(ctx, `SELECT t.id, t.name, t.color, t.created_at, t.updated_at
+	rows, err := sqlDB.QueryContext(ctx, `SELECT t.id, t.name, t.color, t.icon, t.created_at, t.updated_at
 		FROM user_titles ut JOIN titles t ON t.id = ut.title_id WHERE ut.user_id = ? ORDER BY t.id`, userID)
 	if err != nil {
 		return nil, err
@@ -455,10 +468,61 @@ func ListGrantedTitles(ctx context.Context, sqlDB *sql.DB, userID int64) ([]Titl
 	var out []Title
 	for rows.Next() {
 		var t Title
-		if err := rows.Scan(&t.ID, &t.Name, &t.Color, &t.CreatedAt, &t.UpdatedAt); err != nil {
+		if err := rows.Scan(&t.ID, &t.Name, &t.Color, &t.Icon, &t.CreatedAt, &t.UpdatedAt); err != nil {
 			return nil, err
 		}
 		out = append(out, t)
+	}
+	return out, rows.Err()
+}
+
+// ListBadges returns every badge ordered by id.
+func ListBadges(ctx context.Context, sqlDB *sql.DB) ([]Badge, error) {
+	rows, err := sqlDB.QueryContext(ctx, `SELECT id, name, color, icon, created_at, updated_at FROM badges ORDER BY id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Badge
+	for rows.Next() {
+		var b Badge
+		if err := rows.Scan(&b.ID, &b.Name, &b.Color, &b.Icon, &b.CreatedAt, &b.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
+	}
+	return out, rows.Err()
+}
+
+// GetBadgeByID returns a badge or ErrNotFound.
+func GetBadgeByID(ctx context.Context, sqlDB *sql.DB, id int64) (*Badge, error) {
+	var b Badge
+	err := sqlDB.QueryRowContext(ctx, `SELECT id, name, color, icon, created_at, updated_at FROM badges WHERE id = ?`, id).
+		Scan(&b.ID, &b.Name, &b.Color, &b.Icon, &b.CreatedAt, &b.UpdatedAt)
+	if errors.Is(err, sql.ErrNoRows) {
+		return nil, ErrNotFound
+	}
+	if err != nil {
+		return nil, err
+	}
+	return &b, nil
+}
+
+// ListGrantedBadges returns badges granted to a user.
+func ListGrantedBadges(ctx context.Context, sqlDB *sql.DB, userID int64) ([]Badge, error) {
+	rows, err := sqlDB.QueryContext(ctx, `SELECT b.id, b.name, b.color, b.icon, b.created_at, b.updated_at
+		FROM user_badges ub JOIN badges b ON b.id = ub.badge_id WHERE ub.user_id = ? ORDER BY b.id`, userID)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []Badge
+	for rows.Next() {
+		var b Badge
+		if err := rows.Scan(&b.ID, &b.Name, &b.Color, &b.Icon, &b.CreatedAt, &b.UpdatedAt); err != nil {
+			return nil, err
+		}
+		out = append(out, b)
 	}
 	return out, rows.Err()
 }

@@ -102,8 +102,8 @@ func ListTrash(ctx context.Context, sqlDB *sql.DB, viewerID int64, all bool, lim
 		var pinned int
 		var tagsRaw string
 		err := rows.Scan(&it.ID, &it.UserID, &it.Content, &tagsRaw, &it.Visibility, &pinned, &it.CreatedAt, &it.UpdatedAt,
-			&it.Username, &it.DisplayName, &it.Role, &it.AvatarKey, &it.TitleID, &it.TitleName, &it.TitleColor,
-			&it.DeletedAt)
+			&it.Username, &it.DisplayName, &it.Role, &it.AvatarKey, &it.TitleID, &it.TitleName, &it.TitleColor, &it.TitleIcon,
+			&it.BadgeID, &it.BadgeName, &it.BadgeColor, &it.BadgeIcon, &it.DeletedAt)
 		if err != nil {
 			return nil, err
 		}

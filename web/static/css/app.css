@@ -2685,3 +2685,49 @@ body.sidebar-open .sidebar-scrim {
 .token-scope-option__text code { font-size: 12px; overflow-wrap: anywhere; color: var(--md-on-surface); }
 .token-scope-option__text > span { font-size: 12px; color: var(--md-on-surface-variant); }
 .token-row__scopes { display: inline-flex; flex-wrap: wrap; gap: 4px; align-items: center; }
+
+/* v0.25.0: identity chips with optional built-in icons.
+   No icon key -> no <svg> node at all (the template omits it). Motion is
+   transform/opacity only, interruptible, reduced-motion degrades to instant. */
+.title-chip__icon, .badge-chip__icon { margin-left: -3px; flex: 0 0 auto; }
+.title-chip__text, .badge-chip__text { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+.badge-chip {
+  display: inline-flex; align-items: center; gap: 3px; padding: 1px 9px; border-radius: var(--r-full);
+  font-size: 11.5px; font-weight: 700; line-height: 1.6; white-space: nowrap; letter-spacing: 0.01em;
+  background: var(--title-auto-bg); color: var(--title-auto-fg);
+  transition: background-color var(--dur-standard) var(--ease-standard), color var(--dur-standard) var(--ease-standard), transform var(--dur-micro) var(--ease-emphasized);
+}
+.badge-chip--lg { font-size: 14px; padding: 4px 14px; }
+.badge-chip--auto { background: var(--title-auto-bg); color: var(--title-auto-fg); }
+.badge-chip--primary { background: var(--title-primary-bg); color: var(--title-primary-fg); }
+.badge-chip--secondary { background: var(--title-secondary-bg); color: var(--title-secondary-fg); }
+.badge-chip--tertiary { background: var(--title-tertiary-bg); color: var(--title-tertiary-fg); }
+.badge-chip--rose { background: var(--title-rose-bg); color: var(--title-rose-fg); }
+.badge-chip--amber { background: var(--title-amber-bg); color: var(--title-amber-fg); }
+.badge-chip--emerald { background: var(--title-emerald-bg); color: var(--title-emerald-fg); }
+.badge-chip--sky { background: var(--title-sky-bg); color: var(--title-sky-fg); }
+.badge-chip--violet { background: var(--title-violet-bg); color: var(--title-violet-fg); }
+.badge-chip.is-popping { animation: chip-pop 420ms var(--ease-emphasized) both; }
+.icon-choice-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(84px, 1fr)); gap: 8px; }
+.icon-choice {
+  position: relative; display: flex; flex-direction: column; align-items: center; gap: 5px; padding: 8px 4px;
+  border-radius: 13px; border: 1.5px solid transparent; background: var(--md-surface-container-lowest);
+  cursor: pointer; color: var(--md-on-surface-variant);
+  transition: border-color var(--dur-micro) var(--ease-standard), background-color var(--dur-micro) var(--ease-standard);
+}
+.icon-choice input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+.icon-choice:hover { background: var(--md-surface-container); }
+.icon-choice:has(input:checked) { border-color: var(--md-primary); background: color-mix(in srgb, var(--md-primary) 9%, var(--md-surface-container-lowest)); }
+.icon-choice:has(input:focus-visible) { box-shadow: var(--focus-ring); }
+.icon-choice__tile { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border-radius: 11px; background: var(--md-surface-container); }
+.icon-choice__none { font-size: 12px; font-weight: 650; color: var(--md-on-surface-variant); }
+.icon-choice__label { font-size: 11.5px; line-height: 1.3; text-align: center; }
+@media (max-width: 599px) {
+  .icon-choice-grid { grid-template-columns: repeat(auto-fill, minmax(72px, 1fr)); }
+  .icon-choice__tile { width: 40px; height: 40px; }
+  .note-card__meta-line--name .badge-chip,
+  .member-card__name .badge-chip { flex: 0 0 auto; max-width: 100%; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .badge-chip.is-popping { animation: none; }
+}

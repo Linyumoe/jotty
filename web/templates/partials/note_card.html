@@ -13,7 +13,7 @@
       <div class="note-card__meta">
         <div class="note-card__meta-line note-card__meta-line--name">
           <a class="note-card__name" href="{{.Author.ProfileURL}}">{{.Author.DisplayName}}</a>
-          {{if .Author.Title}}<span class="title-chip {{titleClass .Author.Title.Color}}" title="头衔：{{.Author.Title.Name}}" aria-label="头衔：{{.Author.Title.Name}}">{{.Author.Title.Name}}</span>{{end}}
+          {{template "title_chip" .Author.Title}}{{template "badge_chip" .Author.Badge}}
           {{if .Author.IsOwner}}<span class="owner-badge" title="站长" aria-label="站长">{{icon "admin_panel_settings" "icon--xs"}}<span>站长</span></span>{{end}}
           <span class="note-card__handle">@{{.Author.Username}}</span>
         </div>

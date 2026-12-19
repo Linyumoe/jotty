@@ -633,24 +633,28 @@ func (a *App) handleAdminStoragePost(w http.ResponseWriter, r *http.Request) {
 
 // MemberRow is one member in the admin table.
 type MemberRow struct {
-	ID             int64
-	Username       string
-	DisplayName    string
-	Role           string
-	Status         string
-	IsOwner        bool
-	IsDemo         bool
-	IsSelf         bool
-	Avatar         AvatarView
-	Title          *TitleView
-	GrantedCount   int
-	GrantedCSV     string
-	CurrentTitleID int64
-	CreatedText    string
-	MustChange     bool
-	QuotaText      string
-	UsedText       string
-	QuotaPercent   int
+	ID                int64
+	Username          string
+	DisplayName       string
+	Role              string
+	Status            string
+	IsOwner           bool
+	IsDemo            bool
+	IsSelf            bool
+	Avatar            AvatarView
+	Title             *TitleView
+	Badge             *BadgeView
+	GrantedCount      int
+	GrantedCSV        string
+	CurrentTitleID    int64
+	BadgeGrantedCount int
+	BadgeGrantedCSV   string
+	CurrentBadgeID    int64
+	CreatedText       string
+	MustChange        bool
+	QuotaText         string
+	UsedText          string
+	QuotaPercent      int
 }
 
 // AdminMembersPage is the member management model.
@@ -658,6 +662,7 @@ type AdminMembersPage struct {
 	PageBase
 	Members  []MemberRow
 	Titles   []TitleView
+	Badges   []BadgeView
 	Query    string
 	Total    int
 	TempUser string // one-time temporary password shown after a reset (M4)
@@ -682,7 +687,13 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 	var titles []TitleView
 	if list, err := store.ListTitles(r.Context(), sqlDB); err == nil {
 		for _, t := range list {
-			titles = append(titles, TitleView{ID: t.ID, Name: t.Name, Color: t.Color})
+			titles = append(titles, TitleView{ID: t.ID, Name: t.Name, Color: t.Color, Icon: t.Icon})
+		}
+	}
+	var badges []BadgeView
+	if list, err := store.ListBadges(r.Context(), sqlDB); err == nil {
+		for _, b := range list {
+			badges = append(badges, BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon})
 		}
 	}
 	ql := strings.ToLower(strings.TrimSpace(q))
@@ -704,7 +715,7 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 			}
 			if u.TitleID.Valid {
 				if t, err := store.GetTitleByID(r.Context(), sqlDB, u.TitleID.Int64); err == nil {
-					tv := TitleView{ID: t.ID, Name: t.Name, Color: t.Color}
+					tv := TitleView{ID: t.ID, Name: t.Name, Color: t.Color, Icon: t.Icon}
 					row.Title = &tv
 					row.CurrentTitleID = t.ID
 				}
@@ -717,6 +728,21 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 				}
 			}
 			row.GrantedCSV = strings.Join(ids, ",")
+			if u.BadgeID.Valid {
+				if b, err := store.GetBadgeByID(r.Context(), sqlDB, u.BadgeID.Int64); err == nil {
+					bv := BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon}
+					row.Badge = &bv
+					row.CurrentBadgeID = b.ID
+				}
+			}
+			var badgeIDs []string
+			if granted, err := store.ListGrantedBadges(r.Context(), sqlDB, u.ID); err == nil {
+				row.BadgeGrantedCount = len(granted)
+				for _, b := range granted {
+					badgeIDs = append(badgeIDs, strconv.FormatInt(b.ID, 10))
+				}
+			}
+			row.BadgeGrantedCSV = strings.Join(badgeIDs, ",")
 			used, _ := store.UsedQuotaBytes(r.Context(), sqlDB, u.ID)
 			row.UsedText = humanBytes(used)
 			if u.IsOwner() {
@@ -748,6 +774,7 @@ func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage
 		PageBase: b,
 		Members:  rows,
 		Titles:   titles,
+		Badges:   badges,
 		Query:    q,
 		Total:    len(rows),
 	}
@@ -786,10 +813,33 @@ type TitleRow struct {
 	ID         int64
 	Name       string
 	Color      string
+	Icon       string
 	Class      string
 	Holders    int
 	Wearing    int
 	CreatedTxt string
+}
+
+// BadgeRow is a row on the badges admin page.
+type BadgeRow struct {
+	ID         int64
+	Name       string
+	Color      string
+	Icon       string
+	Class      string
+	Holders    int
+	Wearing    int
+	CreatedTxt string
+}
+
+// AdminBadgesPage is the badge library model.
+type AdminBadgesPage struct {
+	PageBase
+	Badges []BadgeRow
+	Colors []TitleColorOption
+	Icons  []BadgeIconOption
+	Used   int
+	Limit  int
 }
 
 // AdminTitlesPage is the title library model.
@@ -797,6 +847,7 @@ type AdminTitlesPage struct {
 	PageBase
 	Titles []TitleRow
 	Colors []TitleColorOption
+	Icons  []BadgeIconOption
 	Used   int
 	Limit  int
 }
@@ -813,10 +864,15 @@ func (a *App) buildAdminTitles(r *http.Request, ok string) *AdminTitlesPage {
 			if !ValidTitleColor(c) {
 				c = "auto"
 			}
+			icon := st.Icon
+			if !ValidBadgeIcon(icon) {
+				icon = ""
+			}
 			rows = append(rows, TitleRow{
 				ID:         st.ID,
 				Name:       st.Name,
 				Color:      c,
+				Icon:       icon,
 				Class:      "title-chip--" + c,
 				Holders:    st.Holders,
 				Wearing:    st.Wearing,
@@ -829,6 +885,7 @@ func (a *App) buildAdminTitles(r *http.Request, ok string) *AdminTitlesPage {
 		PageBase: b,
 		Titles:   rows,
 		Colors:   TitleColorOptions,
+		Icons:    BadgeIconOptions,
 		Used:     used,
 		Limit:    store.MaxTitles,
 	}
@@ -836,6 +893,48 @@ func (a *App) buildAdminTitles(r *http.Request, ok string) *AdminTitlesPage {
 
 func (a *App) handleAdminTitles(w http.ResponseWriter, r *http.Request) {
 	a.render(w, r, "admin_titles", http.StatusOK, a.buildAdminTitles(r, r.URL.Query().Get("ok")))
+}
+
+func (a *App) buildAdminBadges(r *http.Request, ok string) *AdminBadgesPage {
+	loc := a.loc
+	b := a.newBase(r, "admin_badges", "徽标管理", "admin")
+	b.Flash = flashFor(ok)
+	b.AdminTab = "badges"
+	var rows []BadgeRow
+	if stats, err := store.ListBadgesWithStats(r.Context(), a.DB()); err == nil {
+		for _, st := range stats {
+			c := st.Color
+			if !ValidTitleColor(c) {
+				c = "auto"
+			}
+			icon := st.Icon
+			if !ValidBadgeIcon(icon) {
+				icon = ""
+			}
+			rows = append(rows, BadgeRow{
+				ID:         st.ID,
+				Name:       st.Name,
+				Color:      c,
+				Icon:       icon,
+				Class:      "badge-chip--" + c,
+				Holders:    st.Holders,
+				Wearing:    st.Wearing,
+				CreatedTxt: formatAbs(parseStoredTime(st.CreatedAt), loc),
+			})
+		}
+	}
+	return &AdminBadgesPage{
+		PageBase: b,
+		Badges:   rows,
+		Colors:   TitleColorOptions,
+		Icons:    BadgeIconOptions,
+		Used:     len(rows),
+		Limit:    store.MaxBadges,
+	}
+}
+
+func (a *App) handleAdminBadges(w http.ResponseWriter, r *http.Request) {
+	a.render(w, r, "admin_badges", http.StatusOK, a.buildAdminBadges(r, r.URL.Query().Get("ok")))
 }
 
 // --- Content (notes) ---

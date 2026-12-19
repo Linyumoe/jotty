@@ -34,14 +34,21 @@ type Memo struct {
 	TitleID     sql.NullInt64
 	TitleName   sql.NullString
 	TitleColor  sql.NullString
+	TitleIcon   sql.NullString
+	BadgeID     sql.NullInt64
+	BadgeName   sql.NullString
+	BadgeColor  sql.NullString
+	BadgeIcon   sql.NullString
 }
 
 const memoJoinCols = `m.id, m.user_id, m.content, m.tags, m.visibility, m.pinned, m.created_at, m.updated_at,
-	u.username, u.display_name, u.role, u.avatar_key, u.title_id, t.name, t.color`
+	u.username, u.display_name, u.role, u.avatar_key, u.title_id, t.name, t.color, t.icon,
+	u.badge_id, b.name, b.color, b.icon`
 
 const memoJoinFrom = ` FROM memos m
 	JOIN users u ON u.id = m.user_id
-	LEFT JOIN titles t ON t.id = u.title_id`
+	LEFT JOIN titles t ON t.id = u.title_id
+	LEFT JOIN badges b ON b.id = u.badge_id`
 
 type memoScanner interface{ Scan(dest ...any) error }
 
@@ -80,7 +87,8 @@ func scanMemo(s memoScanner) (*Memo, error) {
 	var pinned int
 	var tagsRaw string
 	err := s.Scan(&m.ID, &m.UserID, &m.Content, &tagsRaw, &m.Visibility, &pinned, &m.CreatedAt, &m.UpdatedAt,
-		&m.Username, &m.DisplayName, &m.Role, &m.AvatarKey, &m.TitleID, &m.TitleName, &m.TitleColor)
+		&m.Username, &m.DisplayName, &m.Role, &m.AvatarKey, &m.TitleID, &m.TitleName, &m.TitleColor, &m.TitleIcon,
+		&m.BadgeID, &m.BadgeName, &m.BadgeColor, &m.BadgeIcon)
 	if err != nil {
 		return nil, err
 	}

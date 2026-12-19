@@ -236,6 +236,7 @@ function init() {
   initSettings();
   initAdminMembers();
   initAdminTitles();
+  initAdminBadges();
   initAdminAppearance();
   initAdminExport();
   initRecycle();
@@ -325,6 +326,7 @@ document.addEventListener('jotty:pjax-after', () => {
   initSettings();
   initAdminMembers();
   initAdminTitles();
+  initAdminBadges();
   initAdminAppearance();
   initAdminExport();
   initRecycle();

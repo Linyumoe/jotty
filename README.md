@@ -2,7 +2,7 @@
 
 Jotty 是一个可以自己托管的碎片笔记站：Go 单二进制、内嵌 SQLite（纯 Go，WAL，无 cgo）、服务端渲染 + 原生 JS 的 Material Design 3 界面，支持动态取色与完整的浅色 / 深色主题。
 
-> 当前版本：**v0.24.0**（生产版）｜ 详细版本记录与历史手测清单见 [RELEASE_NOTES.md](RELEASE_NOTES.md) ｜ 产品规范见 [SPEC.md](SPEC.md) ｜ API 文档见 [docs/API.md](docs/API.md)。
+> 当前版本：**v0.25.0**（生产版）｜ 详细版本记录与历史手测清单见 [RELEASE_NOTES.md](RELEASE_NOTES.md) ｜ 产品规范见 [SPEC.md](SPEC.md) ｜ API 文档见 [docs/API.md](docs/API.md)。
 
 ## 目录
 
@@ -14,7 +14,7 @@ Jotty 是一个可以自己托管的碎片笔记站：Go 单二进制、内嵌 S
 - [开发与测试](#开发与测试)
 - [已知限制](#已知限制)
 - [常见问题](#常见问题)
-- [服务器手测清单（v0.24.0）](#服务器手测清单v0240上线前逐项确认)
+- [服务器手测清单（v0.25.0）](#服务器手测清单v0250上线前逐项确认)
 
 ---
 
@@ -29,7 +29,8 @@ Jotty 是一个可以自己托管的碎片笔记站：Go 单二进制、内嵌 S
 - **表情反应**：白名单 emoji、匿名签名 Cookie 与登录用户均可反应；失败自动回滚并提示错误。
 - **详情、主页与 RSS**：笔记永久链接、用户主页与近 12 个月热力图、Atom RSS（仅公开笔记、纯文本）。
 - **回收站**：软删除保留 7 天，可恢复或彻底删除（清理图片目录）；作者 `/recycle` 与站长 `/admin/recycle`，每日维护任务自动清理过期条目。
-- **后台管理（`/admin`，仅站长）**：成员管理（启用 / 禁用 / 重置密码 / 删除 / 配额覆盖）、头衔库与佩戴、内容管理、回收站、导出 ZIP、操作日志、轻量统计（无 Cookie 日 PV/UV）、站点 / 外观 / 存储与限流设置。
+- **后台管理（`/admin`，仅站长）**：成员管理（启用 / 禁用 / 重置密码 / 删除 / 配额覆盖）、头衔库与徽标库、内置图标选择、授予与佩戴、内容管理、回收站、导出 ZIP、操作日志、轻量统计（无 Cookie 日 PV/UV）、站点 / 外观 / 存储与限流设置。
+- **头衔与徽标身份标识**：头衔与徽标各最多佩戴 1 枚，颜色沿用 9 色，图标只从内置图标集选择（不提供上传）；未选图标时只显示颜色文字 chip，不渲染任何图标节点。普通成员只能从「已授予」中佩戴或摘下，站长可从全库佩戴；徽标仅作身份展示（例如 AI 机器人「大肥鱼」），不新增角色、不参与任何权限判断，RSS 与搜索索引不包含徽标名称。
 - **PWA 与 API v1**：manifest、仅缓存 `/assets/` 的 Service Worker、离线草稿。个人 API 令牌仅存哈希、只显示一次，60 次/小时/令牌；v0.24.0 起提供完整 `/api/v1`（`/me`、笔记列表/详情/创建/编辑/删除到回收站/恢复/彻底删除/置顶/表情、标签），每个令牌带显式作用域（`memos:read` / `memos:write` / `tags:read`），只能为本人基础权限的子集；站主可在后台为专门账号（如 AI 机器人）签发令牌，便于外部 Agent 自主发日记。详见 [docs/API.md](docs/API.md)。
 - **界面与多端**：Material Design 3、浅色 / 深色 / 跟随系统、种子色动态取色；三端响应式（无顶栏，桌面常驻侧栏，平板 / 手机抽屉）；pjax 无刷新站内导航且默认过渡为轻量淡化；支持 `prefers-reduced-motion`；手机端无「写笔记」悬浮按钮，保留「回到顶部」并在编辑时隐藏以免遮挡发布 / 修改按钮。
 - **部署**：Linux amd64 / arm64 单二进制、systemd 服务、一键 `install.sh` 管理脚本（安装 / 更新自动备份回滚 / 备份恢复 / 改端口 / 卸载二次确认）。
@@ -298,15 +299,18 @@ jotty.service          systemd 单元示例
 
 ---
 
-## 服务器手测清单（v0.24.0，上线前逐项确认）
+## 服务器手测清单（v0.25.0，上线前逐项确认）
 
-1. **升级与迁移**：`sudo jotty` 选 2 更新到 `v0.24.0`，确认自动备份、健康检查与回滚正常。本版含数据库迁移 v3（`api_tokens` 新增 `scopes` 列，默认 `memos:write`）；升级后旧令牌仍只能 `POST /api/v1/memos`。
-2. **账户设置创建带作用域令牌**：进入「账户设置 → API 令牌」，勾选 `memos:read` + `memos:write` 创建并保存明文；列表显示对应作用域徽标。用只读令牌（仅 `memos:read`）调用 `GET /api/v1/memos` 应成功，`POST /api/v1/memos` 应返回 `403` 且 `error` 为 `insufficient_scope`；提交不存在的作用域（如 `admin:all`）应提示作用域无效且不创建令牌。
-3. **后台为成员签发令牌**：`/admin/members` 底部「为成员签发 API 令牌」选择你的 AI 专用账号、填写名称与作用域并提交；成员页只显示一次明文并提供复制按钮，刷新后不再显示；用该令牌请求 `/api/v1/me`，`user.username` 应为该成员而非站长。
-4. **API 完整流程**：用令牌依次 `GET /api/v1/me`、`GET /api/v1/memos`（试 `tag` / `visibility` / `from` / `to` / `mine` / `limit` + `nextCursor` 翻页）、`POST /api/v1/memos`（默认 `public`）、`PATCH /api/v1/memos/{id}`、`POST .../pin`、`PUT .../reactions`、`DELETE /api/v1/memos/{id}`（进回收站）、`POST .../restore`、`DELETE /api/v1/memos/{id}/purge`（图片文件被清理）。
-5. **越权检查**：用账号 A 的令牌读取 / 修改 / 删除 / 置顶账号 B 的 `private` 笔记应一律 `404`；修改或删除 B 的公开笔记也应 `404`；`GET /api/v1/tags` 不应出现 B 私有笔记的标签；Cookie 会话（不带 Bearer）请求 `/api/v1/*` 应 `401`。
-6. **限流与审计**：同一令牌超过 60 次/小时返回 `429` 与 `Retry-After`；`/admin/logs` 可看到 `api.memo.*` 与 `member.token` 记录（含令牌前缀与 ID）。
-7. **回归**：网页端发布 / 编辑 / 标签 / 删除 / 回收站 / 后台成员与头衔页正常，无横向滚动与控制台错误。
+1. **升级与迁移**：`sudo jotty` 选 2 更新到 `v0.25.0`，确认自动备份、健康检查与回滚正常。本版含数据库迁移 v4（`titles.icon`、`badges`、`user_badges`、`users.badge_id`）；升级后已有头衔、佩戴状态与 API 令牌保持不变。
+2. **徽标库与内置图标**：`/admin/badges` 仅站长可见；新建「AI 助手」选颜色与内置图标（如机器人），再建一枚不选图标；名称重复 / 非法颜色 / 非白名单图标均被拒绝；编辑与「授予全体」可用，删除会同时撤销授予与佩戴。
+3. **佩戴与展示**：在成员管理给 AI 专用账号授予徽标并设为当前佩戴；该账号在账户设置只能看到已授予徽标，可佩戴 / 摘下，未授予的徽标请求返回 403；站主可从全库佩戴。卡片、详情、用户主页、设置、头像菜单与后台成员页显示对应 chip；**无图标徽标全站不出现任何图标节点**（不留空 span / 占位方块 / 默认圆点），`prefers-reduced-motion` 下无弹跳。
+4. **权限与审计**：普通账号访问 `/admin/badges` 与 `/admin/badges/action` 均 403；徽标不授予任何权限，不改角色；`/admin/logs` 可见 `badge.create/update/delete/grant_all`、`member.badges` 与 `badge.wear` 记录；徽标切换 20 次/小时后返回 429。
+5. **账户设置创建带作用域令牌**：进入「账户设置 → API 令牌」，勾选 `memos:read` + `memos:write` 创建并保存明文；列表显示对应作用域徽标。用只读令牌（仅 `memos:read`）调用 `GET /api/v1/memos` 应成功，`POST /api/v1/memos` 应返回 `403` 且 `error` 为 `insufficient_scope`；提交不存在的作用域（如 `admin:all`）应提示作用域无效且不创建令牌。
+6. **后台为成员签发令牌**：`/admin/members` 底部「为成员签发 API 令牌」选择你的 AI 专用账号、填写名称与作用域并提交；成员页只显示一次明文并提供复制按钮，刷新后不再显示；用该令牌请求 `/api/v1/me`，`user.username` 应为该成员而非站长。
+7. **API 完整流程**：用令牌依次 `GET /api/v1/me`、`GET /api/v1/memos`（试 `tag` / `visibility` / `from` / `to` / `mine` / `limit` + `nextCursor` 翻页）、`POST /api/v1/memos`（默认 `public`）、`PATCH /api/v1/memos/{id}`、`POST .../pin`、`PUT .../reactions`、`DELETE /api/v1/memos/{id}`（进回收站）、`POST .../restore`、`DELETE /api/v1/memos/{id}/purge`（图片文件被清理）。
+8. **越权检查**：用账号 A 的令牌读取 / 修改 / 删除 / 置顶账号 B 的 `private` 笔记应一律 `404`；修改或删除 B 的公开笔记也应 `404`；`GET /api/v1/tags` 不应出现 B 私有笔记的标签；Cookie 会话（不带 Bearer）请求 `/api/v1/*` 应 `401`。
+9. **限流与审计**：同一令牌超过 60 次/小时返回 `429` 与 `Retry-After`；`/admin/logs` 可看到 `api.memo.*` 与 `member.token` 记录（含令牌前缀与 ID）。
+10. **回归**：网页端发布 / 编辑 / 标签 / 删除 / 回收站 / 后台成员、头衔与徽标页正常，无横向滚动与控制台错误。
 
 > 历史版本（v0.23.2 及以前）的详细改动、验证记录与手测清单已归档到 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
@@ -316,6 +320,7 @@ jotty.service          systemd 单元示例
 
 每个版本的详细改动与验证数据见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
+- **v0.25.0**：自定义徽标库（仅站长管理、可授予 / 撤销 / 授予全体），头衔与徽标各限佩戴 1 枚，内置图标白名单（无图标不渲染任何 icon 节点），徽标用于 AI 身份标识但不新增角色或权限；数据库迁移 v4。
 - **v0.24.0**：完整 `/api/v1`（读取 / 创建 / 编辑 / 置顶 / 表情 / 删除进回收站 / 恢复 / 彻底删除 / 标签）、令牌作用域（`memos:read` / `memos:write` / `tags:read`，权限 = 作用域 ∩ 账号权限）、后台为成员签发令牌、`docs/API.md`；限流保持 60 次/小时/令牌。
 - **v0.23.2**：移动端编辑时隐藏「回到顶部」避免与发布按钮重叠；编辑态按钮改为「修改」；公开笔记乐观卡片不再短暂显示「公开」chip；取消置顶即时回到时间顺序；README 重整。
 - **v0.23.1**：外链品牌 Logo 增加左侧间距；移除移动端右下角「写笔记」FAB，回到顶部按钮下移。

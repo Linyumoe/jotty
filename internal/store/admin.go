@@ -17,12 +17,20 @@ var (
 	ErrTitleLimit = errors.New("title limit reached")
 	// ErrTitleTaken is returned when a title name collides (case-insensitive).
 	ErrTitleTaken = errors.New("title name taken")
+	// ErrBadgeLimit is returned when the badge library reaches its hard cap.
+	ErrBadgeLimit = errors.New("badge limit reached")
+	// ErrBadgeTaken is returned when a badge name collides (case-insensitive).
+	ErrBadgeTaken = errors.New("badge name taken")
 	// ErrProtectedTarget is returned when an action targets the owner account.
 	ErrProtectedTarget = errors.New("protected target")
 )
 
 // MaxTitles is the hard cap on the site title library (SPEC §3.9).
-const MaxTitles = 50
+// MaxBadges is the matching cap for the badge library (SPEC §3.19).
+const (
+	MaxTitles = 50
+	MaxBadges = 50
+)
 
 // TitleStat is a title plus its grant / wearing counters.
 type TitleStat struct {
@@ -31,9 +39,16 @@ type TitleStat struct {
 	Wearing int // users currently wearing it
 }
 
+// BadgeStat is a badge plus its grant / wearing counters.
+type BadgeStat struct {
+	Badge
+	Holders int
+	Wearing int
+}
+
 // ListTitlesWithStats returns the full title library ordered by id.
 func ListTitlesWithStats(ctx context.Context, sqlDB *sql.DB) ([]TitleStat, error) {
-	rows, err := sqlDB.QueryContext(ctx, `SELECT t.id, t.name, t.color, t.created_at, t.updated_at,
+	rows, err := sqlDB.QueryContext(ctx, `SELECT t.id, t.name, t.color, t.icon, t.created_at, t.updated_at,
 		(SELECT COUNT(*) FROM user_titles ut WHERE ut.title_id = t.id),
 		(SELECT COUNT(*) FROM users u WHERE u.title_id = t.id)
 		FROM titles t ORDER BY t.id`)
@@ -44,7 +59,28 @@ func ListTitlesWithStats(ctx context.Context, sqlDB *sql.DB) ([]TitleStat, error
 	var out []TitleStat
 	for rows.Next() {
 		var s TitleStat
-		if err := rows.Scan(&s.ID, &s.Name, &s.Color, &s.CreatedAt, &s.UpdatedAt, &s.Holders, &s.Wearing); err != nil {
+		if err := rows.Scan(&s.ID, &s.Name, &s.Color, &s.Icon, &s.CreatedAt, &s.UpdatedAt, &s.Holders, &s.Wearing); err != nil {
+			return nil, err
+		}
+		out = append(out, s)
+	}
+	return out, rows.Err()
+}
+
+// ListBadgesWithStats returns the full badge library ordered by id.
+func ListBadgesWithStats(ctx context.Context, sqlDB *sql.DB) ([]BadgeStat, error) {
+	rows, err := sqlDB.QueryContext(ctx, `SELECT b.id, b.name, b.color, b.icon, b.created_at, b.updated_at,
+		(SELECT COUNT(*) FROM user_badges ub WHERE ub.badge_id = b.id),
+		(SELECT COUNT(*) FROM users u WHERE u.badge_id = b.id)
+		FROM badges b ORDER BY b.id`)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	var out []BadgeStat
+	for rows.Next() {
+		var s BadgeStat
+		if err := rows.Scan(&s.ID, &s.Name, &s.Color, &s.Icon, &s.CreatedAt, &s.UpdatedAt, &s.Holders, &s.Wearing); err != nil {
 			return nil, err
 		}
 		out = append(out, s)
@@ -63,8 +99,20 @@ func titleNameTaken(ctx context.Context, tx *sql.Tx, name string, excludeID int6
 	return n > 0, err
 }
 
+func badgeNameTaken(ctx context.Context, tx *sql.Tx, name string, excludeID int64) (bool, error) {
+	var n int
+	var err error
+	if excludeID > 0 {
+		err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM badges WHERE name = ? COLLATE NOCASE AND id <> ?`, name, excludeID).Scan(&n)
+	} else {
+		err = tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM badges WHERE name = ? COLLATE NOCASE`, name).Scan(&n)
+	}
+	return n > 0, err
+}
+
 // CreateTitle inserts a title after enforcing the 50-title cap and unique name.
-func CreateTitle(ctx context.Context, sqlDB *sql.DB, name, color string) (int64, error) {
+// icon is an optional, server-validated built-in sprite key ("" = none).
+func CreateTitle(ctx context.Context, sqlDB *sql.DB, name, color, icon string) (int64, error) {
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -85,8 +133,8 @@ func CreateTitle(ctx context.Context, sqlDB *sql.DB, name, color string) (int64,
 		return 0, ErrTitleTaken
 	}
 	now := db.Now()
-	res, err := tx.ExecContext(ctx, `INSERT INTO titles (name, color, created_at, updated_at) VALUES (?, ?, ?, ?)`,
-		name, color, now, now)
+	res, err := tx.ExecContext(ctx, `INSERT INTO titles (name, color, icon, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+		name, color, icon, now, now)
 	if err != nil {
 		return 0, err
 	}
@@ -100,8 +148,9 @@ func CreateTitle(ctx context.Context, sqlDB *sql.DB, name, color string) (int64,
 	return id, nil
 }
 
-// UpdateTitle renames / recolours a title. Name collisions (other rows) fail.
-func UpdateTitle(ctx context.Context, sqlDB *sql.DB, id int64, name, color string) error {
+// UpdateTitle renames / recolours a title and updates its optional icon.
+// Name collisions (other rows) fail.
+func UpdateTitle(ctx context.Context, sqlDB *sql.DB, id int64, name, color, icon string) error {
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
@@ -121,8 +170,8 @@ func UpdateTitle(ctx context.Context, sqlDB *sql.DB, id int64, name, color strin
 	if taken {
 		return ErrTitleTaken
 	}
-	if _, err := tx.ExecContext(ctx, `UPDATE titles SET name = ?, color = ?, updated_at = ? WHERE id = ?`,
-		name, color, db.Now(), id); err != nil {
+	if _, err := tx.ExecContext(ctx, `UPDATE titles SET name = ?, color = ?, icon = ?, updated_at = ? WHERE id = ?`,
+		name, color, icon, db.Now(), id); err != nil {
 		return err
 	}
 	return tx.Commit()
@@ -256,6 +305,211 @@ func SetUserWornTitle(ctx context.Context, sqlDB *sql.DB, userID, titleID int64)
 		wear = sql.NullInt64{Int64: titleID, Valid: true}
 	}
 	res, err := sqlDB.ExecContext(ctx, `UPDATE users SET title_id = ?, updated_at = ? WHERE id = ?`, wear, db.Now(), userID)
+	if err != nil {
+		return err
+	}
+	n, err := res.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if n == 0 {
+		return ErrNotFound
+	}
+	return nil
+}
+
+// CreateBadge inserts a badge after enforcing the 50-badge cap and unique name.
+func CreateBadge(ctx context.Context, sqlDB *sql.DB, name, color, icon string) (int64, error) {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var count int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM badges`).Scan(&count); err != nil {
+		return 0, err
+	}
+	if count >= MaxBadges {
+		return 0, ErrBadgeLimit
+	}
+	taken, err := badgeNameTaken(ctx, tx, name, 0)
+	if err != nil {
+		return 0, err
+	}
+	if taken {
+		return 0, ErrBadgeTaken
+	}
+	now := db.Now()
+	res, err := tx.ExecContext(ctx, `INSERT INTO badges (name, color, icon, created_at, updated_at) VALUES (?, ?, ?, ?, ?)`,
+		name, color, icon, now, now)
+	if err != nil {
+		return 0, err
+	}
+	id, err := res.LastInsertId()
+	if err != nil {
+		return 0, err
+	}
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return id, nil
+}
+
+// UpdateBadge renames / recolours a badge and updates its optional icon.
+func UpdateBadge(ctx context.Context, sqlDB *sql.DB, id int64, name, color, icon string) error {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM badges WHERE id = ?`, id).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return ErrNotFound
+	}
+	taken, err := badgeNameTaken(ctx, tx, name, id)
+	if err != nil {
+		return err
+	}
+	if taken {
+		return ErrBadgeTaken
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE badges SET name = ?, color = ?, icon = ?, updated_at = ? WHERE id = ?`,
+		name, color, icon, db.Now(), id); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// DeleteBadge removes a badge and, in the same transaction, clears every grant
+// and every wearer's badge_id. Returns the deleted badge name.
+func DeleteBadge(ctx context.Context, sqlDB *sql.DB, id int64) (string, error) {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return "", err
+	}
+	defer tx.Rollback()
+	var name string
+	err = tx.QueryRowContext(ctx, `SELECT name FROM badges WHERE id = ?`, id).Scan(&name)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", ErrNotFound
+	}
+	if err != nil {
+		return "", err
+	}
+	now := db.Now()
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET badge_id = NULL, updated_at = ? WHERE badge_id = ?`, now, id); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_badges WHERE badge_id = ?`, id); err != nil {
+		return "", err
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM badges WHERE id = ?`, id); err != nil {
+		return "", err
+	}
+	if err := tx.Commit(); err != nil {
+		return "", err
+	}
+	return name, nil
+}
+
+// GrantBadgeToAllUsers grants one badge to every existing user without
+// touching anyone's currently worn badge. Returns the number of new grants.
+func GrantBadgeToAllUsers(ctx context.Context, sqlDB *sql.DB, badgeID, grantedBy int64) (int, error) {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return 0, err
+	}
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM badges WHERE id = ?`, badgeID).Scan(&exists); err != nil {
+		return 0, err
+	}
+	if exists == 0 {
+		return 0, ErrNotFound
+	}
+	var by any
+	if grantedBy > 0 {
+		by = grantedBy
+	}
+	res, err := tx.ExecContext(ctx, `INSERT OR IGNORE INTO user_badges (user_id, badge_id, granted_at, granted_by)
+		SELECT id, ?, ?, ? FROM users`, badgeID, db.Now(), by)
+	if err != nil {
+		return 0, err
+	}
+	n, _ := res.RowsAffected()
+	if err := tx.Commit(); err != nil {
+		return 0, err
+	}
+	return int(n), nil
+}
+
+// SaveUserBadges replaces a user's granted badges and worn badge atomically.
+// A worn badge outside the granted set is cleared automatically.
+func SaveUserBadges(ctx context.Context, sqlDB *sql.DB, userID int64, badgeIDs []int64, wearBadgeID, grantedBy int64) error {
+	tx, err := sqlDB.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	var exists int
+	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE id = ?`, userID).Scan(&exists); err != nil {
+		return err
+	}
+	if exists == 0 {
+		return ErrNotFound
+	}
+	seen := map[int64]bool{}
+	clean := make([]int64, 0, len(badgeIDs))
+	for _, id := range badgeIDs {
+		if id <= 0 || seen[id] {
+			continue
+		}
+		seen[id] = true
+		var one int
+		terr := tx.QueryRowContext(ctx, `SELECT 1 FROM badges WHERE id = ?`, id).Scan(&one)
+		if errors.Is(terr, sql.ErrNoRows) {
+			return ErrNotFound
+		}
+		if terr != nil {
+			return terr
+		}
+		clean = append(clean, id)
+	}
+	if _, err := tx.ExecContext(ctx, `DELETE FROM user_badges WHERE user_id = ?`, userID); err != nil {
+		return err
+	}
+	var by any
+	if grantedBy > 0 {
+		by = grantedBy
+	}
+	now := db.Now()
+	for _, id := range clean {
+		if _, err := tx.ExecContext(ctx, `INSERT INTO user_badges (user_id, badge_id, granted_at, granted_by) VALUES (?, ?, ?, ?)`,
+			userID, id, now, by); err != nil {
+			return err
+		}
+	}
+	var wear sql.NullInt64
+	if wearBadgeID > 0 && seen[wearBadgeID] {
+		wear = sql.NullInt64{Int64: wearBadgeID, Valid: true}
+	}
+	if _, err := tx.ExecContext(ctx, `UPDATE users SET badge_id = ?, updated_at = ? WHERE id = ?`, wear, now, userID); err != nil {
+		return err
+	}
+	return tx.Commit()
+}
+
+// SetUserWornBadge sets (or clears, when badgeID == 0) the badge a user wears.
+// Permission checks (granted / owner) belong to the HTTP layer.
+func SetUserWornBadge(ctx context.Context, sqlDB *sql.DB, userID, badgeID int64) error {
+	var wear sql.NullInt64
+	if badgeID > 0 {
+		wear = sql.NullInt64{Int64: badgeID, Valid: true}
+	}
+	res, err := sqlDB.ExecContext(ctx, `UPDATE users SET badge_id = ?, updated_at = ? WHERE id = ?`, wear, db.Now(), userID)
 	if err != nil {
 		return err
 	}
@@ -411,6 +665,7 @@ func DeleteUserCascade(ctx context.Context, sqlDB *sql.DB, targetID int64) (user
 		`DELETE FROM memo_images WHERE user_id = ?`,
 		`DELETE FROM memos WHERE user_id = ?`,
 		`DELETE FROM user_titles WHERE user_id = ?`,
+		`DELETE FROM user_badges WHERE user_id = ?`,
 		`DELETE FROM sessions WHERE user_id = ?`,
 		`DELETE FROM api_tokens WHERE user_id = ?`,
 		`DELETE FROM users WHERE id = ?`,

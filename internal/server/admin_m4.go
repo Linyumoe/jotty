@@ -95,6 +95,14 @@ type exportTitle struct {
 	ID    int64  `json:"id"`
 	Name  string `json:"name"`
 	Color string `json:"color"`
+	Icon  string `json:"icon,omitempty"`
+}
+
+type exportBadge struct {
+	ID    int64  `json:"id"`
+	Name  string `json:"name"`
+	Color string `json:"color"`
+	Icon  string `json:"icon,omitempty"`
 }
 
 type exportUser struct {
@@ -106,6 +114,8 @@ type exportUser struct {
 	CreatedAt     string        `json:"created_at"`
 	CurrentTitle  *exportTitle  `json:"current_title"`
 	GrantedTitles []exportTitle `json:"granted_titles"`
+	CurrentBadge  *exportBadge  `json:"current_badge"`
+	GrantedBadges []exportBadge `json:"granted_badges"`
 }
 
 type exportAuthor struct {
@@ -254,15 +264,26 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 			Status:        u.Status,
 			CreatedAt:     u.CreatedAt,
 			GrantedTitles: []exportTitle{},
+			GrantedBadges: []exportBadge{},
 		}
 		if u.TitleID.Valid {
 			if t, terr := store.GetTitleByID(ctx, sqlDB, u.TitleID.Int64); terr == nil {
-				eu.CurrentTitle = &exportTitle{ID: t.ID, Name: t.Name, Color: t.Color}
+				eu.CurrentTitle = &exportTitle{ID: t.ID, Name: t.Name, Color: t.Color, Icon: t.Icon}
 			}
 		}
 		if granted, gerr := store.ListGrantedTitles(ctx, sqlDB, u.ID); gerr == nil {
 			for _, t := range granted {
-				eu.GrantedTitles = append(eu.GrantedTitles, exportTitle{ID: t.ID, Name: t.Name, Color: t.Color})
+				eu.GrantedTitles = append(eu.GrantedTitles, exportTitle{ID: t.ID, Name: t.Name, Color: t.Color, Icon: t.Icon})
+			}
+		}
+		if u.BadgeID.Valid {
+			if b, berr := store.GetBadgeByID(ctx, sqlDB, u.BadgeID.Int64); berr == nil {
+				eu.CurrentBadge = &exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon}
+			}
+		}
+		if granted, gerr := store.ListGrantedBadges(ctx, sqlDB, u.ID); gerr == nil {
+			for _, b := range granted {
+				eu.GrantedBadges = append(eu.GrantedBadges, exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon})
 			}
 		}
 		exports = append(exports, eu)

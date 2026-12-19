@@ -435,7 +435,7 @@ var pageTemplates = []string{
 	"home", "detail", "profile", "login", "register", "recover",
 	"settings", "install", "error",
 	"admin_dashboard", "admin_site", "admin_appearance", "admin_storage", "admin_members",
-	"admin_titles", "admin_notes", "admin_recycle", "admin_export", "admin_logs", "admin_system",
+	"admin_titles", "admin_badges", "admin_notes", "admin_recycle", "admin_export", "admin_logs", "admin_system",
 	"recycle", "timeline_batch",
 }
 
@@ -474,12 +474,19 @@ func (a *App) loadTemplates() error {
 			}
 			return "自动"
 		},
-		"join":           strings.Join,
-		"homeFilterURL3": func(q, tag, date string) string { return homeFilterURL3(q, tag, date) },
-		"homeFilterURL4": func(q, tag, date, month string) string { return homeFilterURL4(q, tag, date, month) },
-		"hasPrefix":      strings.HasPrefix,
-		"lower":          strings.ToLower,
-		"upper":          strings.ToUpper,
+		"badgeClass": func(c string) string {
+			if !ValidTitleColor(c) {
+				return "badge-chip--auto"
+			}
+			return "badge-chip--" + c
+		},
+		"badgeIconOptions": func() []BadgeIconOption { return BadgeIconOptions },
+		"join":             strings.Join,
+		"homeFilterURL3":   func(q, tag, date string) string { return homeFilterURL3(q, tag, date) },
+		"homeFilterURL4":   func(q, tag, date, month string) string { return homeFilterURL4(q, tag, date, month) },
+		"hasPrefix":        strings.HasPrefix,
+		"lower":            strings.ToLower,
+		"upper":            strings.ToUpper,
 		"dict": func(kv ...any) map[string]any {
 			m := map[string]any{}
 			for i := 0; i+1 < len(kv); i += 2 {
@@ -574,6 +581,12 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 		if base.Viewer.Title != nil {
 			boot.Viewer.TitleName = base.Viewer.Title.Name
 			boot.Viewer.TitleColor = base.Viewer.Title.Color
+			boot.Viewer.TitleIcon = base.Viewer.Title.Icon
+		}
+		if base.Viewer.Badge != nil {
+			boot.Viewer.BadgeName = base.Viewer.Badge.Name
+			boot.Viewer.BadgeColor = base.Viewer.Badge.Color
+			boot.Viewer.BadgeIcon = base.Viewer.Badge.Icon
 		}
 	}
 
@@ -1022,6 +1035,7 @@ func (a *App) buildRouter() http.Handler {
 	r.Post("/settings/username", a.handleSettingsUsername)
 	r.Post("/settings/password", a.handleSettingsPassword)
 	r.Post("/settings/title", a.handleSettingsTitle)
+	r.Post("/settings/badge", a.handleSettingsBadge)
 	r.Get("/recycle", a.handleRecycle)
 	r.Post("/recycle/action", a.handleRecycleAction)
 	r.Post("/settings/tokens", a.handleSettingsTokenCreate)
@@ -1057,6 +1071,8 @@ func (a *App) buildRouter() http.Handler {
 		ar.Post("/members/token", a.handleAdminMemberTokenCreate)
 		ar.Get("/titles", a.handleAdminTitles)
 		ar.Post("/titles/action", a.handleAdminTitlesAction)
+		ar.Get("/badges", a.handleAdminBadges)
+		ar.Post("/badges/action", a.handleAdminBadgesAction)
 		ar.Get("/notes", a.handleAdminNotes)
 		ar.Post("/notes/action", a.handleAdminNotesAction)
 		ar.Get("/recycle", a.handleAdminRecycle)

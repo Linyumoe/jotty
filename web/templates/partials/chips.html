@@ -1,0 +1,8 @@
+{{/* v0.25.0 identity chips. An empty Icon must produce NO <svg>/icon node at
+     all — only the coloured text chip. Never add a placeholder or default dot. */}}
+{{define "title_chip"}}
+{{if .}}<span class="title-chip {{.Class}}" title="头衔：{{.Name}}" aria-label="头衔：{{.Name}}">{{if .Icon}}{{icon .Icon "icon--xs title-chip__icon"}}{{end}}<span class="title-chip__text">{{.Name}}</span></span>{{end}}
+{{end}}
+{{define "badge_chip"}}
+{{if .}}<span class="badge-chip {{.Class}}" title="徽标：{{.Name}}" aria-label="徽标：{{.Name}}">{{if .Icon}}{{icon .Icon "icon--xs badge-chip__icon"}}{{end}}<span class="badge-chip__text">{{.Name}}</span></span>{{end}}
+{{end}}

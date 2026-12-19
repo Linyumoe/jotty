@@ -36,7 +36,7 @@ func m4CreateUser(t *testing.T, app *App, username, display, password string) *s
 
 func m4CreateTitle(t *testing.T, app *App, name, color string) int64 {
 	t.Helper()
-	id, err := store.CreateTitle(context.Background(), app.DB(), name, color)
+	id, err := store.CreateTitle(context.Background(), app.DB(), name, color, "")
 	if err != nil {
 		t.Fatalf("CreateTitle %s: %v", name, err)
 	}
@@ -915,13 +915,13 @@ func TestM4AdminAccessControl(t *testing.T) {
 	m2Login(t, userClient, base, "alice", "AlicePass123")
 	csrf := m4CSRF(t, userClient, base)
 
-	for _, path := range []string{"/admin", "/admin/site", "/admin/appearance", "/admin/storage", "/admin/members", "/admin/titles", "/admin/notes", "/admin/export", "/admin/logs", "/admin/system"} {
+	for _, path := range []string{"/admin", "/admin/site", "/admin/appearance", "/admin/storage", "/admin/members", "/admin/titles", "/admin/badges", "/admin/notes", "/admin/export", "/admin/logs", "/admin/system"} {
 		resp, _ := getPage(t, userClient, base+path)
 		if resp.StatusCode != http.StatusForbidden {
 			t.Errorf("member GET %s = %d, want 403", path, resp.StatusCode)
 		}
 	}
-	for _, path := range []string{"/admin/site", "/admin/appearance", "/admin/storage", "/admin/members/action", "/admin/titles/action", "/admin/notes/action", "/admin/export", "/admin/system/listen"} {
+	for _, path := range []string{"/admin/site", "/admin/appearance", "/admin/storage", "/admin/members/action", "/admin/titles/action", "/admin/badges/action", "/admin/notes/action", "/admin/export", "/admin/system/listen"} {
 		resp, _ := postForm(t, userClient, base+path, url.Values{"_csrf": {csrf}, "action": {"create"}})
 		if resp.StatusCode != http.StatusForbidden {
 			t.Errorf("member POST %s = %d, want 403", path, resp.StatusCode)

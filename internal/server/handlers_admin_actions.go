@@ -28,9 +28,20 @@ func memberErrCode(err error) string {
 		return "title_taken"
 	case errors.Is(err, store.ErrTitleLimit):
 		return "title_limit"
+	case errors.Is(err, store.ErrBadgeTaken):
+		return "badge_taken"
+	case errors.Is(err, store.ErrBadgeLimit):
+		return "badge_limit"
 	default:
 		return "member_error"
 	}
+}
+
+func iconText(icon string) string {
+	if icon == "" {
+		return "无"
+	}
+	return icon
 }
 
 // handleAdminMembersAction handles POST /admin/members/action.
@@ -166,6 +177,29 @@ func (a *App) handleAdminMembersAction(w http.ResponseWriter, r *http.Request) {
 		a.adminLog(r, "member.titles", fmt.Sprintf("更新成员 @%s（ID #%d）头衔授予（%d 个），当前佩戴：%s", target.Username, targetID, len(ids), wearText))
 		redirect("granted")
 
+	case "badges":
+		ids, ok := parseIDCSV(r.PostFormValue("granted"))
+		if !ok {
+			redirect("badges_invalid")
+			return
+		}
+		wear, _ := strconv.ParseInt(strings.TrimSpace(r.PostFormValue("badge_id")), 10, 64)
+		if wear < 0 {
+			wear = 0
+		}
+		if err := store.SaveUserBadges(r.Context(), sqlDB, targetID, ids, wear, owner.ID); err != nil {
+			redirect(memberErrCode(err))
+			return
+		}
+		wearText := "不佩戴"
+		if wear > 0 {
+			if b, err := store.GetBadgeByID(r.Context(), sqlDB, wear); err == nil {
+				wearText = b.Name
+			}
+		}
+		a.adminLog(r, "member.badges", fmt.Sprintf("更新成员 @%s（ID #%d）徽标授予（%d 个），当前佩戴：%s", target.Username, targetID, len(ids), wearText))
+		redirect("badges_granted")
+
 	default:
 		redirect("member_error")
 	}
@@ -201,8 +235,13 @@ func (a *App) handleAdminTitlesAction(w http.ResponseWriter, r *http.Request) {
 			redirect("title_invalid")
 			return
 		}
+		icon := strings.TrimSpace(r.PostFormValue("icon"))
+		if !ValidBadgeIcon(icon) {
+			redirect("title_invalid")
+			return
+		}
 		if action == "create" {
-			newID, err := store.CreateTitle(r.Context(), sqlDB, name, color)
+			newID, err := store.CreateTitle(r.Context(), sqlDB, name, color, icon)
 			if err != nil {
 				if errors.Is(err, store.ErrTitleTaken) {
 					redirect("title_taken")
@@ -213,7 +252,7 @@ func (a *App) handleAdminTitlesAction(w http.ResponseWriter, r *http.Request) {
 				}
 				return
 			}
-			a.adminLog(r, "title.create", fmt.Sprintf("新建头衔「%s」（%s，ID #%d）", name, color, newID))
+			a.adminLog(r, "title.create", fmt.Sprintf("新建头衔「%s」（%s，图标：%s，ID #%d）", name, color, iconText(icon), newID))
 			redirect("titles_saved")
 			return
 		}
@@ -221,7 +260,7 @@ func (a *App) handleAdminTitlesAction(w http.ResponseWriter, r *http.Request) {
 			redirect("title_invalid")
 			return
 		}
-		if err := store.UpdateTitle(r.Context(), sqlDB, id, name, color); err != nil {
+		if err := store.UpdateTitle(r.Context(), sqlDB, id, name, color, icon); err != nil {
 			switch {
 			case errors.Is(err, store.ErrTitleTaken):
 				redirect("title_taken")
@@ -232,7 +271,7 @@ func (a *App) handleAdminTitlesAction(w http.ResponseWriter, r *http.Request) {
 			}
 			return
 		}
-		a.adminLog(r, "title.update", fmt.Sprintf("编辑头衔 ID #%d 为「%s」（%s）", id, name, color))
+		a.adminLog(r, "title.update", fmt.Sprintf("编辑头衔 ID #%d 为「%s」（%s，图标：%s）", id, name, color, iconText(icon)))
 		redirect("titles_updated")
 
 	case "delete":
@@ -275,6 +314,120 @@ func (a *App) handleAdminTitlesAction(w http.ResponseWriter, r *http.Request) {
 
 	default:
 		redirect("title_invalid")
+	}
+}
+
+// handleAdminBadgesAction handles POST /admin/badges/action (owner-only badge
+// library CRUD + grant-all). Every branch runs behind mwOwner and CSRF.
+func (a *App) handleAdminBadgesAction(w http.ResponseWriter, r *http.Request) {
+	_ = r.ParseForm()
+	owner := userFromCtx(r)
+	sqlDB := a.DB()
+	redirect := func(code string) {
+		http.Redirect(w, r, "/admin/badges?ok="+code, http.StatusSeeOther)
+	}
+	if owner == nil || !owner.IsOwner() || sqlDB == nil {
+		redirect("badge_invalid")
+		return
+	}
+	action := strings.TrimSpace(r.PostFormValue("action"))
+	id, _ := strconv.ParseInt(strings.TrimSpace(r.PostFormValue("id")), 10, 64)
+
+	switch action {
+	case "create", "update":
+		name, err := auth.ValidateTitleName(r.PostFormValue("name"))
+		if err != nil {
+			redirect("badge_invalid")
+			return
+		}
+		color := strings.TrimSpace(r.PostFormValue("color"))
+		if color == "" {
+			color = "auto"
+		}
+		if !ValidTitleColor(color) {
+			redirect("badge_invalid")
+			return
+		}
+		icon := strings.TrimSpace(r.PostFormValue("icon"))
+		if !ValidBadgeIcon(icon) {
+			redirect("badge_invalid")
+			return
+		}
+		if action == "create" {
+			newID, err := store.CreateBadge(r.Context(), sqlDB, name, color, icon)
+			if err != nil {
+				switch {
+				case errors.Is(err, store.ErrBadgeTaken):
+					redirect("badge_taken")
+				case errors.Is(err, store.ErrBadgeLimit):
+					redirect("badge_limit")
+				default:
+					redirect("badge_error")
+				}
+				return
+			}
+			a.adminLog(r, "badge.create", fmt.Sprintf("新建徽标「%s」（%s，图标：%s，ID #%d）", name, color, iconText(icon), newID))
+			redirect("badges_saved")
+			return
+		}
+		if id <= 0 {
+			redirect("badge_invalid")
+			return
+		}
+		if err := store.UpdateBadge(r.Context(), sqlDB, id, name, color, icon); err != nil {
+			switch {
+			case errors.Is(err, store.ErrBadgeTaken):
+				redirect("badge_taken")
+			case errors.Is(err, store.ErrNotFound):
+				redirect("badge_missing")
+			default:
+				redirect("badge_error")
+			}
+			return
+		}
+		a.adminLog(r, "badge.update", fmt.Sprintf("编辑徽标 ID #%d 为「%s」（%s，图标：%s）", id, name, color, iconText(icon)))
+		redirect("badges_updated")
+
+	case "delete":
+		if id <= 0 {
+			redirect("badge_invalid")
+			return
+		}
+		name, err := store.DeleteBadge(r.Context(), sqlDB, id)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				redirect("badge_missing")
+			} else {
+				redirect("badge_error")
+			}
+			return
+		}
+		a.adminLog(r, "badge.delete", fmt.Sprintf("删除徽标「%s」（ID #%d），并清理全部授予与佩戴状态", name, id))
+		redirect("badges_deleted")
+
+	case "grant_all":
+		if id <= 0 {
+			redirect("badge_invalid")
+			return
+		}
+		n, err := store.GrantBadgeToAllUsers(r.Context(), sqlDB, id, owner.ID)
+		if err != nil {
+			if errors.Is(err, store.ErrNotFound) {
+				redirect("badge_missing")
+			} else {
+				redirect("badge_error")
+			}
+			return
+		}
+		name := ""
+		if b, err := store.GetBadgeByID(r.Context(), sqlDB, id); err == nil {
+			name = b.Name
+		}
+		a.adminLog(r, "badge.grant_all", fmt.Sprintf("将徽标「%s」（ID #%d）授予全体现有用户：新增 %d 条授予", name, id, n))
+		redirect("badge_granted")
+
+	default:
+		redirect("badge_invalid")
 	}
 }
 

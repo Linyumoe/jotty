@@ -275,7 +275,12 @@ func (a *App) handleProfile(w http.ResponseWriter, r *http.Request) {
 		}
 		if realUser.TitleID.Valid && a.DB() != nil {
 			if t, err := store.GetTitleByID(r.Context(), a.DB(), realUser.TitleID.Int64); err == nil {
-				av.Title = &TitleView{ID: t.ID, Name: t.Name, Color: t.Color}
+				av.Title = &TitleView{ID: t.ID, Name: t.Name, Color: t.Color, Icon: t.Icon}
+			}
+		}
+		if realUser.BadgeID.Valid && a.DB() != nil {
+			if b, err := store.GetBadgeByID(r.Context(), a.DB(), realUser.BadgeID.Int64); err == nil {
+				av.Badge = &BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon}
 			}
 		}
 		author = av

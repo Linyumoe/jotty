@@ -76,6 +76,7 @@ var migrations = []migration{
 	{version: 1, statements: migrationV1},
 	{version: 2, statements: migrationV2Statements, run: migrationV2Run},
 	{version: 3, statements: migrationV3Statements},
+	{version: 4, statements: migrationV4Statements},
 }
 
 // Migrate applies all pending migrations in ascending order, each inside its own transaction.
@@ -277,6 +278,30 @@ var migrationV2Statements = []string{
 // newly created tokens get the scopes selected at creation.
 var migrationV3Statements = []string{
 	`ALTER TABLE api_tokens ADD COLUMN scopes TEXT NOT NULL DEFAULT 'memos:write'`,
+}
+
+// migrationV4 adds an optional built-in icon to titles and introduces the
+// badge library (v0.25.0, SPEC §3.19). badges and user_badges mirror the
+// existing title grant model; users.badge_id is the single worn badge.
+var migrationV4Statements = []string{
+	`ALTER TABLE titles ADD COLUMN icon TEXT NOT NULL DEFAULT ''`,
+	`CREATE TABLE badges (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+		color TEXT NOT NULL DEFAULT 'auto' CHECK (color IN ('auto','primary','secondary','tertiary','rose','amber','emerald','sky','violet')),
+		icon TEXT NOT NULL DEFAULT '',
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE user_badges (
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		badge_id INTEGER NOT NULL REFERENCES badges(id) ON DELETE CASCADE,
+		granted_at TEXT NOT NULL,
+		granted_by INTEGER NULL REFERENCES users(id) ON DELETE SET NULL,
+		PRIMARY KEY (user_id, badge_id)
+	)`,
+	`CREATE INDEX idx_user_badges_badge ON user_badges(badge_id)`,
+	`ALTER TABLE users ADD COLUMN badge_id INTEGER NULL REFERENCES badges(id) ON DELETE SET NULL`,
 }
 
 type memoTagFix struct {

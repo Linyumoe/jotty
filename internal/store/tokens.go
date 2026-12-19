@@ -210,12 +210,12 @@ func ResolveAPIToken(ctx context.Context, sqlDB *sql.DB, tokenHash string) (*API
 	var scopes string
 	err := sqlDB.QueryRowContext(ctx, `SELECT t.id, t.user_id, t.name, t.token_prefix, t.scopes, t.last_used_at, t.revoked_at, t.created_at,
 			u.id, u.username, u.display_name, u.password_hash, u.role, u.status, u.must_change_password,
-			u.storage_quota_bytes, u.avatar_key, u.avatar_updated_at, u.title_id, u.created_at, u.updated_at, u.last_login_at
+			u.storage_quota_bytes, u.avatar_key, u.avatar_updated_at, u.title_id, u.badge_id, u.created_at, u.updated_at, u.last_login_at
 		FROM api_tokens t JOIN users u ON u.id = t.user_id
 		WHERE t.token_hash = ? AND t.revoked_at IS NULL AND u.status = 'active'`, tokenHash).
 		Scan(&t.ID, &t.UserID, &t.Name, &t.TokenPrefix, &scopes, &t.LastUsedAt, &t.RevokedAt, &t.CreatedAt,
 			&u.ID, &u.Username, &u.DisplayName, &u.PasswordHash, &u.Role, &u.Status, &mustChange,
-			&u.StorageQuotaBytes, &u.AvatarKey, &u.AvatarUpdatedAt, &u.TitleID, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt)
+			&u.StorageQuotaBytes, &u.AvatarKey, &u.AvatarUpdatedAt, &u.TitleID, &u.BadgeID, &u.CreatedAt, &u.UpdatedAt, &u.LastLoginAt)
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, nil, ErrNotFound
 	}

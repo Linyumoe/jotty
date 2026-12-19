@@ -376,6 +376,8 @@ type SettingsPage struct {
 	PageBase
 	GrantedTitles   []TitleView
 	CurrentTitleID  int64
+	GrantedBadges   []BadgeView
+	CurrentBadgeID  int64
 	QuotaBytes      int64
 	UsedBytes       int64
 	UsedText        string
@@ -405,7 +407,8 @@ func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]stri
 	}
 	flashKind := "success"
 	switch okCode {
-	case "token_name_invalid", "token_limit", "token_missing", "token_error", "token_scope_invalid":
+	case "token_name_invalid", "token_limit", "token_missing", "token_error", "token_scope_invalid",
+		"badge_invalid", "badge_limit", "badge_missing", "badge_error", "badges_invalid":
 		flashKind = "error"
 	}
 	page := &SettingsPage{
@@ -440,13 +443,28 @@ func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]stri
 			if list, err := store.ListTitles(r.Context(), a.DB()); err == nil {
 				granted = nil
 				for _, t := range list {
-					granted = append(granted, TitleView{ID: t.ID, Name: t.Name, Color: t.Color})
+					granted = append(granted, TitleView{ID: t.ID, Name: t.Name, Color: t.Color, Icon: t.Icon})
 				}
 			}
 		}
 		page.GrantedTitles = granted
 		if viewer.Title != nil {
 			page.CurrentTitleID = viewer.Title.ID
+		}
+		// Badges follow the same rule: granted-only for members, full library
+		// for the owner. Icon is a validated built-in sprite key or "".
+		grantedBadges := viewer.GrantedBadges
+		if viewer.IsOwner {
+			if list, err := store.ListBadges(r.Context(), a.DB()); err == nil {
+				grantedBadges = nil
+				for _, b := range list {
+					grantedBadges = append(grantedBadges, BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon})
+				}
+			}
+		}
+		page.GrantedBadges = grantedBadges
+		if viewer.Badge != nil {
+			page.CurrentBadgeID = viewer.Badge.ID
 		}
 		// M5: own API tokens + one-time reveal + own recycle bin count.
 		if sqlDB := a.DB(); sqlDB != nil {
@@ -682,11 +700,96 @@ func (a *App) handleSettingsTitle(w http.ResponseWriter, r *http.Request) {
 	if title != nil {
 		detail = "佩戴头衔「" + title.Name + "」（ID #" + strconv.FormatInt(title.ID, 10) + "）"
 		resp["message"] = "已佩戴头衔「" + title.Name + "」"
-		resp["title"] = map[string]any{"id": title.ID, "name": title.Name, "color": title.Color}
+		resp["title"] = map[string]any{"id": title.ID, "name": title.Name, "color": title.Color, "icon": title.Icon}
 	} else {
 		resp["title"] = nil
 	}
 	_ = store.InsertAdminLog(r.Context(), sqlDB, u.ID, "title.wear", detail, a.clientIP(r))
+	writeJSON(w, http.StatusOK, resp)
+}
+
+// handleSettingsBadge saves the single badge a user wears (POST /settings/badge).
+// Regular users may only wear granted badges; the owner may wear any badge.
+// Switching is limited to 20/hour per user and every change is audited.
+func (a *App) handleSettingsBadge(w http.ResponseWriter, r *http.Request) {
+	u := userFromCtx(r)
+	if u == nil {
+		if wantsJSON(r) {
+			writeJSON(w, http.StatusUnauthorized, map[string]any{"ok": false, "message": "请先登录"})
+			return
+		}
+		http.Redirect(w, r, "/login?next=/settings", http.StatusFound)
+		return
+	}
+	_ = r.ParseForm()
+	sqlDB := a.DB()
+	if sqlDB == nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": "数据库尚未初始化"})
+		return
+	}
+	raw := strings.TrimSpace(r.PostFormValue("badge_id"))
+	badgeID := int64(0)
+	if raw != "" && raw != "0" {
+		n, err := strconv.ParseInt(raw, 10, 64)
+		if err != nil || n < 0 {
+			writeJSON(w, http.StatusBadRequest, map[string]any{"ok": false, "message": "徽标参数无效"})
+			return
+		}
+		badgeID = n
+	}
+	allowed, _, retryAfter, rlErr := store.HitRateLimit(r.Context(), sqlDB,
+		"badgewear:u:"+strconv.FormatInt(u.ID, 10), time.Hour, 20, time.Now())
+	if rlErr != nil || !allowed {
+		if !allowed {
+			w.Header().Set("Retry-After", formatRetryAfter(retryAfter))
+		}
+		writeJSON(w, http.StatusTooManyRequests, map[string]any{"ok": false, "message": "徽标切换过于频繁，请稍后再试"})
+		return
+	}
+	var badge *store.Badge
+	if badgeID > 0 {
+		b, berr := store.GetBadgeByID(r.Context(), sqlDB, badgeID)
+		if berr != nil {
+			// A stale/deleted badge falls back to "not wearing" automatically.
+			_ = store.SetUserWornBadge(r.Context(), sqlDB, u.ID, 0)
+			writeJSON(w, http.StatusOK, map[string]any{
+				"ok": true, "badgeId": 0, "badge": nil, "cleared": true,
+				"message": "该徽标已失效，已恢复为不显示",
+			})
+			return
+		}
+		badge = b
+		if !u.IsOwner() {
+			granted, gerr := store.ListGrantedBadges(r.Context(), sqlDB, u.ID)
+			has := false
+			if gerr == nil {
+				for _, g := range granted {
+					if g.ID == badgeID {
+						has = true
+						break
+					}
+				}
+			}
+			if !has {
+				writeJSON(w, http.StatusForbidden, map[string]any{"ok": false, "message": "您尚未获得该徽标"})
+				return
+			}
+		}
+	}
+	if err := store.SetUserWornBadge(r.Context(), sqlDB, u.ID, badgeID); err != nil {
+		writeJSON(w, http.StatusInternalServerError, map[string]any{"ok": false, "message": "保存失败，请稍后重试"})
+		return
+	}
+	detail := "取消佩戴徽标"
+	resp := map[string]any{"ok": true, "badgeId": badgeID, "message": "已取消佩戴徽标"}
+	if badge != nil {
+		detail = "佩戴徽标「" + badge.Name + "」（ID #" + strconv.FormatInt(badge.ID, 10) + "）"
+		resp["message"] = "已佩戴徽标「" + badge.Name + "」"
+		resp["badge"] = map[string]any{"id": badge.ID, "name": badge.Name, "color": badge.Color, "icon": badge.Icon}
+	} else {
+		resp["badge"] = nil
+	}
+	_ = store.InsertAdminLog(r.Context(), sqlDB, u.ID, "badge.wear", detail, a.clientIP(r))
 	writeJSON(w, http.StatusOK, resp)
 }
 

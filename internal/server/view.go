@@ -59,6 +59,40 @@ func ValidTitleColor(c string) bool {
 	return false
 }
 
+// BadgeIconOption is one selectable built-in sprite icon (empty key = none).
+// The whitelist is shared by titles and badges: no upload, no arbitrary CSS.
+type BadgeIconOption struct {
+	Key   string
+	Label string
+}
+
+// BadgeIconOptions is the canonical order shown in the admin pickers.
+var BadgeIconOptions = []BadgeIconOption{
+	{"", "无图标"},
+	{"sparkle", "星光"}, {"smart_toy", "机器人"}, {"star", "星星"},
+	{"shield", "盾牌"}, {"key", "钥匙"}, {"tag", "标签"}, {"pin", "图钉"},
+	{"public", "地球"}, {"lock", "锁"}, {"group", "群组"}, {"person", "人物"},
+	{"check_circle", "对勾"}, {"article", "笔记"}, {"send", "纸飞机"}, {"reaction", "笑脸"},
+	{"palette", "调色板"}, {"image", "图片"}, {"code", "代码"}, {"database", "数据库"},
+	{"storage", "存储"}, {"calendar", "日历"}, {"folder", "文件夹"}, {"link", "链接"},
+	{"bolt", "闪电"}, {"heart", "爱心"}, {"bookmark", "书签"}, {"flag", "旗帜"},
+}
+
+// ValidBadgeIcon reports whether icon is "" (no icon at all) or one of the
+// built-in sprite keys. Unknown keys are rejected at write time and never
+// leave an empty <svg> placeholder in a template.
+func ValidBadgeIcon(icon string) bool {
+	if icon == "" {
+		return true
+	}
+	for _, o := range BadgeIconOptions {
+		if o.Key == icon {
+			return HasIcon(icon)
+		}
+	}
+	return false
+}
+
 // Visibility options for the editor menu.
 type VisibilityOption struct {
 	Value string
@@ -74,11 +108,29 @@ var VisibilityOptions = []VisibilityOption{
 	{"private", "仅自己", "只有自己可见，站长也不能查看", "lock"},
 }
 
-// TitleView is a rendered title chip.
+// TitleView is a rendered title chip. Icon is optional; when empty the
+// template emits no icon node at all.
 type TitleView struct {
 	ID    int64
 	Name  string
 	Color string
+	Icon  string
+}
+
+// BadgeView is a rendered badge chip (v0.25.0).
+type BadgeView struct {
+	ID    int64
+	Name  string
+	Color string
+	Icon  string
+}
+
+// Class returns the CSS palette class for the badge color.
+func (b BadgeView) Class() string {
+	if !ValidTitleColor(b.Color) {
+		return "badge-chip--auto"
+	}
+	return "badge-chip--" + b.Color
 }
 
 // TokenScopeOption describes one API token scope for the token forms (v0.24.0).
@@ -122,6 +174,7 @@ type AuthorView struct {
 	IsViewer    bool
 	Avatar      AvatarView
 	Title       *TitleView
+	Badge       *BadgeView
 	ProfileURL  string
 }
 
@@ -155,6 +208,8 @@ type ViewerView struct {
 	Avatar             AvatarView
 	Title              *TitleView
 	GrantedTitles      []TitleView
+	Badge              *BadgeView
+	GrantedBadges      []BadgeView
 	CreatedAt          string
 	CreatedText        string
 	QuotaBytes         int64 // -1 = unlimited
@@ -360,6 +415,10 @@ type BootViewer struct {
 	AvatarURL   string `json:"avatarUrl,omitempty"`
 	TitleName   string `json:"titleName,omitempty"`
 	TitleColor  string `json:"titleColor,omitempty"`
+	TitleIcon   string `json:"titleIcon,omitempty"`
+	BadgeName   string `json:"badgeName,omitempty"`
+	BadgeColor  string `json:"badgeColor,omitempty"`
+	BadgeIcon   string `json:"badgeIcon,omitempty"`
 }
 
 // Emoji reactions allowed in the picker.
@@ -508,14 +567,25 @@ func (a *App) buildViewer(ctx context.Context, u *store.User, now time.Time) *Vi
 	}
 	if u.TitleID.Valid && a.db != nil {
 		if t, err := store.GetTitleByID(ctx, a.db, u.TitleID.Int64); err == nil {
-			tv := TitleView{ID: t.ID, Name: t.Name, Color: t.Color}
+			tv := TitleView{ID: t.ID, Name: t.Name, Color: t.Color, Icon: t.Icon}
 			v.Title = &tv
 		}
 	}
 	if a.db != nil {
 		if list, err := store.ListGrantedTitles(ctx, a.db, u.ID); err == nil {
 			for _, t := range list {
-				v.GrantedTitles = append(v.GrantedTitles, TitleView{ID: t.ID, Name: t.Name, Color: t.Color})
+				v.GrantedTitles = append(v.GrantedTitles, TitleView{ID: t.ID, Name: t.Name, Color: t.Color, Icon: t.Icon})
+			}
+		}
+		if u.BadgeID.Valid {
+			if b, err := store.GetBadgeByID(ctx, a.db, u.BadgeID.Int64); err == nil {
+				bv := BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon}
+				v.Badge = &bv
+			}
+		}
+		if list, err := store.ListGrantedBadges(ctx, a.db, u.ID); err == nil {
+			for _, b := range list {
+				v.GrantedBadges = append(v.GrantedBadges, BadgeView{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon})
 			}
 		}
 	}
@@ -577,6 +647,10 @@ func authorViewFromViewer(v *ViewerView) AuthorView {
 	if v.Title != nil {
 		t := *v.Title
 		av.Title = &t
+	}
+	if v.Badge != nil {
+		b := *v.Badge
+		av.Badge = &b
 	}
 	return av
 }
@@ -917,6 +991,28 @@ func flashFor(code string) string {
 		return "已授予全体现有用户（不改变当前佩戴）"
 	case "titles_invalid":
 		return "头衔参数无效"
+	case "badges_saved":
+		return "徽标已保存"
+	case "badges_updated":
+		return "徽标已更新"
+	case "badges_deleted":
+		return "徽标已删除，相关授予与佩戴状态已清理"
+	case "badge_taken":
+		return "该徽标名称已存在（不区分大小写）"
+	case "badge_limit":
+		return "徽标库已达 50 个上限"
+	case "badge_invalid":
+		return "徽标名称、颜色或内置图标不合法"
+	case "badge_missing":
+		return "徽标不存在或已被删除"
+	case "badge_error":
+		return "徽标操作失败，请稍后重试"
+	case "badge_granted":
+		return "已将徽标授予全体现有用户（不改变当前佩戴）"
+	case "badges_invalid":
+		return "徽标参数无效"
+	case "badges_granted":
+		return "徽标授予与佩戴状态已保存"
 	case "granted":
 		return "头衔授予与佩戴状态已保存"
 	case "member_updated":

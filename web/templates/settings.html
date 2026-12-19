@@ -3,7 +3,7 @@
   <header class="page-head">
     <div class="page-head__title">
       <h1 class="page-title">{{icon "settings"}}<span>账户设置</span></h1>
-      <p class="page-sub">管理你的头像、显示名、登录方式与头衔。</p>
+      <p class="page-sub">管理你的头像、显示名、登录方式、头衔与徽标。</p>
     </div>
     <div class="page-head__actions">
       <a class="btn btn--tonal btn--sm" href="/">{{icon "home" "icon--sm"}}回到首页</a>
@@ -21,7 +21,8 @@
       <div class="avatar-editor__info">
         <div class="avatar-editor__name identity-line">
           <span class="identity-line__display">{{.Viewer.DisplayName}}</span>
-          <span data-profile-title{{if not .Viewer.Title}} hidden{{end}}>{{if .Viewer.Title}}<span class="title-chip {{titleClass .Viewer.Title.Color}}" title="头衔：{{.Viewer.Title.Name}}" aria-label="头衔：{{.Viewer.Title.Name}}">{{.Viewer.Title.Name}}</span>{{end}}</span>
+          <span data-profile-title{{if not .Viewer.Title}} hidden{{end}}>{{template "title_chip" .Viewer.Title}}</span>
+          <span data-profile-badge{{if not .Viewer.Badge}} hidden{{end}}>{{template "badge_chip" .Viewer.Badge}}</span>
           {{if .Viewer.IsOwner}}<span class="owner-badge" title="站长"><span>站长</span></span>{{end}}
           {{if ne .Viewer.DisplayName .Viewer.Username}}<span class="muted-text identity-line__handle">@{{.Viewer.Username}}</span>{{end}}
         </div>
@@ -114,7 +115,7 @@
       </button>
       {{range .GrantedTitles}}
       <button type="button" class="title-option{{if eq $.CurrentTitleID .ID}} is-active{{end}}" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-title-color="{{.Color}}" role="radio" aria-checked="{{if eq $.CurrentTitleID .ID}}true{{else}}false{{end}}">
-        <span class="title-chip {{titleClass .Color}}">{{.Name}}</span>{{icon "check" "icon--sm" "title-option__check"}}
+        {{template "title_chip" .}}{{icon "check" "icon--sm" "title-option__check"}}
       </button>
       {{end}}
     </div>
@@ -124,6 +125,30 @@
       <div class="empty-state__art">{{icon "tag"}}</div>
       <h3 class="empty-state__title">暂未获得头衔</h3>
       <p class="empty-state__text">等待站长为你授予头衔后，就可以在这里选择佩戴。</p>
+    </div>
+    {{end}}
+  </section>
+
+  <section class="settings-card surface-card" aria-labelledby="set-badge">
+    <h2 class="section-title" id="set-badge">{{icon "sparkle" "icon--sm"}}<span>我的徽标</span></h2>
+    <p class="muted-text">徽标仅作展示，不代表任何权限。只能从站长已授予的徽标中单选佩戴，点选即保存；未选择图标的徽标只显示颜色文字，不渲染任何图标节点。</p>
+    {{if .GrantedBadges}}
+    <div class="title-wear badge-wear" data-badge-wear data-csrf="{{.CSRFToken}}" role="radiogroup" aria-label="我的徽标">
+      <button type="button" class="title-option{{if eq .CurrentBadgeID 0}} is-active{{end}}" data-badge-id="0" data-badge-name="" role="radio" aria-checked="{{if eq .CurrentBadgeID 0}}true{{else}}false{{end}}">
+        <span class="title-option__none">不显示徽标</span>{{icon "check" "icon--sm" "title-option__check"}}
+      </button>
+      {{range .GrantedBadges}}
+      <button type="button" class="title-option{{if eq $.CurrentBadgeID .ID}} is-active{{end}}" data-badge-id="{{.ID}}" data-badge-name="{{.Name}}" data-badge-color="{{.Color}}" data-badge-icon="{{.Icon}}" role="radio" aria-checked="{{if eq $.CurrentBadgeID .ID}}true{{else}}false{{end}}">
+        {{template "badge_chip" .}}{{icon "check" "icon--sm" "title-option__check"}}
+      </button>
+      {{end}}
+    </div>
+    <p class="muted-text title-wear__hint">当前佩戴：<span data-current-badge>{{if .Viewer.Badge}}{{.Viewer.Badge.Name}}{{else}}不显示{{end}}</span> · 徽标切换限流 20 次/小时</p>
+    {{else}}
+    <div class="empty-state empty-state--compact">
+      <div class="empty-state__art">{{icon "sparkle"}}</div>
+      <h3 class="empty-state__title">暂未获得徽标</h3>
+      <p class="empty-state__text">等待站长为你授予徽标后，就可以在这里选择佩戴。</p>
     </div>
     {{end}}
   </section>

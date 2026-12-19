@@ -56,7 +56,7 @@ func TestV0200AdminHeaderHomeButton(t *testing.T) {
 
 	pages := []string{
 		"/admin", "/admin/site", "/admin/appearance", "/admin/storage",
-		"/admin/members", "/admin/titles", "/admin/notes", "/admin/recycle",
+		"/admin/members", "/admin/titles", "/admin/badges", "/admin/notes", "/admin/recycle",
 		"/admin/export", "/admin/logs", "/admin/system",
 	}
 	for _, path := range pages {

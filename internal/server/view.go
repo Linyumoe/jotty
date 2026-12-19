@@ -1069,6 +1069,16 @@ func flashFor(code string) string {
 		return "导出文件已生成"
 	case "export_failed":
 		return "导出失败，请检查数据目录权限后重试"
+	case "imported":
+		return "导入完成：导出包中的数据已恢复到当前站点"
+	case "import_missing":
+		return "请选择要导入的导出 ZIP 文件"
+	case "import_too_large":
+		return "导入失败：文件超过 512 MB 或解压后体积过大"
+	case "import_invalid":
+		return "导入失败：不是有效的 Jotty 导出包，或 ZIP 内容损坏、格式不受支持"
+	case "import_failed":
+		return "导入失败：写入数据库或文件时出错，未做任何更改"
 	case "demo":
 		return "演示模式：该操作在 M1 仅作界面预览，不会写入数据库"
 	}

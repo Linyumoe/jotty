@@ -2,8 +2,8 @@
 <div class="admin-page">
   <header class="page-head">
     <div class="page-head__title">
-      <h1 class="page-title">{{icon "download"}}<span>全站导出</span></h1>
-      <p class="page-sub">仅站长可用：将全站公开与非公开笔记、用户公开资料、图片变体与头像打包为 ZIP 下载。</p>
+      <h1 class="page-title">{{icon "download"}}<span>全站导出与导入</span></h1>
+      <p class="page-sub">仅站长可用：将全站公开与非公开笔记、成员公开资料、头衔 / 徽标库、图片变体与头像打包为 ZIP 下载；重装或新站可上传此前导出的 ZIP 恢复数据。</p>
     </div>
     <div class="page-head__actions">
       <button type="button" class="btn btn--filled" data-export-open>{{icon "download" "icon--sm"}}生成并下载 ZIP 导出包</button>
@@ -11,10 +11,37 @@
   </header>
   {{template "flash_success" .}}
 
+  {{if .ImportSummary}}
+  <section class="admin-card surface-card" id="import-result" aria-labelledby="import-result-title" role="status">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="import-result-title">{{icon "check_circle" "icon--sm"}}<span>导入结果</span></h2>
+    </div>
+    <div class="form-alert form-alert--success">{{icon "check_circle" "icon--sm"}}<span>导入完成：数据已恢复并合并到当前站点。本摘要只显示一次，刷新页面后不再保留。</span></div>
+    <div class="stat-grid stat-grid--compact">
+      <div class="stat-card stat-card--flat"><span class="stat-card__icon">{{icon "article"}}</span><div class="stat-card__body"><span class="stat-card__label">导入笔记</span><span class="stat-card__value">{{.ImportSummary.NotesImported}}</span></div></div>
+      <div class="stat-card stat-card--flat"><span class="stat-card__icon">{{icon "image"}}</span><div class="stat-card__body"><span class="stat-card__label">导入图片</span><span class="stat-card__value">{{.ImportSummary.ImagesImported}}</span></div></div>
+      <div class="stat-card stat-card--flat"><span class="stat-card__icon">{{icon "person"}}</span><div class="stat-card__body"><span class="stat-card__label">恢复头像</span><span class="stat-card__value">{{.ImportSummary.AvatarsImported}}</span></div></div>
+      <div class="stat-card stat-card--flat"><span class="stat-card__icon">{{icon "group"}}</span><div class="stat-card__body"><span class="stat-card__label">新建成员</span><span class="stat-card__value">{{.ImportSummary.UsersCreated}}</span></div></div>
+    </div>
+    <ul class="info-list">
+      <li>成员：匹配已有账号 <strong>{{.ImportSummary.UsersMatched}}</strong> 位（保留原密码 / 角色 / 状态），新建普通成员 <strong>{{.ImportSummary.UsersCreated}}</strong> 位，合并授予 <strong>{{.ImportSummary.GrantsAdded}}</strong> 项。</li>
+      <li>笔记：导入 <strong>{{.ImportSummary.NotesImported}}</strong> 条，跳过重复或无效 <strong>{{.ImportSummary.NotesSkipped}}</strong> 条；恢复表情反应 <strong>{{.ImportSummary.ReactionsImported}}</strong> 条。</li>
+      <li>媒体：导入图片 <strong>{{.ImportSummary.ImagesImported}}</strong> 张（跳过已存在或不完整 {{.ImportSummary.ImagesSkipped}} 张），恢复头像 <strong>{{.ImportSummary.AvatarsImported}}</strong> 个。</li>
+      <li>身份库：新建头衔 <strong>{{.ImportSummary.TitlesCreated}}</strong> 个、徽标 <strong>{{.ImportSummary.BadgesCreated}}</strong> 个（已存在的同名条目直接复用）。</li>
+      {{if .ImportSummary.CreatedUsers}}
+      <li><strong>新建成员需重置密码后才能登录</strong>（导出包不含密码）：{{range .ImportSummary.CreatedUsers}}<code>@{{.}}</code> {{end}}{{if .ImportSummary.CreatedTruncated}}等共 {{.ImportSummary.UsersCreated}} 位{{end}}。请到「成员管理」为这些账号重置密码。</li>
+      {{end}}
+      {{if .ImportSummary.Warnings}}
+      <li><strong>以下条目被跳过或忽略：</strong><ul>{{range .ImportSummary.Warnings}}<li>{{.}}</li>{{end}}</ul></li>
+      {{end}}
+    </ul>
+  </section>
+  {{end}}
+
   <div class="admin-cols">
     <section class="admin-card surface-card" aria-labelledby="export-pack">
       <div class="admin-card__head">
-        <h2 class="section-title" id="export-pack">{{icon "folder" "icon--sm"}}<span>导出包内容</span></h2>
+        <h2 class="section-title" id="export-pack">{{icon "folder" "icon--sm"}}<span>导出包内容（jotty-export-v2）</span></h2>
       </div>
       <div class="stat-grid stat-grid--compact">
         <div class="stat-card stat-card--flat"><span class="stat-card__icon">{{icon "article"}}</span><div class="stat-card__body"><span class="stat-card__label">笔记</span><span class="stat-card__value">{{.NoteCount}}</span></div></div>
@@ -24,8 +51,10 @@
       </div>
       <ul class="export-tree">
         <li><code>manifest.json</code><span class="muted-text">导出时间、版本、条目计数与格式说明</span></li>
-        <li><code>notes.json</code><span class="muted-text">全部笔记内容、可见性、作者、标签与反应统计（不含密码哈希与令牌）</span></li>
-        <li><code>users_public.json</code><span class="muted-text">公开资料：ID、用户名、显示名、角色、头衔、注册时间</span></li>
+        <li><code>notes.json</code><span class="muted-text">全部笔记内容、可见性、置顶、作者、标签、反应统计与图片映射（不含密码哈希与令牌）</span></li>
+        <li><code>users_public.json</code><span class="muted-text">公开资料：ID、用户名、显示名、角色、状态、头像标识、头衔与徽标佩戴 / 授予</span></li>
+        <li><code>titles.json</code><span class="muted-text">完整头衔库（名称、颜色、可选图标）</span></li>
+        <li><code>badges.json</code><span class="muted-text">完整徽标库（名称、颜色、可选图标）</span></li>
         <li><code>images/</code><span class="muted-text">全部图片变体（thumb / medium / full）与映射</span></li>
         <li><code>avatars/</code><span class="muted-text">自定义头像文件（96 / 256）</span></li>
       </ul>
@@ -35,7 +64,7 @@
       <div class="admin-card__head">
         <h2 class="section-title" id="export-start">{{icon "warning" "icon--sm"}}<span>开始导出</span></h2>
       </div>
-      <div class="form-alert form-alert--warning">{{icon "warning" "icon--sm"}}<span>导出包包含<strong>全部非公开内容</strong>（「仅登录」与「仅自己」笔记、私有图片与配置相关文件），请妥善保管，不要公开发布或上传到公共网盘。</span></div>
+      <div class="form-alert form-alert--warning">{{icon "warning" "icon--sm"}}<span>导出包包含<strong>全部非公开内容</strong>（「仅登录」与「仅自己」笔记、私有图片与头像文件、成员公开资料），请妥善保管，不要公开发布或上传到公共网盘。</span></div>
       <ul class="info-list">
         <li>服务端流式写入系统临时文件，下载完成后立即删除，不在 Web 目录留存。</li>
         <li>导出不包含任何密码哈希、会话令牌或 API 令牌。</li>
@@ -50,17 +79,55 @@
     </section>
   </div>
 
+  <section class="admin-card surface-card" aria-labelledby="import-start">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="import-start">{{icon "upload" "icon--sm"}}<span>导入恢复（从导出 ZIP 恢复数据）</span></h2>
+    </div>
+    <p class="muted-text">重装 Jotty 或部署新站后，在「全站导出」页上传此前导出的 ZIP（支持 v0.25.0 的 v1 包与 v0.26.0 起的 v2 包），即可把笔记、图片、成员、头像、头衔 / 徽标与表情反应恢复到当前站点。</p>
+    <div class="form-alert form-alert--warning">{{icon "warning" "icon--sm"}}<span>导入会<strong>合并到当前站点</strong>：已有账号按用户名匹配并保留原密码 / 角色 / 状态；已存在的同名头衔 / 徽标、图片与完全相同的笔记会跳过，重复导入不会产生重复内容。导出包<strong>不包含密码、会话与 API 令牌</strong>，新建成员导入后需由站长在「成员管理」重置密码。</span></div>
+    <form action="/admin/import" method="post" enctype="multipart/form-data" data-import-form>
+      {{template "csrf_field" .}}
+      <label class="field">
+        <span class="field__label">选择导出 ZIP 文件 <em>最大 {{.ImportMaxMB}} MB，仅接受 .zip</em></span>
+        <input class="text-input" type="file" name="file" accept=".zip,application/zip" data-import-file required>
+      </label>
+      <label class="check-row"><input type="checkbox" data-import-ack><span class="checkbox-box">{{icon "check" "icon--xs"}}</span><span>我确认要把该导出包合并导入当前站点，并了解密码 / 令牌不会被恢复</span></label>
+      <div class="form-actions">
+        <button type="button" class="btn btn--filled" data-import-open disabled>{{icon "upload" "icon--sm"}}导入并恢复数据</button>
+      </div>
+    </form>
+    <ul class="info-list">
+      <li>旧版 v1 导出包（v0.25.0 及更早）包含头像文件但未记录成员与头像的对应关系，导入时不会恢复自定义头像，可在导入后重新上传；v2 包可完整恢复头像。</li>
+      <li>导入包若包含异常路径、损坏 ZIP、超大文件或非 Jotty 导出格式会被整体拒绝，不会写入任何数据。</li>
+      <li>仅站长可执行，需要二次确认；所有导入操作都会记录在操作日志中。</li>
+    </ul>
+  </section>
+
   <dialog class="dialog" id="export-confirm-dialog" aria-labelledby="export-confirm-heading">
     <div class="dialog__surface dialog__surface--danger">
       <header class="dialog__head">
         <h2 class="dialog__title" id="export-confirm-heading">{{icon "warning" "icon--sm"}}<span>确认导出全站数据？</span></h2>
         <button type="button" class="icon-btn icon-btn--sm" data-dialog-close aria-label="关闭">{{icon "close"}}</button>
       </header>
-      <p>导出文件将包含 <strong>{{.NoteCount}} 条笔记</strong>（含非公开内容）与 <strong>{{.UserCount}} 位成员</strong>的公开资料，以及全部图片与头像。请确认下载后的文件存储在安全位置。</p>
+      <p>导出文件将包含 <strong>{{.NoteCount}} 条笔记</strong>（含非公开内容）与 <strong>{{.UserCount}} 位成员</strong>的公开资料，以及全部图片、头像与头衔 / 徽标库。请确认下载后的文件存储在安全位置。</p>
       <label class="check-row"><input type="checkbox" data-export-ack><span class="checkbox-box">{{icon "check" "icon--xs"}}</span><span>我已了解导出包包含非公开内容，并会妥善保管</span></label>
       <footer class="dialog__foot">
         <button type="button" class="btn btn--text" data-dialog-close>取消</button>
         <button type="button" class="btn btn--danger" data-export-confirm disabled>{{icon "download" "icon--sm"}}确认并开始导出</button>
+      </footer>
+    </div>
+  </dialog>
+
+  <dialog class="dialog" id="import-confirm-dialog" aria-labelledby="import-confirm-heading">
+    <div class="dialog__surface dialog__surface--danger">
+      <header class="dialog__head">
+        <h2 class="dialog__title" id="import-confirm-heading">{{icon "warning" "icon--sm"}}<span>确认导入并合并数据？</span></h2>
+        <button type="button" class="icon-btn icon-btn--sm" data-dialog-close aria-label="关闭">{{icon "close"}}</button>
+      </header>
+      <p>将把 <strong data-import-filename>所选 ZIP</strong> 中的笔记、图片、成员、头像、头衔 / 徽标与表情反应合并到当前站点。已有账号与同名条目会自动匹配，新建成员需要重置密码后才能登录。导入期间请勿关闭页面。</p>
+      <footer class="dialog__foot">
+        <button type="button" class="btn btn--text" data-dialog-close>取消</button>
+        <button type="button" class="btn btn--danger" data-import-confirm>{{icon "upload" "icon--sm"}}确认并开始导入</button>
       </footer>
     </div>
   </dialog>

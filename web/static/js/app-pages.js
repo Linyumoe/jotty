@@ -863,6 +863,39 @@ function initAdminExport() {
     dialog.close();
     form.submit();
   });
+
+  // v0.26.0: import an export ZIP back into the site (same page).
+  const importForm = $('[data-import-form]');
+  const importDialog = document.getElementById('import-confirm-dialog');
+  const importFile = $('[data-import-file]');
+  const importAck = $('[data-import-ack]');
+  const importOpen = $('[data-import-open]');
+  const importConfirm = $('[data-import-confirm]');
+  if (importForm && importDialog && importFile && importAck && importOpen && importConfirm) {
+    const syncImport = () => {
+      const picked = importFile.files && importFile.files.length > 0;
+      importOpen.disabled = !(picked && importAck.checked);
+    };
+    importFile.addEventListener('change', syncImport);
+    importAck.addEventListener('change', syncImport);
+    syncImport();
+    importOpen.addEventListener('click', () => {
+      if (importOpen.disabled) return;
+      const f = importFile.files && importFile.files[0];
+      const nameEl = $('[data-import-filename]', importDialog);
+      if (nameEl) nameEl.textContent = f ? f.name : '所选 ZIP';
+      importDialog.showModal();
+    });
+    $$('[data-dialog-close]', importDialog).forEach((b) => b.addEventListener('click', () => importDialog.close()));
+    importDialog.addEventListener('click', (e) => { if (e.target === importDialog) importDialog.close(); });
+    importConfirm.addEventListener('click', () => {
+      importConfirm.disabled = true;
+      importDialog.close();
+      importOpen.disabled = true;
+      importOpen.textContent = '正在导入，请稍候…';
+      importForm.submit();
+    });
+  }
 }
 
 /* ==========================================================================

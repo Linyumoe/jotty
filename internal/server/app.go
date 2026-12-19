@@ -86,6 +86,11 @@ type App struct {
 	// plaintext is shown exactly once on the next members render (v0.24.0).
 	adminTokMu  sync.Mutex
 	adminIssued map[int64]adminIssuedToken
+
+	// importSummaries holds the one-time result of the latest export ZIP import
+	// shown on the next /admin/export render (v0.26.0). Keyed by owner id.
+	importMu        sync.Mutex
+	importSummaries map[int64]ImportSummary
 }
 
 // New loads the data directory state, prepares templates and returns an App.
@@ -843,6 +848,15 @@ func (a *App) validateCSRF(w http.ResponseWriter, r *http.Request) bool {
 		expected = c.Value
 	}
 	_ = r.ParseForm()
+	// multipart/form-data uploads are not read by ParseForm. For the owner-only
+	// import endpoint, parse the multipart body (bounded) so the hidden _csrf
+	// field is honoured even without JavaScript; the handler reuses r.MultipartForm.
+	if r.MultipartForm == nil && strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
+		if u := userFromCtx(r); u != nil && u.IsOwner() && r.URL.Path == "/admin/import" {
+			r.Body = http.MaxBytesReader(w, r.Body, maxImportUploadBytes)
+			_ = r.ParseMultipartForm(importParseMemory)
+		}
+	}
 	got := r.Header.Get("X-CSRF-Token")
 	if got == "" {
 		got = r.PostFormValue("_csrf")
@@ -1079,6 +1093,7 @@ func (a *App) buildRouter() http.Handler {
 		ar.Post("/recycle/action", a.handleRecycleAction)
 		ar.Get("/export", a.handleAdminExport)
 		ar.Post("/export", a.handleAdminExportPost)
+		ar.Post("/import", a.handleAdminImportPost)
 		ar.Get("/logs", a.handleAdminLogs)
 		ar.Get("/system", a.handleAdminSystem)
 		ar.Post("/system/listen", a.handleAdminSystemListen)

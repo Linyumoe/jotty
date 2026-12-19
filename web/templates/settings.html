@@ -147,8 +147,8 @@
     {{else}}
     <div class="empty-state empty-state--compact">
       <div class="empty-state__art">{{icon "sparkle"}}</div>
-      <h3 class="empty-state__title">暂未获得徽标</h3>
-      <p class="empty-state__text">等待站长为你授予徽标后，就可以在这里选择佩戴。</p>
+      <h3 class="empty-state__title">{{if .Viewer.IsOwner}}徽标库为空{{else}}暂未获得徽标{{end}}</h3>
+      <p class="empty-state__text">{{if .Viewer.IsOwner}}请先到后台「徽标管理」创建徽标，再回到这里选择佩戴或摘下。{{else}}等待站长为你授予徽标后，就可以在这里选择佩戴。{{end}}</p>
     </div>
     {{end}}
   </section>

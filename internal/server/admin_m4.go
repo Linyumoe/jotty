@@ -82,6 +82,17 @@ func parseIDCSV(raw string) ([]int64, bool) {
 
 // --- Export ZIP ---
 
+const (
+	// exportFormatV1 is the v0.25.0 archive: manifest, notes, users_public,
+	// images/ and avatars/, with no avatar_key mapping and no explicit
+	// titles.json / badges.json catalogs. Still accepted by the importer.
+	exportFormatV1 = "jotty-export-v1"
+	// exportFormatV2 (v0.26.0) adds users_public[].avatar_key plus explicit
+	// titles.json and badges.json catalogs so a fresh site can be restored
+	// completely (avatars included).
+	exportFormatV2 = "jotty-export-v2"
+)
+
 type exportManifest struct {
 	Format          string         `json:"format"`
 	Version         string         `json:"version"`
@@ -111,6 +122,7 @@ type exportUser struct {
 	DisplayName   string        `json:"display_name"`
 	Role          string        `json:"role"`
 	Status        string        `json:"status"`
+	AvatarKey     string        `json:"avatar_key,omitempty"`
 	CreatedAt     string        `json:"created_at"`
 	CurrentTitle  *exportTitle  `json:"current_title"`
 	GrantedTitles []exportTitle `json:"granted_titles"`
@@ -286,10 +298,30 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 				eu.GrantedBadges = append(eu.GrantedBadges, exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon})
 			}
 		}
-		exports = append(exports, eu)
 		if u.AvatarKey.Valid && u.AvatarKey.String != "" {
+			eu.AvatarKey = u.AvatarKey.String
 			avatarKeys[u.AvatarKey.String] = true
 		}
+		exports = append(exports, eu)
+	}
+
+	// Full title / badge libraries (including entries with no holders) so a
+	// fresh site can be restored with the same identity catalog.
+	titleList, terr := store.ListTitles(ctx, sqlDB)
+	if terr != nil {
+		return counts, terr
+	}
+	badgeList, berr := store.ListBadges(ctx, sqlDB)
+	if berr != nil {
+		return counts, berr
+	}
+	titlesExport := make([]exportTitle, 0, len(titleList))
+	for _, t := range titleList {
+		titlesExport = append(titlesExport, exportTitle{ID: t.ID, Name: t.Name, Color: t.Color, Icon: t.Icon})
+	}
+	badgesExport := make([]exportBadge, 0, len(badgeList))
+	for _, b := range badgeList {
+		badgesExport = append(badgesExport, exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon})
 	}
 
 	// images/: every variant directory (public + private + pending).
@@ -337,7 +369,7 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 	}
 
 	manifest := exportManifest{
-		Format:          "jotty-export-v1",
+		Format:          exportFormatV2,
 		Version:         a.version,
 		GeneratedAt:     time.Now().UTC().Format(time.RFC3339),
 		IncludesPrivate: true,
@@ -345,8 +377,10 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 			"notes":  len(notes),
 			"users":  len(exports),
 			"images": len(images),
+			"titles": len(titlesExport),
+			"badges": len(badgesExport),
 		},
-		Notice: "全站导出包含非公开笔记（仅登录 / 仅自己）、全部图片变体与头像；不包含密码哈希、会话令牌或 API 令牌。",
+		Notice: "全站导出包含非公开笔记（仅登录 / 仅自己）、全部图片变体与头像，以及头衔 / 徽标库；不包含密码哈希、会话令牌或 API 令牌。",
 	}
 	counts = exportCounts{Notes: len(notes), Users: len(exports), Images: len(images), Avatars: len(avatarKeys)}
 
@@ -357,6 +391,12 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 		return counts, err
 	}
 	if err := addJSON("users_public.json", exports); err != nil {
+		return counts, err
+	}
+	if err := addJSON("titles.json", titlesExport); err != nil {
+		return counts, err
+	}
+	if err := addJSON("badges.json", badgesExport); err != nil {
 		return counts, err
 	}
 	if err := zw.Close(); err != nil {

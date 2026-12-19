@@ -975,18 +975,23 @@ func (a *App) handleAdminNotes(w http.ResponseWriter, r *http.Request) {
 
 // --- Export ---
 
-// AdminExportPage is the full-site export model.
+// AdminExportPage is the full-site export / import model.
 type AdminExportPage struct {
 	PageBase
-	NoteCount   int
-	UserCount   int
-	ImageCount  int
-	AvatarCount int
+	NoteCount     int
+	UserCount     int
+	ImageCount    int
+	AvatarCount   int
+	TitleCount    int
+	BadgeCount    int
+	ImportSummary *ImportSummary
+	ImportMaxMB   int
 }
 
 func (a *App) handleAdminExport(w http.ResponseWriter, r *http.Request) {
 	page := &AdminExportPage{
-		PageBase: a.newBase(r, "admin_export", "全站导出", "admin"),
+		PageBase:    a.newBase(r, "admin_export", "全站导出", "admin"),
+		ImportMaxMB: maxImportUploadBytes >> 20,
 	}
 	if sqlDB := a.DB(); sqlDB != nil {
 		if users, err := store.ListUsers(r.Context(), sqlDB); err == nil {
@@ -1003,9 +1008,23 @@ func (a *App) handleAdminExport(w http.ResponseWriter, r *http.Request) {
 		if images, err := store.ListAllImages(r.Context(), sqlDB); err == nil {
 			page.ImageCount = len(images)
 		}
+		if titles, err := store.ListTitles(r.Context(), sqlDB); err == nil {
+			page.TitleCount = len(titles)
+		}
+		if badges, err := store.ListBadges(r.Context(), sqlDB); err == nil {
+			page.BadgeCount = len(badges)
+		}
+	}
+	okCode := r.URL.Query().Get("ok")
+	if okCode == "imported" {
+		if owner := userFromCtx(r); owner != nil {
+			if summary, ok := a.popImportSummary(owner.ID); ok {
+				page.ImportSummary = &summary
+			}
+		}
 	}
 	page.AdminTab = "export"
-	page.Flash = flashFor(r.URL.Query().Get("ok"))
+	page.Flash = flashFor(okCode)
 	a.render(w, r, "admin_export", http.StatusOK, page)
 }
 

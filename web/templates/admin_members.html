@@ -84,10 +84,10 @@
               <div class="member-actions">
                 <!-- 配额 -->
                 <button type="button" class="icon-btn icon-btn--sm" data-member-action="quota" aria-label="调整配额" data-tooltip="调整配额"{{if .IsOwner}} disabled title="站长不限空间"{{end}}>{{icon "tune"}}</button>
-                <!-- 头衔 -->
-                <button type="button" class="icon-btn icon-btn--sm" data-member-action="titles" aria-label="管理头衔" data-tooltip="管理头衔"{{if and .IsOwner .IsSelf}} disabled title="不可修改站长自身"{{end}}>{{icon "tag"}}</button>
-                <!-- 徽标 -->
-                <button type="button" class="icon-btn icon-btn--sm" data-member-action="badges" aria-label="管理徽标" data-tooltip="管理徽标"{{if and .IsOwner .IsSelf}} disabled title="不可修改站长自身"{{end}}>{{icon "sparkle"}}</button>
+                <!-- 头衔（站长也可管理自身佩戴，便于摘下） -->
+                <button type="button" class="icon-btn icon-btn--sm" data-member-action="titles" aria-label="管理头衔" data-tooltip="管理头衔（站长可摘下）">{{icon "tag"}}</button>
+                <!-- 徽标（站长也可管理自身佩戴，便于摘下） -->
+                <button type="button" class="icon-btn icon-btn--sm" data-member-action="badges" aria-label="管理徽标" data-tooltip="管理徽标（站长可摘下）">{{icon "sparkle"}}</button>
                 <!-- 重置密码 -->
                 <button type="button" class="icon-btn icon-btn--sm" data-member-action="reset-password" aria-label="重置密码" data-tooltip="重置密码"{{if .IsOwner}} disabled title="请使用账户设置或恢复页修改站长密码"{{end}}>{{icon "key"}}</button>
                 <!-- 启用/禁用 -->

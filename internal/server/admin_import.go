@@ -21,7 +21,8 @@ import (
 
 // Full-site export import (v0.26.0, SPEC §3.20).
 //
-// The owner uploads a ZIP previously produced by /admin/export (v1 or v2)
+// The owner uploads a ZIP previously produced by /admin/export (jotty-export-v2
+// only; older v1 archives are rejected).
 // on a fresh or existing site. Archives are untrusted input: every entry name
 // is validated (no absolute paths, traversal, backslashes or drive letters),
 // media entries are limited to validated 32-hex keys and known variant names,
@@ -324,8 +325,8 @@ func (a *App) importExportZip(ctx context.Context, zipPath string, owner *store.
 		return summary, fmt.Errorf("%w: manifest.json: %v", errImportInvalid, err)
 	}
 	format := strings.TrimSpace(ar.manifest.Format)
-	if format != exportFormatV1 && format != exportFormatV2 {
-		return summary, fmt.Errorf("%w: unsupported format", errImportInvalid)
+	if format != exportFormatV2 {
+		return summary, fmt.Errorf("%w: unsupported format %q (want %s)", errImportInvalid, format, exportFormatV2)
 	}
 	if ar.notesFile == nil || ar.usersFile == nil {
 		return summary, fmt.Errorf("%w: notes.json or users_public.json missing", errImportInvalid)
@@ -585,7 +586,7 @@ func (a *App) buildImportPlan(ar *importArchive, now time.Time) (*store.ImportPl
 	}
 	plan.PasswordHash = hash
 
-	// --- title / badge catalogs (explicit v2 files + derived from users for v1) ---
+	// --- title / badge catalogs (explicit titles.json / badges.json) ---
 	titleSeen := map[string]string{} // lower key -> canonical name
 	badgeSeen := map[string]string{}
 	addTitle := func(name, color, icon string) string {

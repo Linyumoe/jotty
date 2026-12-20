@@ -41,7 +41,7 @@ type ImportCatalog struct {
 	System bool
 }
 
-// ImportUser is one member from users_public.json (v1 or v2).
+// ImportUser is one member from users_public.json.
 type ImportUser struct {
 	Username      string
 	DisplayName   string

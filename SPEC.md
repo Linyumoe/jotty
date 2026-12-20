@@ -11,7 +11,7 @@
 | 定位 | 自托管碎片笔记站：以自用为主、公开可读；注册用户可发布，站长 owner 拥有最高权限 |
 | 托管 | 自购 Linux 云服务器（VPS，2C2G 起，香港/新加坡/日本免备案）；可同机跑其他服务 |
 | 部署 | GitHub Actions 交叉编译 Go 单二进制（`CGO_ENABLED=0`，linux amd64/arm64）发 Release；**一键脚本**（`curl ... \| bash`）完成安装/更新/卸载/日常管理；同时兼容网页安装向导 + 面板（1Panel/宝塔）反代 + HTTPS |
-| 数据库 | SQLite 单文件 `data/app.db`（纯 Go 驱动 `modernc.org/sqlite`，无 cgo，WAL）；不用 MySQL；迁移表 `schema_migrations`，启动时自动执行 |
+| 数据库 | SQLite 单文件 `data/app.db`（纯 Go 驱动 `modernc.org/sqlite`，无 cgo，WAL）；不用 MySQL；不保留迁移历史：单份最终结构 DDL（`internal/db/schemaDDL`），新库首次启动一次建表；改结构直接改 DDL（早期阶段，旧库删除 `data/app.db` 重建） |
 | 账号体系 | 多用户、开放注册（owner 可关；关闭时前台隐藏全部注册入口并拒绝注册请求）；**owner 由安装向导或 `jotty init` 创建**，不可删除/降级；其余均为 user |
 | 权限 | 访客只读 + 可点表情反应；登录用户发布并管理自己的笔记；owner 另有后台、站点设置、成员管理、删除可见范围内任意笔记（不含他人「仅自己可见」） |
 | 密码与找回 | argon2id；登录后改密；owner 忘记密码：`config.json` 填 `recovery_token` 后走 `/owner/recover`；普通用户由 owner 后台重置临时密码（强制改密） |
@@ -314,7 +314,7 @@
 
 ### 3.20 导出 ZIP 导入恢复（v0.26.0，用户已确认并实现）
 - **背景与入口**：v0.25.0 及以前只有导出没有导入，重装 Jotty 后无法恢复数据。v0.26.0 在 `/admin/export` 页面新增「导入恢复」卡片（`POST /admin/import`，multipart 字段 `file`）：仅 owner、CSRF、二次确认，导入结果摘要只在导入后的首次页面渲染显示一次，并写 `export.import` 审计日志。
-- **导出格式 v2**：`manifest.format = "jotty-export-v2"`；在 v1 基础上新增 `users_public[].avatar_key`、`titles.json`、`badges.json`；manifest 计数补充 titles / badges。旧 `jotty-export-v1` 包仍可导入（v1 的 `avatars/` 没有成员映射，导入时跳过头像并在摘要提示；v1 的头衔 / 徽标目录从用户 `current_*` / `granted_*` 派生）。
+- **导出格式 v2**：`manifest.format = "jotty-export-v2"`；在 v1 基础上新增 `users_public[].avatar_key`、`titles.json`、`badges.json`；manifest 计数补充 titles / badges。只接受 `jotty-export-v2`；旧 `jotty-export-v1` 包直接拒绝（`import_invalid`）。
 - **恢复范围**：笔记（内容、可见性、置顶、标签、创建 / 更新时间、作者按用户名映射）、图片（全部变体文件与 `memo_images` 行，按笔记可见性落入 `uploads/` 或 `private_uploads/`，字节数按实际文件重新计算）、头像（`avatars/<key>/` 与 `users.avatar_key`）、头衔 / 徽标库及每人的授予 / 佩戴、表情反应计数（以 `import:<memo>:<emoji>:<n>` 合成行恢复计数）。**不恢复**：密码哈希、会话、API 令牌、站点 / 外观 / 存储设置与 `config.json`（这些不在导出包中）。
 - **合并与幂等**：已有账号按用户名（不区分大小写）匹配，保留原密码 / 角色 / 状态 / 显示名；授予取并集，仅在当前未佩戴时恢复导出中的佩戴，仅在当前无头像时恢复头像。缺失账号新建为普通成员（绝不新建第二个 owner；导出包中的 owner 若与当前站长用户名不同也按普通成员创建），`must_change_password=1`，使用一次性随机哈希（明文丢弃，无法用旧密码登录），需站长在「成员管理」重置密码，新建成员列表在摘要中列出。同名头衔 / 徽标复用已有条目（超过 50 上限的跳过并警告）；图片按 `base_key` 去重；与现有行（同作者 + 创建时间 + 内容）完全相同的笔记跳过，重复导入不产生重复数据。
 - **输入校验与安全**：ZIP 条目白名单（`manifest.json` / `notes.json` / `users_public.json` / `titles.json` / `badges.json` / `images/<32hex>/<variant>` / `avatars/<32hex>/<thumb|medium>`），拒绝绝对路径、`..`、反斜杠、盘符、重复条目与未知格式；上限：上传 512 MB、总解压读取 2 GB、20000 条目、JSON 64 MB、图片变体 64 MB、头像 8 MB；仅接受 `image/webp|png|jpeg|gif` 与完整变体集合，每条笔记最多 4 张图；用户名 / 显示名 / 头衔名 / 颜色 / 内置图标 / 标签 / 可见性 / 正文长度复用现有写路径白名单校验，表情仅接受 24 个白名单表情且单表情最多恢复 2000 条；`manifest.format` 非 `jotty-export-v1/v2` 整体拒绝。全部数据库写入在单个事务内完成，失败回滚并清理本次已复制的媒体目录；任何校验失败都不会修改站点数据。
@@ -359,7 +359,7 @@
 |---|---|
 | 语言 | Go ≥ 1.22（CI 建议最新稳定版）；单二进制 `CGO_ENABLED=0`，交叉编译 linux amd64/arm64；无运行时依赖 |
 | HTTP | 标准库 `net/http` + `chi`（或 1.22 ServeMux）；`html/template` + `embed` 内嵌模板与静态资源；中间件：安全头/CSP nonce、会话、CSRF、限流、owner |
-| 数据库 | `modernc.org/sqlite` + `database/sql`；WAL、`foreign_keys=ON`、`busy_timeout=5000`、`synchronous=NORMAL`；`schema_migrations`；写操作用 `BEGIN IMMEDIATE` 短事务 |
+| 数据库 | `modernc.org/sqlite` + `database/sql`；WAL、`foreign_keys=ON`、`busy_timeout=5000`、`synchronous=NORMAL`；写操作用 `BEGIN IMMEDIATE` 短事务 |
 | 图片 | 标准库 `image/*` + `x/image/webp`（解码）+ `x/image/draw`（缩放）+ `gen2brain/webp`（纯 Go 编码，无需 cgo）；`archive/zip` 导出 |
 | Markdown | `yuin/goldmark`（GFM 表格/删除线/任务清单，禁用原始 HTML）+ `microcosm-cc/bluemonday` + 自写上标/下标扩展 |
 | 认证 | `sessions` 表 + `golang.org/x/crypto/argon2`；Cookie 令牌 `crypto/rand` |
@@ -370,7 +370,7 @@
 
 ## 6. 数据模型（SQLite）
 
-通用：主键 `INTEGER PRIMARY KEY`；所有 `*_at` 存 UTC ISO-8601 文本 `YYYY-MM-DDTHH:MM:SSZ`（字典序即时间序）；布尔 `INTEGER` 0/1；枚举用 `TEXT` + 应用层校验；外键显式 `ON DELETE CASCADE / SET NULL`；迁移在启动时按 `schema_migrations.version` 升序在事务内执行；建表顺序 `titles → users → user_titles → sessions → memos → memo_images → reactions → 其余`。
+通用：主键 `INTEGER PRIMARY KEY`；所有 `*_at` 存 UTC ISO-8601 文本 `YYYY-MM-DDTHH:MM:SSZ`（字典序即时间序）；布尔 `INTEGER` 0/1；枚举用 `TEXT` + 应用层校验；外键显式 `ON DELETE CASCADE / SET NULL`；启动时若库中无 `titles` 表则在单事务内执行完整 `schemaDDL` 建库（无版本号表、无迁移历史；已有库视为当前结构不改动）；建表顺序 `titles → badges → users → user_titles → user_badges → sessions → memos → memo_images → reactions → 其余`。
 
 - `users`：`id`、`username UNIQUE COLLATE NOCASE`、`display_name`、`password_hash`、`role`（owner/user）、`status`（active/disabled）、`must_change_password`、`storage_quota_bytes NULL`、`avatar_key NULL`、`avatar_updated_at NULL`、`title_id NULL REFERENCES titles(id) ON DELETE SET NULL`、`created_at`、`updated_at`、`last_login_at NULL`。
 - `titles`：`id`、`name UNIQUE COLLATE NOCASE`、`color`（auto/primary/secondary/tertiary/rose/amber/emerald/sky/violet）、`created_at`、`updated_at`。
@@ -380,7 +380,7 @@
 - `memo_images`：`id`、`user_id`、`memo_id NULL`（NULL = 待发布）、`storage_scope`（public/private）、`base_key UNIQUE`、`mime`、`width`、`height`、`dominant_color`、`size_bytes`、`medium_size_bytes`、`thumb_size_bytes`、`created_at`；索引 `(memo_id)`、`(user_id, created_at)`、`(storage_scope)`。
 - `reactions`：`id`、`memo_id`、`emoji`、`actor_key`、`created_at`；`UNIQUE (memo_id, emoji, actor_key)`。
 - `settings`：`setting_key PK`、`value`、`updated_at`；键：`site_title`、`site_subtitle`、`footer_note`、`icp_number`、`police_number`、`registration_open`、`allow_anon_reactions`、`allow_indexing`、`default_theme`、`default_seed_color`、`allow_theme_switch`、`default_user_quota_bytes`、`media_rate_per_min`、`media_rate_per_10min`。
-- `login_attempts`（`ip`、`username NULL`、`success`、`created_at`；索引 `(ip, created_at)`）、`rate_limits`（`rate_key PK`、`window_start`、`count`）、`admin_logs`（`id`、`user_id NULL`、`action`、`detail`、`ip`、`created_at`）、`schema_migrations`（`version PK`、`applied_at`）。
+- `login_attempts`（`ip`、`username NULL`、`success`、`created_at`；索引 `(ip, created_at)`）、`rate_limits`（`rate_key PK`、`window_start`、`count`）、`admin_logs`（`id`、`user_id NULL`、`action`、`detail`、`ip`、`created_at`）。
 - M5 预留：`api_tokens`（`user_id`、`name`、`token_prefix`、`token_hash UNIQUE`、`last_used_at`、`revoked_at`、`created_at`）；`stats_daily`（`date PK`、`pv`、`uv`）；`stats_uv_hashes`（`date`、`hash`，`UNIQUE(date, hash)`）。
 - 外键只清行数据；**图片/头像文件由应用层在删笔记、删图、删用户、换头像时同步删除**；删用户级联删其笔记、图片、反应、会话、授予记录、令牌，`admin_logs.user_id` 置空。
 - 并发：写操作短事务；配额复核、owner 保护、头衔撤销用 `BEGIN IMMEDIATE`；`SQLITE_BUSY` 短暂重试 ≤2 次；事务内不做转码。
@@ -496,7 +496,7 @@
 - **M5 预留风险**：API Token 泄露、SW 误缓存、回收站图片仍占磁盘。
 
 ## 11. 变更记录
-- **v3.39（2026-12-20）**：**代码块语言标签、右上角复制与语法高亮（未发版）**——Markdown 渲染器重构代码块包裹：`.code-block__head`（左上角语言标签 `code-block__lang` + 右上角复制按钮 `margin-left:auto`）+ `.code-block__body > pre`；新增 `internal/markdown/highlight.go`（语言标签映射 + 轻量词法器：JS/TS/Go/Python/Bash/JSON/HTML/CSS/SQL/YAML/Diff/C 系/Rust/Ruby/Lua/INI，未知语言仅转义，高亮前先反转义再逐 token 转义，防 XSS）；`app.css` 新增顶栏/代码区布局、`--code-*` 浅深色语法 token 与 `.tok-*` 规则、手机 32px 复制按钮、打印隐藏顶栏；复制逻辑保持读 `pre code` 的 `textContent`。测试：新增 `highlight_test.go`、更新 `markdown_test.go` / `mobile_ui_test.go`、新增 `v039_test.go`；Playwright 双端 84/84。同步 §3.3、§11 与 README。同时做死样式清理（行为不变，未发版）：删除 `app.css` 中 v3.21 / v3.22 移除功能后残留、模板与 JS 已无引用的 `.topbar*`、`.brand` / `.brand__name`、`.avatar-chip*`、`.discover*`、`.search-page*` 规则及 `.topbar { display: none !important; }` 防御性隐藏（打印隐藏列表同步去掉 `.topbar`）；`app-shell.js` 的 `initTopbar` 更名为 `initBackToTop`（仅保留返回顶部 FAB 滚动显隐），`pjax.js` 的容器守卫去掉 `.topbar`；`v0205_test.go` 改为断言 `.avatar-chip` 规则已不存在。同批继续清掉 v3.12 / v3.18 遗留、模板与 JS 已无引用的搜索页与标签栏死样式（`.field-search*`、`.tag-cloud*`、`.tag-filter*`、`.search-results`、`.tag-bar*`，`app.js` 的 `RIPPLE_SELECTOR` 去掉 `.tag-filter`）；保留数据兼容代码（v5 迁移读取旧 `owner_badge_hidden`、v1 导出包导入的 `decodeTags` / 标签搜索兜底、migrationV2）。
+- **v3.39（2026-12-20）**：**代码块语言标签、右上角复制与语法高亮（未发版）**——Markdown 渲染器重构代码块包裹：`.code-block__head`（左上角语言标签 `code-block__lang` + 右上角复制按钮 `margin-left:auto`）+ `.code-block__body > pre`；新增 `internal/markdown/highlight.go`（语言标签映射 + 轻量词法器：JS/TS/Go/Python/Bash/JSON/HTML/CSS/SQL/YAML/Diff/C 系/Rust/Ruby/Lua/INI，未知语言仅转义，高亮前先反转义再逐 token 转义，防 XSS）；`app.css` 新增顶栏/代码区布局、`--code-*` 浅深色语法 token 与 `.tok-*` 规则、手机 32px 复制按钮、打印隐藏顶栏；复制逻辑保持读 `pre code` 的 `textContent`。测试：新增 `highlight_test.go`、更新 `markdown_test.go` / `mobile_ui_test.go`、新增 `v039_test.go`；Playwright 双端 84/84。同步 §3.3、§11 与 README。同时做死样式清理（行为不变，未发版）：删除 `app.css` 中 v3.21 / v3.22 移除功能后残留、模板与 JS 已无引用的 `.topbar*`、`.brand` / `.brand__name`、`.avatar-chip*`、`.discover*`、`.search-page*` 规则及 `.topbar { display: none !important; }` 防御性隐藏（打印隐藏列表同步去掉 `.topbar`）；`app-shell.js` 的 `initTopbar` 更名为 `initBackToTop`（仅保留返回顶部 FAB 滚动显隐），`pjax.js` 的容器守卫去掉 `.topbar`；`v0205_test.go` 改为断言 `.avatar-chip` 规则已不存在。同批继续清掉 v3.12 / v3.18 遗留、模板与 JS 已无引用的搜索页与标签栏死样式（`.field-search*`、`.tag-cloud*`、`.tag-filter*`、`.search-results`、`.tag-bar*`，`app.js` 的 `RIPPLE_SELECTOR` 去掉 `.tag-filter`）；用户明确「不要为兼容而兼容」（2026-12-21 追加，同一 cleanup 系列、均未发版）：**删除全部数据兼容层**——`internal/db` 去掉 5 个迁移版本与 `schema_migrations`，压成单份最终 `schemaDDL`（`ensureSchema` 见 `titles` 表即跳过，新库一次建全表）；删除 `migrationV2Run` / `migrationV5Run` 与 3 个迁移测试，新增 `schema_test.go`；`store` 的 `decodeTags` 只解析 JSON、标签筛选只查 `memos.tags`（删 `legacyLike`）；导入只接受 `jotty-export-v2`（删 `exportFormatV1` 与 v1 派生分支，`TestV0260ImportRejectsV1Archive` 断言 v1 包被拒）；同步 §1 数据库行、§5 导入格式、§6 数据模型。
 - **v3.38（2026-12-20）**：**设置与后台无刷新保存、编辑器工具栏优化与代码块按钮（v0.28.0，已发布）**——① 表单无刷新：账户设置 5 个表单与后台头衔 / 徽标 / 成员 / 笔记 / 回收站操作表单加 `data-pjax-form`，pjax 表单模式提交（busy 态、服务端值回写、同页保持滚动、成功 Toast、失败保留输入 + 错误 Toast），壳层身份区 / 站点名 / 页脚 / 主题即时同步；`PageBase.FlashKind` + `setFlash` + `flashKindFor` 让错误码以红色 `form-alert--error`（`role="alert"`）展示；修复 `portalNoteMenus` 断连节点导致 pjax 后 ⋮ 菜单打不开。② 编辑器工具栏：新增「代码块」按钮（`data-fmt="codeblock"`）与 `sup` / `sub` 格式；标题按钮显示当前级别并可直选 正文 / H1–H3；桌面保留全部按钮，手机仅显示 7 个主按钮，低频按钮收进「更多」2 列 9 项菜单；手机长按 420ms 显示 `.toolbar-tip` 名称提示；`.toolbar .tool-btn.toolbar__more-btn` 特异性修正。同步 §1、§3.3、§3.17、§11 与 README / RELEASE_NOTES。
 - **v3.37（2026-12-20）**：**移动端点击高亮、浮层宽度与代码块复制（随 v0.28.0 发布）**——根元素 `-webkit-tap-highlight-color: transparent` 全站继承，修复移动端点击添加表情按钮（`.reaction-add`）出现系统方块高亮；`.reaction-add` / `.reaction-pill` / `.reaction-picker__item` 增加圆形焦点环与按压反馈；移动端身份菜单收紧为 252px（桌面 / 平板 272px）、可见性菜单收紧为 212px；Markdown 渲染器为每个代码块包入 `.code-block`（`width: fit-content; max-width: 100%`）并在右上角注入「复制代码」按钮（`app-notes.js` 委托点击，复制成功切 √ 图标 + Toast，失败提示手动复制）；新增 Markdown 单测与静态守卫。同步 §3.1、§3.3、§3.13 相关表述与 README。
 - **v3.36（2026-12-20）**：**移动端修复与页面细节（v0.27.1，已发布）**——手机端表情反应胶囊不再注入全局 `.ripple`（`RIPPLE_SELECTOR` 排除 `.reaction-pill`，胶囊 `overflow: hidden` + 关闭点击高亮），消除溢出光斑；编辑器可见性菜单打开与 `resize` 时按视口左右 ≥12px 钳制（`positionVisMenu`），主编辑器与行内编辑器均生效；后台页头改为「标题行 + 右侧操作区」，「回到首页」按钮与账户设置一致（手机全宽）；v3.35 文案精简（可见性三项标签「公开 / 登录可见 / 仅自己可见」、菜单去副标题、全站与 README 去啰嗦）随本版发布。同步 §1、§3.1、§3.3、§3.10、§11 与 README / RELEASE_NOTES。

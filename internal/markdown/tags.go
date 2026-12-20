@@ -109,8 +109,8 @@ func ScanTagsAndClean(content string) (string, []string) {
 	return clean, tags
 }
 
-// ExtractTags finds unique #tags in source order (legacy helper; code blocks
-// and inline code are ignored).
+// ExtractTags finds unique #tags in source order (code blocks and inline code
+// are ignored).
 func ExtractTags(content string) []string {
 	_, tags := ScanTagsAndClean(content)
 	return tags
@@ -155,9 +155,9 @@ func NormalizeTags(list []string) (tags []string, invalid []string) {
 	return tags, invalid
 }
 
-// CleanContentAndMergeTags removes legacy #tag tokens from content (returning
+// CleanContentAndMergeTags removes inline #tag tokens from content (returning
 // the cleaned body) and merges explicit tags with any extracted ones. Explicit
-// tags keep their order and casing; extracted legacy tags follow if missing.
+// tags keep their order and casing; extracted tags follow if missing.
 func CleanContentAndMergeTags(content string, explicit []string) (string, []string) {
 	clean, extracted := ScanTagsAndClean(content)
 	norm, _ := NormalizeTags(explicit)

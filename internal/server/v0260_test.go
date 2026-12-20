@@ -656,104 +656,43 @@ func TestV0260ExportImportRoundTrip(t *testing.T) {
 	}
 }
 
-// --- 3. v1 (v0.25.0) archive compatibility ---
+// --- 3. v1 (v0.25.0) archives are rejected: only jotty-export-v2 is accepted ---
 
-func TestV0260ImportV1Archive(t *testing.T) {
+func TestV0260ImportRejectsV1Archive(t *testing.T) {
 	imgKey := strings.Repeat("f", 32)
 	manifest := exportManifest{
-		Format: exportFormatV1, Version: "v0.25.0", GeneratedAt: "2025-12-19T08:00:00Z", IncludesPrivate: true,
+		Format: "jotty-export-v1", Version: "v0.25.0", GeneratedAt: "2025-12-19T08:00:00Z", IncludesPrivate: true,
 		Counts: map[string]int{"notes": 1, "users": 2, "images": 1},
 	}
 	users := []exportUser{
-		{
-			ID: 1, Username: "owner", DisplayName: "站长", Role: "owner", Status: "active",
-			GrantedTitles: []exportTitle{}, GrantedBadges: []exportBadge{},
-		},
-		{
-			ID: 2, Username: "alice", DisplayName: "爱丽丝", Role: "user", Status: "active",
-			CurrentTitle:  &exportTitle{ID: 1, Name: "元老", Color: "amber", Icon: "star"},
-			GrantedTitles: []exportTitle{{ID: 1, Name: "元老", Color: "amber", Icon: "star"}},
-			CurrentBadge:  &exportBadge{ID: 1, Name: "老用户", Color: "violet"},
-			GrantedBadges: []exportBadge{{ID: 1, Name: "老用户", Color: "violet"}},
-		},
+		{ID: 1, Username: "owner", DisplayName: "站长", Role: "owner", Status: "active", GrantedTitles: []exportTitle{}, GrantedBadges: []exportBadge{}},
+		{ID: 2, Username: "alice", DisplayName: "爱丽丝", Role: "user", Status: "active"},
 	}
 	notes := []exportNote{{
 		ID: 10, Author: exportAuthor{ID: 2, Username: "alice", DisplayName: "爱丽丝"},
 		Content: "v1 导出笔记", Visibility: "public", Pinned: false,
 		CreatedAt: "2025-12-01T01:02:03Z", UpdatedAt: "2025-12-01T01:02:03Z",
-		Tags:      []string{"旧版"},
-		Reactions: []exportReaction{{Emoji: "🎉", Count: 2}},
-		Images: []exportNoteImage{{
-			BaseKey: imgKey, Mime: "image/webp", Width: 80, Height: 60, StorageScope: "public",
-			Files: []string{"thumb.webp", "medium.webp", "full.webp"},
-		}},
+		Tags: []string{"旧版"},
 	}}
 	raw := v0260RawZip(t, map[string][]byte{
-		"manifest.json":                     v0260JSON(t, manifest),
-		"users_public.json":                 v0260JSON(t, users),
-		"notes.json":                        v0260JSON(t, notes),
-		"images/" + imgKey + "/thumb.webp":  []byte("t"),
-		"images/" + imgKey + "/medium.webp": []byte("mm"),
-		"images/" + imgKey + "/full.webp":   []byte("fff"),
+		"manifest.json":                   v0260JSON(t, manifest),
+		"users_public.json":               v0260JSON(t, users),
+		"notes.json":                      v0260JSON(t, notes),
+		"images/" + imgKey + "/full.webp": []byte("fff"),
 	})
 
 	app, base := m2InstalledApp(t)
 	owner, csrf := m4OwnerClient(t, base)
-	// Header CSRF path (no _csrf in the multipart body).
 	resp, _ := v0260PostImport(t, owner, base, v0260Upload{filename: "old-v1.zip", data: raw, csrfHdr: csrf})
-	if code := v0260ImportCode(resp); code != "imported" {
-		t.Fatalf("v1 import code = %q, want imported", code)
+	if code := v0260ImportCode(resp); code != "import_invalid" {
+		t.Fatalf("v1 import code = %q, want import_invalid", code)
 	}
 	ctx := context.Background()
-	alice, err := store.GetUserByUsername(ctx, app.DB(), "alice")
-	if err != nil {
-		t.Fatalf("v1 alice not created: %v", err)
+	if _, err := store.GetUserByUsername(ctx, app.DB(), "alice"); err == nil {
+		t.Error("v1 archive must not create members")
 	}
-	if alice.Role != "user" || !alice.MustChangePassword {
-		t.Errorf("v1 alice = %+v", alice)
-	}
-	if alice.AvatarKey.Valid {
-		t.Errorf("v1 alice should have no avatar key, got %q", alice.AvatarKey.String)
-	}
-	titles, _ := store.ListTitles(ctx, app.DB())
-	if len(titles) != 1 || titles[0].Name != "元老" || titles[0].Color != "amber" || titles[0].Icon != "star" {
-		t.Fatalf("v1 derived titles = %+v", titles)
-	}
-	badges, _ := store.ListBadges(ctx, app.DB())
-	var sysBadge *store.Badge
-	var derivedBadges []store.Badge
-	for i := range badges {
-		if badges[i].System {
-			sysBadge = &badges[i]
-		} else {
-			derivedBadges = append(derivedBadges, badges[i])
-		}
-	}
-	if sysBadge == nil || sysBadge.Name != "站长" {
-		t.Fatalf("v1 system badge missing = %+v", badges)
-	}
-	if len(derivedBadges) != 1 || derivedBadges[0].Name != "老用户" || derivedBadges[0].Color != "violet" || derivedBadges[0].Icon != "" {
-		t.Fatalf("v1 derived badges = %+v", badges)
-	}
-	if got, _ := store.GetUserByID(ctx, app.DB(), alice.ID); !got.TitleID.Valid || got.TitleID.Int64 != titles[0].ID ||
-		!got.BadgeID.Valid || got.BadgeID.Int64 != derivedBadges[0].ID {
-		t.Errorf("v1 alice worn title/badge = %+v/%+v", got.TitleID, got.BadgeID)
-	}
-	memos, _ := store.ListAllMemosForExport(ctx, app.DB())
-	if len(memos) != 1 || memos[0].Username != "alice" || memos[0].Content != "v1 导出笔记" || len(memos[0].Tags) != 1 || memos[0].Tags[0] != "旧版" {
-		t.Fatalf("v1 restored notes = %+v", memos)
-	}
-	rxs, _ := store.ReactionCounts(ctx, app.DB(), memos[0].ID)
-	if len(rxs) != 1 || rxs[0].Emoji != "🎉" || rxs[0].Count != 2 {
-		t.Errorf("v1 restored reactions = %+v", rxs)
-	}
-	imgs, _ := store.ListAllImages(ctx, app.DB())
-	if len(imgs) != 1 || imgs[0].BaseKey != imgKey || imgs[0].StorageScope != "public" {
-		t.Fatalf("v1 restored images = %+v", imgs)
-	}
-	got, rerr := os.ReadFile(filepath.Join(app.DataDir(), "uploads", imgKey, "full.webp"))
-	if rerr != nil || string(got) != "fff" {
-		t.Errorf("v1 restored image file = %q err=%v", got, rerr)
+	if memos, _ := store.ListAllMemosForExport(ctx, app.DB()); len(memos) != 0 {
+		t.Fatalf("v1 archive must not create notes, got %d", len(memos))
 	}
 }
 

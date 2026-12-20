@@ -83,13 +83,9 @@ func parseIDCSV(raw string) ([]int64, bool) {
 // --- Export ZIP ---
 
 const (
-	// exportFormatV1 is the v0.25.0 archive: manifest, notes, users_public,
-	// images/ and avatars/, with no avatar_key mapping and no explicit
-	// titles.json / badges.json catalogs. Still accepted by the importer.
-	exportFormatV1 = "jotty-export-v1"
-	// exportFormatV2 (v0.26.0) adds users_public[].avatar_key plus explicit
-	// titles.json and badges.json catalogs so a fresh site can be restored
-	// completely (avatars included).
+	// exportFormatV2 (v0.26.0) is the only archive format: users_public[].avatar_key
+	// plus explicit titles.json and badges.json catalogs so a fresh site can be
+	// restored completely (avatars included).
 	exportFormatV2 = "jotty-export-v2"
 )
 

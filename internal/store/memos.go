@@ -64,17 +64,13 @@ func encodeTags(tags []string) string {
 	return string(raw)
 }
 
-// decodeTags parses memos.tags; legacy rows without a stored array fall back
-// to extracting #tags from their content (covers raw-SQL fixtures too).
-func decodeTags(raw, content string) []string {
-	var tags []string
+// decodeTags parses the JSON tag array stored in memos.tags.
+func decodeTags(raw string) []string {
+	tags := []string{}
 	if strings.TrimSpace(raw) != "" {
 		if err := json.Unmarshal([]byte(raw), &tags); err != nil {
-			tags = nil
+			tags = []string{}
 		}
-	}
-	if len(tags) == 0 {
-		tags = markdown.ExtractTags(content)
 	}
 	if tags == nil {
 		tags = []string{}
@@ -92,12 +88,12 @@ func scanMemo(s memoScanner) (*Memo, error) {
 	if err != nil {
 		return nil, err
 	}
-	m.Tags = decodeTags(tagsRaw, m.Content)
+	m.Tags = decodeTags(tagsRaw)
 	m.Pinned = pinned == 1
 	return m, nil
 }
 
-// CreateMemo inserts a memo and returns its id. Legacy "#tag" tokens are
+// CreateMemo inserts a memo and returns its id. Inline "#tag" tokens are
 // moved out of content into the independent tags column.
 func CreateMemo(ctx context.Context, sqlDB *sql.DB, userID int64, content, visibility string, tags []string) (int64, error) {
 	if visibility != "public" && visibility != "login" && visibility != "private" {
@@ -202,12 +198,10 @@ func (f MemoFilter) clauses() (string, []any) {
 		args = append(args, like, like, like, like)
 	}
 	if f.Tag != "" {
-		// Independent tags are stored as a JSON array; also keep matching the
-		// legacy "#tag" token in content for rows written before migration.
+		// Tags are stored as a JSON array ("tag" quoted inside memos.tags).
 		tagLike := "%\"" + EscapeLike(f.Tag) + "\"%"
-		legacyLike := "%#" + EscapeLike(f.Tag) + "%"
-		b.WriteString(` AND (m.tags LIKE ? ESCAPE '\' COLLATE NOCASE OR m.content LIKE ? ESCAPE '\' COLLATE NOCASE)`)
-		args = append(args, tagLike, legacyLike)
+		b.WriteString(` AND m.tags LIKE ? ESCAPE '\' COLLATE NOCASE`)
+		args = append(args, tagLike)
 	}
 	if f.Date != "" {
 		b.WriteString(` AND date(m.created_at, '+8 hours') = ?`)

@@ -107,7 +107,7 @@ func ListTrash(ctx context.Context, sqlDB *sql.DB, viewerID int64, all bool, lim
 		if err != nil {
 			return nil, err
 		}
-		it.Tags = decodeTags(tagsRaw, it.Content)
+		it.Tags = decodeTags(tagsRaw)
 		it.Pinned = pinned == 1
 		out = append(out, it)
 	}

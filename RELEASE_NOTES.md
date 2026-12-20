@@ -1,3 +1,52 @@
+# Jotty v0.29.0（代码块语言标签与语法高亮 + 去兼容层与结构重构）
+
+本版是 v0.28.0 之后的版本：**包含破坏性变更（不为兼容而兼容）**——数据库迁移历史与旧格式兼容层全部删除，导入只接受 `jotty-export-v2`，旧库不再自动迁移（需删除 `data/app.db` 重建，保留数据请先用 v0.28.0 导出再导入）。功能上，代码块升级为「顶栏（语言标签 + 右上角复制按钮）+ 代码区」并内置轻量语法高亮（无新增依赖）；同批清理死样式与死代码、收敛 23 个版本守卫测试、拆分 Go 与前端大文件。
+
+## 新功能
+
+### 代码块语言标签、复制按钮与语法高亮
+- 渲染器重构代码块包裹：`.code-block__head`（左上角语言标签 `.code-block__lang` + 右上角复制按钮 `margin-left:auto`，两者同一行）+ `.code-block__body > pre`；未写语言不显示标签，复制按钮不再占用代码上方独立一行、不压住代码。
+- 新增 `internal/markdown/highlight.go`（按语言拆分 `highlight_generic.go` / `highlight_markup.go` / `highlight_data.go`）：语言标签映射（JS / TS / GO / PYTHON 等短标签）+ 轻量词法器，覆盖 JS / TS / Go / Python / Bash / JSON / HTML / CSS / SQL / YAML / Diff / C 系 / Rust / Ruby / Lua / INI；未知语言仅转义；高亮前先反转义再逐 token 转义，防 XSS。
+- `app.css` 新增顶栏 / 代码区布局、`--code-*` 浅色与深色语法 token 配色与 `.tok-*` 规则、手机 32px 复制按钮、打印隐藏顶栏；复制逻辑保持读取 `pre code` 的 `textContent`。
+
+## 破坏性变更（移除数据兼容层）
+- **数据库取消迁移历史**：`internal/db` 去掉 5 个迁移版本与 `schema_migrations`，压成单份最终 `schemaDDL`；`ensureSchema` 见 `titles` 表即跳过，新库首次启动在单事务内一次建全表；已有旧库不做结构迁移、不做运行时兜底，结构不符时请删除 `data/app.db` 重建（早期阶段）。删除 `migrationV2Run` / `migrationV5Run` 及迁移测试，新增 `schema_test.go`。
+- **导入只接受 v2**：删除 `exportFormatV1` 与 v1 派生分支，`manifest.format` 非 `jotty-export-v2` 整体拒绝（`TestImportRejectsV1Archive` 断言 v1 旧包被拒且无副作用）。
+- **标签不再兼容旧格式**：`store` 的 `decodeTags` 只解析 JSON、标签筛选只查 `memos.tags`（删 `legacyLike`）。
+- **令牌作用域**：`api_tokens.scopes` 去掉 `DEFAULT 'memos:write'` 列默认值；创建令牌始终显式写入作用域。
+- **死样式与死代码清理**：删除 `app.css` 中 v3.21 / v3.22 / v3.12 / v3.18 移除功能后残留、模板与 JS 已无引用的 `.topbar*`、`.brand` / `.brand__name`、`.avatar-chip*`、`.discover*`、`.search-page*`、`.field-search*`、`.tag-cloud*`、`.tag-filter*`、`.search-results`、`.tag-bar*` 规则及 `!important` 隐藏；`initTopbar` 更名为 `initBackToTop`（仅保留返回顶部 FAB 滚动显隐）；`RIPPLE_SELECTOR` 去掉 `.tag-filter`；`pjax.js` 容器守卫与打印隐藏列表去掉 `.topbar`。
+
+## 结构重构（行为不变）
+- **收敛版本守卫测试**：删除 `internal/server` 下 23 个 `v0*_test.go` / `v3*_test.go` 版本守卫文件（纯历史字面量 grep 守卫直接移除），行为 / 渲染断言迁入按功能命名的 `api_v1_test.go`、`badges_test.go`、`badges_system_test.go`、`export_import_test.go`、`render_ui_test.go`、`render_shell_test.go`、`tags_render_test.go`、`codeblock_test.go`、`test_helpers_test.go`；`internal/server` 测试文件 42 → 28。
+- **Go 大文件拆分**：`server` 拆出 `middleware.go` / `render.go` / `routes.go` / `handlers_admin_site.go` / `handlers_admin_members.go` / `view_notes.go` / `view_demo.go` / `view_boot.go` / `admin_import_plan.go` / `handlers_settings.go` / `handlers_api_memos.go` / `handlers_media_ops.go` / `handlers_feed.go`；`store` 拆出 `titles.go` / `badges.go` / `sessions.go` / `import_plan.go` / `admin_export.go`；`markdown` 拆出 `highlight_generic.go` / `highlight_markup.go` / `highlight_data.go`。
+- **前端 JS 拆分**：`app-editor.js` → `app-editor-format.js` / `app-editor-card.js` / `app-editor-images.js` / `app-editor-events.js`；`app-notes.js` → `app-reactions.js` / `app-dialogs.js`；`app-pages.js` → `app-pages-admin.js` / `app-pages-tools.js`。`layout.html` 脚本顺序与 `buttons_test.go` 的 `appJSParts`（16 项）同步；`pjax.js` 保持单 IIFE 不拆（gzip 8141 B，预算 8192 B）。
+
+## 规则与边界
+- 路由、权限、可见性、API 端点与导入导出 v2 格式本身均无变化；不可见资源仍一律 404。
+- 本版无自动数据库迁移：旧库不自动改写；升级前 `jotty update` 仍会自动备份 `data/`。
+
+## 文档与测试
+- `SPEC.md` 升至 **v3.40**：同步 §1 数据库行与安装 / 更新措辞、§3.18–§3.20 的测试文件名与迁移 / v1 兼容表述、§7、§10 与 §11 变更记录（v3.39 条目标注 v0.29.0 已发布并追加上下文）。
+- README 更新当前版本、仓库结构、手测清单（v0.29.0）与版本历史；`docs/API.md` 标题升至 v0.29.0 并删除旧令牌迁移兼容说明；RELEASE_NOTES 新增本段。
+- 新增 `internal/markdown/highlight_test.go`（语言标签、各语言 token、未知语言仅转义、XSS 转义）与 `internal/db/schema_test.go`（全新库一次建全表、已有库不改动）；更新 `markdown_test.go`、`mobile_ui_test.go`、`api_v1_test.go`、`buttons_test.go` 等。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 通过；`staticcheck ./...` 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；`scripts/check-coverage.py` 门禁通过：cmd/jotty 76.8%、auth 67.0%、config 72.6%、db 70.8%、markdown 87.5%、media 73.3%、ops 70.1%、server 75.1%。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14 通过；`pjax.js` gzip 8141 B（预算 8192 B，余量 51 B）。
+- `python scripts/e2e/smoke.py` 真实 Chromium 通过：`E2E SMOKE PASSED (46 checks)`。
+- Playwright 双端实拍复核（桌面 1440×900 + 手机 390×844，含 reduced-motion）：v0.29 代码块脚本 84/84、界面打磨脚本 83/83、v0.28 回归脚本 193/193 全部通过；全程无 pageerror。
+- linux amd64 / arm64 交叉编译通过；`bash -n install.sh` 通过。
+- 真机手测见 README「服务器手测清单（v0.29.0）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.29.0`。**本版不再自动迁移旧库**：需要保留数据请先用 v0.28.0 在 `/admin/export` 导出，更新后停服务删除 `data/app.db` 再启动，按安装向导重建站长账号，再于 `/admin/import` 导入导出包（成员需在成员管理重置密码）；不需要旧数据时直接删除旧库重建即可。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.28.0（设置与后台无刷新保存 + 编辑器工具栏优化 + 代码块按钮）
 
 本版是 v0.27.1 之后的体验版本：**无数据库迁移（仍为 v5）、无接口 / 路由 / 权限变更**。三块内容：① 账户设置与后台操作表单改为无刷新保存，保存后壳层身份区、站点名、页脚与主题即时同步；② 编辑器工具栏重构——新增「代码块」按钮、标题按钮显示当前级别并可直选 正文 / H1–H3、桌面保留全部按钮、手机低频按钮收进「更多」菜单、手机长按显示名称提示；③ 后台错误提示改为红色 alert 样式，并修复 pjax 连续删除笔记后卡片 ⋮ 菜单打不开的问题。

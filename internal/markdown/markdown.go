@@ -44,6 +44,8 @@ var (
 	// Fenced / indented code blocks emitted by goldmark as <pre><code>…</code></pre>.
 	// Matched with (?s) so multi-line blocks are wrapped as a whole.
 	codeBlockRe = regexp.MustCompile(`(?s)<pre><code([^>]*)>(.*?)</code></pre>`)
+	// Fence language captured from goldmark's class="language-xxx" attribute.
+	codeLangRe = regexp.MustCompile(`class="language-([a-zA-Z0-9_+#.-]+)"`)
 )
 
 // codeCopyButton is injected inside every rendered code block. It lives outside
@@ -54,22 +56,44 @@ const codeCopyButton = `<button type="button" class="code-block__copy" data-copy
 	`<svg class="icon icon--sm code-block__icon-check" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>` +
 	`</button>`
 
-// wrapCodeBlocks gives every code block a sizing wrapper (shrink-to-fit width)
-// and a top-right copy button (v3.37).
+// wrapCodeBlocks gives every code block a sizing wrapper, a header row with the
+// fence language at the top-left and the copy button at the top-right (v3.39),
+// and syntax-highlighted code underneath. Indented / plain fences keep the same
+// header (copy button only) without a language label.
 func wrapCodeBlocks(in []byte) []byte {
 	return codeBlockRe.ReplaceAllFunc(in, func(match []byte) []byte {
 		sub := codeBlockRe.FindSubmatch(match)
 		if len(sub) < 3 {
 			return match
 		}
+		lang := ""
+		if m := codeLangRe.FindSubmatch(sub[1]); m != nil {
+			lang = string(m[1])
+		}
+		raw := html.UnescapeString(string(sub[2]))
+		label := codeLangLabel(lang)
 		var b bytes.Buffer
-		b.WriteString(`<div class="code-block">`)
+		if label != "" {
+			b.WriteString(`<div class="code-block has-lang">`)
+		} else {
+			b.WriteString(`<div class="code-block">`)
+		}
+		b.WriteString(`<div class="code-block__head">`)
+		if label != "" {
+			b.WriteString(`<span class="code-block__lang"><span class="code-block__lang-dot"></span><span>`)
+			b.WriteString(html.EscapeString(label))
+			b.WriteString(`</span></span>`)
+		}
 		b.WriteString(codeCopyButton)
-		b.WriteString(`<pre><code`)
-		b.Write(sub[1])
+		b.WriteString(`</div><div class="code-block__body"><pre><code`)
+		if lang != "" {
+			b.WriteString(` class="language-`)
+			b.WriteString(lang)
+			b.WriteString(`"`)
+		}
 		b.WriteString(`>`)
-		b.Write(sub[2])
-		b.WriteString(`</code></pre></div>`)
+		b.WriteString(highlightCode(lang, raw))
+		b.WriteString(`</code></pre></div></div>`)
 		return b.Bytes()
 	})
 }

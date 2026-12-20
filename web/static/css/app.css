@@ -30,6 +30,13 @@
   --jotty-warn-line: #e9b969;
   --jotty-info-bg: var(--md-secondary-container);
   --jotty-info-fg: var(--md-on-secondary-container);
+  /* Code syntax highlighting (v3.39) — light theme. */
+  --code-kw: #6a3fc0;
+  --code-str: #1c7a3c;
+  --code-num: #b4531a;
+  --code-com: #8a789c;
+  --code-fn: #2c5fb8;
+  --code-attr: #a03a8c;
 
   --note-card-bg: var(--md-surface-container-lowest);
   --surface-raised-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 10px rgba(0, 0, 0, 0.04);
@@ -44,6 +51,13 @@
   --jotty-warn-bg: #453100;
   --jotty-warn-fg: #ffdfa6;
   --jotty-warn-line: #7a5a16;
+  /* Code syntax highlighting (v3.39) — dark theme. */
+  --code-kw: #d9c8ff;
+  --code-str: #a9e6a0;
+  --code-num: #ffc08a;
+  --code-com: #8f7fa6;
+  --code-fn: #9fd0ff;
+  --code-attr: #ffa8d8;
   --note-card-bg: var(--md-surface-container-low);
   --surface-raised-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 10px rgba(0, 0, 0, 0.28);
   --surface-hover-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), 0 2px 5px rgba(0, 0, 0, 0.35);
@@ -883,17 +897,26 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 .markdown-body code { font-size: 0.88em; background: var(--md-surface-container-high); padding: 2px 6px; border-radius: 6px; }
 .markdown-body pre { margin: 0.7em 0; padding: 12px 14px; background: var(--md-surface-container-high); border-radius: 14px; overflow-x: auto; line-height: 1.55; }
 .markdown-body pre code { background: transparent; padding: 0; font-size: 13px; }
-/* v3.37: code blocks size to their content (capped by the container) and carry
-   a copy button pinned to the top-right corner. The block reserves a slim top
-   strip for the button (so code never runs underneath it), and long lines
-   scroll horizontally inside the block. */
-.markdown-body .code-block { position: relative; width: fit-content; max-width: 100%; min-width: 44px; margin: 0.7em 0; }
-.markdown-body .code-block pre { margin: 0; padding: 36px 14px 10px 13px; }
-.markdown-body .code-block pre code { display: block; }
+/* v3.39: code blocks carry a header row — fence language at the top-left, copy
+   button kept at the top-right — with syntax-highlighted code underneath. The
+   block sizes to its content (capped by the container); long lines scroll
+   horizontally inside the block while the header row stays put. */
+.markdown-body .code-block { position: relative; width: fit-content; max-width: 100%; min-width: 44px; margin: 0.7em 0; border-radius: 14px; background: var(--md-surface-container-high); border: 1px solid color-mix(in srgb, var(--md-outline-variant) 42%, transparent); overflow: hidden; }
+.markdown-body .code-block__head {
+  display: flex; align-items: center; gap: 8px; padding: 5px 6px 1px 13px;
+  font-family: ui-monospace, "SFMono-Regular", "JetBrains Mono", Menlo, Consolas, "Liberation Mono", monospace;
+  font-size: 11px; font-weight: 700; letter-spacing: .09em; line-height: 1.4;
+  color: var(--md-on-surface-variant); text-transform: uppercase; user-select: none;
+}
+.markdown-body .code-block__lang { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }
+.markdown-body .code-block__lang-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--md-primary); opacity: .85; }
+.markdown-body .code-block__body { padding: 0 0 11px; }
+.markdown-body .code-block pre { margin: 0; padding: 0 13px; background: transparent; border-radius: 0; overflow-x: auto; line-height: 1.6; }
+.markdown-body .code-block pre code { display: block; background: transparent; padding: 0; font-size: 13px; line-height: 1.6; white-space: pre; tab-size: 2; }
 .markdown-body .code-block__copy {
-  position: absolute; top: 4px; right: 4px; z-index: 1; width: 28px; height: 28px;
+  flex: none; margin-left: auto; width: 28px; height: 28px;
   display: inline-flex; align-items: center; justify-content: center; padding: 0;
-  border: 0; border-radius: 9px; background: color-mix(in srgb, var(--md-on-surface) 9%, transparent);
+  border: 0; border-radius: 9px; background: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
   color: var(--md-on-surface-variant); cursor: pointer; -webkit-tap-highlight-color: transparent;
   transition: background-color var(--dur-micro) var(--ease-standard), color var(--dur-micro) var(--ease-standard), transform var(--dur-micro) var(--ease-emphasized);
 }
@@ -905,6 +928,17 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 .markdown-body .code-block__copy.is-copied { color: var(--jotty-success-fg); background: var(--jotty-success-bg); }
 .markdown-body .code-block__copy.is-copied .code-block__icon-copy { display: none; }
 .markdown-body .code-block__copy.is-copied .code-block__icon-check { display: inline-flex; }
+.markdown-body .tok-kw { color: var(--code-kw); }
+.markdown-body .tok-str, .markdown-body .tok-ins { color: var(--code-str); }
+.markdown-body .tok-num { color: var(--code-num); }
+.markdown-body .tok-com { color: var(--code-com); font-style: italic; }
+.markdown-body .tok-fn { color: var(--code-fn); }
+.markdown-body .tok-attr, .markdown-body .tok-tag { color: var(--code-attr); }
+.markdown-body .tok-del { color: var(--md-error); }
+@media (max-width: 599px) {
+  .markdown-body .code-block__copy { width: 32px; height: 32px; }
+  .markdown-body .code-block__lang { min-height: 32px; }
+}
 .markdown-body hr { border: 0; height: 1px; background: var(--md-outline-variant); margin: 1em 0; }
 .markdown-body table { border-collapse: collapse; width: 100%; margin: 0.7em 0; font-size: 0.93em; display: block; overflow-x: auto; }
 .markdown-body th, .markdown-body td { border: 1px solid var(--md-outline-variant); padding: 7px 11px; text-align: left; }
@@ -1684,7 +1718,8 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   body { background: #fff; color: #000; }
   .page-wrap { max-width: none; padding: 0; }
   .note-card { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; transform: none !important; }
-  .note-card__actions, .note-card__fold-btn, .note-card__foot, .reaction-add, .code-block__copy { display: none !important; }
+  .note-card__actions, .note-card__fold-btn, .note-card__foot, .reaction-add, .code-block__copy, .code-block__head { display: none !important; }
+  .markdown-body .code-block__body { padding-top: 10px; }
   .note-card__body.is-foldable:not(.is-expanded) .note-card__content { max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }
   .note-card__body.is-foldable .note-card__content { max-height: none !important; }
   a { color: #000; text-decoration: none; }

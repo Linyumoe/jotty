@@ -96,13 +96,18 @@ func TestMobileTapHighlightCompactMenusAndCodeCopy(t *testing.T) {
 		"width: min(212px, calc(100vw - 32px));",
 	)
 
-	// Code blocks: shrink-to-fit wrapper + top-right copy button.
+	// Code blocks: shrink-to-fit wrapper, header row (language top-left, copy
+	// top-right) and highlighted code underneath (v3.39).
 	m5Want(t, "app.css", css,
 		".markdown-body .code-block { position: relative; width: fit-content; max-width: 100%; min-width: 44px;",
-		".markdown-body .code-block pre { margin: 0; padding: 36px 14px 10px 13px; }",
+		".markdown-body .code-block__head {",
+		".markdown-body .code-block__lang { display: inline-flex; align-items: center; gap: 6px; min-height: 28px; }",
+		".markdown-body .code-block pre { margin: 0; padding: 0 13px;",
 		".markdown-body .code-block__copy {",
-		"position: absolute; top: 4px; right: 4px;",
+		"flex: none; margin-left: auto; width: 28px; height: 28px;",
 		".markdown-body .code-block__copy.is-copied .code-block__icon-copy { display: none; }",
+		".markdown-body .tok-kw { color: var(--code-kw); }",
+		"--code-kw: #d9c8ff;",
 	)
 
 	js := readStatic(t, "js/app-notes.js")

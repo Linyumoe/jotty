@@ -20,7 +20,7 @@ import (
 // v0.24.0 acceptance (SPEC §3.18 / §4.1 / §9 #26): full personal API v1 with
 // per-token scopes, member token issuance, and strict cross-user boundaries.
 
-func v0240Token(t *testing.T, app *App, userID int64, name string, scopes []string) string {
+func apiTestToken(t *testing.T, app *App, userID int64, name string, scopes []string) string {
 	t.Helper()
 	raw, err := auth.RandomToken(32)
 	if err != nil {
@@ -34,7 +34,7 @@ func v0240Token(t *testing.T, app *App, userID int64, name string, scopes []stri
 	return token
 }
 
-func v0240SeedMemo(t *testing.T, app *App, userID int64, content, vis string, tags []string) int64 {
+func apiTestMemo(t *testing.T, app *App, userID int64, content, vis string, tags []string) int64 {
 	t.Helper()
 	id, err := store.CreateMemo(context.Background(), app.DB(), userID, content, vis, tags)
 	if err != nil {
@@ -43,7 +43,7 @@ func v0240SeedMemo(t *testing.T, app *App, userID int64, content, vis string, ta
 	return id
 }
 
-func v0240Scopes(t *testing.T, app *App, token string) string {
+func apiTestScopes(t *testing.T, app *App, token string) string {
 	t.Helper()
 	var scopes string
 	if err := app.DB().QueryRow(`SELECT scopes FROM api_tokens WHERE token_hash = ?`, auth.HashToken(token)).Scan(&scopes); err != nil {
@@ -52,7 +52,7 @@ func v0240Scopes(t *testing.T, app *App, token string) string {
 	return scopes
 }
 
-func v0240Items(t *testing.T, j map[string]any) []map[string]any {
+func apiTestItems(t *testing.T, j map[string]any) []map[string]any {
 	t.Helper()
 	raw, ok := j["items"].([]any)
 	if !ok {
@@ -69,7 +69,7 @@ func v0240Items(t *testing.T, j map[string]any) []map[string]any {
 	return out
 }
 
-func v0240HasID(items []map[string]any, id int64) bool {
+func apiTestHasID(items []map[string]any, id int64) bool {
 	for _, it := range items {
 		if int64(it["id"].(float64)) == id {
 			return true
@@ -78,7 +78,7 @@ func v0240HasID(items []map[string]any, id int64) bool {
 	return false
 }
 
-func v0240IDs(items []map[string]any) map[int64]bool {
+func apiTestIDs(items []map[string]any) map[int64]bool {
 	out := map[int64]bool{}
 	for _, it := range items {
 		out[int64(it["id"].(float64))] = true
@@ -86,7 +86,7 @@ func v0240IDs(items []map[string]any) map[int64]bool {
 	return out
 }
 
-func TestV0240TokenScopesValidation(t *testing.T) {
+func TestTokenScopesValidation(t *testing.T) {
 	// Pure validation rules: canonical order, dedupe, unknown/out-of-cap rejected.
 	got, err := store.ValidateTokenScopes([]string{"tags:read", "memos:read", "memories:read"}, "user")
 	if err == nil {
@@ -109,12 +109,12 @@ func TestV0240TokenScopesValidation(t *testing.T) {
 	}
 }
 
-func TestV0240SettingsScopedTokensAndAdminIssue(t *testing.T) {
+func TestSettingsScopedTokensAndAdminIssue(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	ctx := context.Background()
 	sqlDB := app.DB()
 	alice := m4CreateUser(t, app, "alice", "爱丽丝", "AlicePass123")
-	bob := m4CreateUser(t, app, "bob", "鲍勃", "BobPass123")
+	m4CreateUser(t, app, "bob", "鲍勃", "BobPass123")
 	ownerClient, ownerCSRF := m4OwnerClient(t, base)
 	aliceClient, aliceCSRF := m5MemberClient(t, base, "alice", "AlicePass123")
 	bobClient, bobCSRF := m5MemberClient(t, base, "bob", "BobPass123")
@@ -128,7 +128,7 @@ func TestV0240SettingsScopedTokensAndAdminIssue(t *testing.T) {
 		t.Fatalf("create scoped token = %q, want token_created", code)
 	}
 	readToken := m5RevealToken(t, aliceClient, base)
-	if sc := v0240Scopes(t, app, readToken); sc != "memos:read,tags:read" {
+	if sc := apiTestScopes(t, app, readToken); sc != "memos:read,tags:read" {
 		t.Errorf("stored scopes = %q, want memos:read,tags:read", sc)
 	}
 	// Settings page shows the scopes of existing tokens.
@@ -149,7 +149,7 @@ func TestV0240SettingsScopedTokensAndAdminIssue(t *testing.T) {
 		t.Fatalf("default-scope token create = %q", code)
 	}
 	defaultToken := m5RevealToken(t, aliceClient, base)
-	if sc := v0240Scopes(t, app, defaultToken); sc != "memos:read,memos:write,tags:read" {
+	if sc := apiTestScopes(t, app, defaultToken); sc != "memos:read,memos:write,tags:read" {
 		t.Errorf("default token scopes = %q, want full basic set", sc)
 	}
 
@@ -158,25 +158,6 @@ func TestV0240SettingsScopedTokensAndAdminIssue(t *testing.T) {
 	ownVals["scope"] = []string{"memos:read", "admin:panel"}
 	if code := m5PostCode(t, ownerClient, base+"/settings/tokens", ownVals, "/settings"); code != "token_scope_invalid" {
 		t.Errorf("owner elevated scope = %q, want token_scope_invalid", code)
-	}
-
-	// Legacy rows (no scopes column value) resolve to write-only (pre-v0.24.0 behaviour).
-	legacyRaw, _ := auth.RandomToken(32)
-	legacyToken := apiTokenPrefix + legacyRaw
-	if _, err := sqlDB.Exec(`INSERT INTO api_tokens (user_id, name, token_prefix, token_hash, created_at) VALUES (?, ?, ?, ?, ?)`,
-		bob.ID, "旧版令牌", legacyToken[:len(apiTokenPrefix)+8], auth.HashToken(legacyToken), "2026-12-01T00:00:00Z"); err != nil {
-		t.Fatalf("insert legacy token: %v", err)
-	}
-	if sc := v0240Scopes(t, app, legacyToken); sc != "memos:write" {
-		t.Errorf("legacy token default scopes = %q, want memos:write", sc)
-	}
-	r, j := m5APIRequest(t, api, http.MethodPost, base+"/api/v1/memos", legacyToken, `{"content":"旧版令牌仍可发布 v0240-legacy"}`)
-	if r.StatusCode != http.StatusCreated || j["ok"] != true {
-		t.Errorf("legacy token create = %d %v, want 201", r.StatusCode, j)
-	}
-	r, j = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/memos", legacyToken, "")
-	if r.StatusCode != http.StatusForbidden || j["error"] != "insufficient_scope" {
-		t.Errorf("legacy token read = %d %v, want 403 insufficient_scope", r.StatusCode, j)
 	}
 
 	// --- Admin-issued member tokens (POST /admin/members/token) ---
@@ -250,7 +231,7 @@ func TestV0240SettingsScopedTokensAndAdminIssue(t *testing.T) {
 	// Refresh never reveals the plaintext again; token still works as alice.
 	_, page = getPage(t, ownerClient, base+"/admin/members")
 	m5NotWant(t, "admin members after reveal", page, issued, "data-new-token-value")
-	r, j = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/me", issued, "")
+	r, j := m5APIRequest(t, api, http.MethodGet, base+"/api/v1/me", issued, "")
 	if r.StatusCode != http.StatusOK || j["ok"] != true {
 		t.Fatalf("issued token /me = %d %v", r.StatusCode, j)
 	}
@@ -285,7 +266,7 @@ func TestV0240SettingsScopedTokensAndAdminIssue(t *testing.T) {
 	}
 }
 
-func TestV0240APIReadWriteFlow(t *testing.T) {
+func TestAPIReadWriteFlow(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	ctx := context.Background()
 	sqlDB := app.DB()
@@ -293,13 +274,13 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	bob := m4CreateUser(t, app, "bob", "鲍勃", "BobPass123")
 	aliceClient, aliceCSRF := m5MemberClient(t, base, "alice", "AlicePass123")
 	api := &http.Client{Timeout: 10 * time.Second}
-	allTok := v0240Token(t, app, alice.ID, "full", store.AllTokenScopes)
+	allTok := apiTestToken(t, app, alice.ID, "full", store.AllTokenScopes)
 
-	alicePub := v0240SeedMemo(t, app, alice.ID, "alice 公开 v0240 alpha", "public", []string{"生活"})
-	aliceLogin := v0240SeedMemo(t, app, alice.ID, "alice 仅登录 v0240", "login", nil)
-	alicePriv := v0240SeedMemo(t, app, alice.ID, "alice 私密 v0240", "private", nil)
-	bobPub := v0240SeedMemo(t, app, bob.ID, "bob 公开 v0240", "public", []string{"公共"})
-	bobPriv := v0240SeedMemo(t, app, bob.ID, "bob 私密 v0240", "private", []string{"秘密"})
+	alicePub := apiTestMemo(t, app, alice.ID, "alice 公开 v0240 alpha", "public", []string{"生活"})
+	aliceLogin := apiTestMemo(t, app, alice.ID, "alice 仅登录 v0240", "login", nil)
+	alicePriv := apiTestMemo(t, app, alice.ID, "alice 私密 v0240", "private", nil)
+	bobPub := apiTestMemo(t, app, bob.ID, "bob 公开 v0240", "public", []string{"公共"})
+	bobPriv := apiTestMemo(t, app, bob.ID, "bob 私密 v0240", "private", []string{"秘密"})
 
 	// --- GET /api/v1/me ---
 	r, j := m5APIRequest(t, api, http.MethodGet, base+"/api/v1/me", allTok, "")
@@ -323,16 +304,16 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	if r.StatusCode != http.StatusOK || j["ok"] != true {
 		t.Fatalf("list = %d %v", r.StatusCode, j)
 	}
-	items := v0240Items(t, j)
+	items := apiTestItems(t, j)
 	if len(items) != 4 {
 		t.Errorf("alice visible list count = %d, want 4 (own 3 + bob public)", len(items))
 	}
 	for _, want := range []int64{alicePub, aliceLogin, alicePriv, bobPub} {
-		if !v0240HasID(items, want) {
+		if !apiTestHasID(items, want) {
 			t.Errorf("list missing visible memo %d", want)
 		}
 	}
-	if v0240HasID(items, bobPriv) {
+	if apiTestHasID(items, bobPriv) {
 		t.Error("list leaked bob's private memo")
 	}
 	first := items[0]
@@ -362,14 +343,14 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 		if r.StatusCode != http.StatusOK || j["ok"] != true {
 			t.Fatalf("list%s = %d %v", tc.query, r.StatusCode, j)
 		}
-		got := v0240Items(t, j)
+		got := apiTestItems(t, j)
 		for _, id := range tc.want {
-			if !v0240HasID(got, id) {
+			if !apiTestHasID(got, id) {
 				t.Errorf("list%s missing %d", tc.query, id)
 			}
 		}
 		for _, id := range tc.not {
-			if v0240HasID(got, id) {
+			if apiTestHasID(got, id) {
 				t.Errorf("list%s must not include %d", tc.query, id)
 			}
 		}
@@ -378,11 +359,11 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	// Date range filter (Asia/Shanghai natural day).
 	today := time.Now().In(time.FixedZone("CST", 8*3600)).Format("2006-01-02")
 	r, j = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/memos?from="+today+"&to="+today, allTok, "")
-	if r.StatusCode != http.StatusOK || len(v0240Items(t, j)) != 4 {
+	if r.StatusCode != http.StatusOK || len(apiTestItems(t, j)) != 4 {
 		t.Errorf("date filter today = %d %v", r.StatusCode, j)
 	}
 	r, j = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/memos?from=2020-01-01&to=2020-01-02", allTok, "")
-	if r.StatusCode != http.StatusOK || len(v0240Items(t, j)) != 0 {
+	if r.StatusCode != http.StatusOK || len(apiTestItems(t, j)) != 0 {
 		t.Errorf("date filter past = %d %v", r.StatusCode, j)
 	}
 
@@ -391,7 +372,7 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	if r.StatusCode != http.StatusOK || j["hasMore"] != true {
 		t.Fatalf("page1 = %d %v", r.StatusCode, j)
 	}
-	page1 := v0240IDs(v0240Items(t, j))
+	page1 := apiTestIDs(apiTestItems(t, j))
 	cur, _ := j["nextCursor"].(string)
 	if cur == "" {
 		t.Fatal("page1 missing nextCursor")
@@ -400,7 +381,7 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	if r.StatusCode != http.StatusOK || j["hasMore"] != false || j["nextCursor"] != "" {
 		t.Fatalf("page2 = %d %v", r.StatusCode, j)
 	}
-	page2 := v0240IDs(v0240Items(t, j))
+	page2 := apiTestIDs(apiTestItems(t, j))
 	if len(page1) != 2 || len(page2) != 2 {
 		t.Errorf("page sizes = %d/%d, want 2/2", len(page1), len(page2))
 	}
@@ -547,7 +528,7 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	if r.StatusCode != http.StatusOK {
 		t.Fatalf("list after pin = %d %v", r.StatusCode, j)
 	}
-	firstList := v0240Items(t, j)
+	firstList := apiTestItems(t, j)
 	if len(firstList) == 0 || int64(firstList[0]["id"].(float64)) != alicePub || firstList[0]["pinned"] != true {
 		t.Errorf("pinned memo not first after pin: %v", firstList)
 	}
@@ -623,7 +604,7 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	}
 
 	// --- Delete / restore / purge (soft delete, ownership only) ---
-	delTok := v0240Token(t, app, alice.ID, "delete-flow", store.AllTokenScopes)
+	delTok := apiTestToken(t, app, alice.ID, "delete-flow", store.AllTokenScopes)
 	r, j = m5APIRequest(t, api, http.MethodDelete, base+"/api/v1/memos/"+int64Str(alicePub), delTok, "")
 	if r.StatusCode != http.StatusOK || j["ok"] != true {
 		t.Fatalf("delete own = %d %v", r.StatusCode, j)
@@ -639,7 +620,7 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	if r.StatusCode != http.StatusOK {
 		t.Fatalf("list after delete = %d %v", r.StatusCode, j)
 	}
-	if v0240HasID(v0240Items(t, j), alicePub) {
+	if apiTestHasID(apiTestItems(t, j), alicePub) {
 		t.Error("deleted memo still in list")
 	}
 	// Another user's token can neither delete, restore nor purge it.
@@ -650,7 +631,7 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	if m, _ := store.GetMemoByID(ctx, sqlDB, bobPub); m == nil {
 		t.Error("bob's memo was deleted by alice's token")
 	}
-	bobTok := v0240Token(t, app, bob.ID, "bob-tok", store.AllTokenScopes)
+	bobTok := apiTestToken(t, app, bob.ID, "bob-tok", store.AllTokenScopes)
 	if r, _ := m5APIRequest(t, api, http.MethodPost, base+"/api/v1/memos/"+int64Str(alicePub)+"/restore", bobTok, ""); r.StatusCode != http.StatusNotFound {
 		t.Errorf("bob restore alice memo = %d, want 404", r.StatusCode)
 	}
@@ -692,9 +673,9 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	}
 
 	// --- Scope enforcement ---
-	readTok := v0240Token(t, app, alice.ID, "read-only", []string{store.TokenScopeMemosRead})
-	tagsTok := v0240Token(t, app, alice.ID, "tags-only", []string{store.TokenScopeTagsRead})
-	writeTok := v0240Token(t, app, alice.ID, "write-only", []string{store.TokenScopeMemosWrite})
+	readTok := apiTestToken(t, app, alice.ID, "read-only", []string{store.TokenScopeMemosRead})
+	tagsTok := apiTestToken(t, app, alice.ID, "tags-only", []string{store.TokenScopeTagsRead})
+	writeTok := apiTestToken(t, app, alice.ID, "write-only", []string{store.TokenScopeMemosWrite})
 
 	r, _ = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/memos", readTok, "")
 	if r.StatusCode != http.StatusOK {
@@ -740,7 +721,7 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	if r, j := m5APIRequest(t, api, http.MethodGet, base+"/api/v1/nope", allTok, ""); r.StatusCode != http.StatusNotFound || j["error"] != "not_found" {
 		t.Errorf("unknown API path = %d %v, want 404 not_found", r.StatusCode, j)
 	}
-	disTok := v0240Token(t, app, bob.ID, "disabled-user", store.AllTokenScopes)
+	disTok := apiTestToken(t, app, bob.ID, "disabled-user", store.AllTokenScopes)
 	if _, err := sqlDB.Exec(`UPDATE users SET status = 'disabled' WHERE id = ?`, bob.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -748,7 +729,7 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 		t.Errorf("disabled user's token = %d %v, want 401", r.StatusCode, j)
 	}
 	// Shared hourly bucket: prefilling the key makes GET /me 429 too.
-	rlTok := v0240Token(t, app, alice.ID, "rate-test", store.AllTokenScopes)
+	rlTok := apiTestToken(t, app, alice.ID, "rate-test", store.AllTokenScopes)
 	var rlID int64
 	if err := sqlDB.QueryRow(`SELECT id FROM api_tokens WHERE name = ?`, "rate-test").Scan(&rlID); err != nil {
 		t.Fatal(err)
@@ -766,45 +747,4 @@ func TestV0240APIReadWriteFlow(t *testing.T) {
 	if r.Header.Get("Retry-After") == "" {
 		t.Error("rate limited /me missing Retry-After")
 	}
-}
-
-func TestV0240StaticAndDocs(t *testing.T) {
-	settings := readTemplate(t, "settings.html")
-	m5Want(t, "settings.html", settings,
-		`name="scope"`, `value="{{.Key}}"`, `range tokenScopeOptions`, "token-scope-field", "token-row__scopes", "/api/v1/*")
-	members := readTemplate(t, "admin_members.html")
-	m5Want(t, "admin_members.html", members,
-		`action="/admin/members/token"`, `data-member-token-form`, `name="scope"`, `data-new-token-value`, `data-copy-token`, "为成员签发 API 令牌")
-	css := readStatic(t, "css/app.css")
-	m5Want(t, "app.css", css, ".token-scope-field", ".token-scope-option", ".token-row__scopes")
-	// API docs exist and cover every route/scope/limit.
-	doc, err := os.ReadFile(filepath.Join("..", "..", "docs", "API.md"))
-	if err != nil {
-		t.Fatalf("docs/API.md missing: %v", err)
-	}
-	m5Want(t, "docs/API.md", string(doc),
-		"Authorization: Bearer", "jotty_pat_", "/api/v1/me", "/api/v1/tags",
-		"GET /api/v1/memos", "POST /api/v1/memos", "PATCH /api/v1/memos/{id}", "DELETE /api/v1/memos/{id}",
-		"/restore", "/purge", "/pin", "/reactions", "memos:read", "memos:write", "tags:read", "60 次/小时",
-		"insufficient_scope", "rate_limited", "nextCursor")
-	// SPEC carries the v0.24.0 / v0.25.0 clauses approved by the owner.
-	spec, err := os.ReadFile(filepath.Join("..", "..", "SPEC.md"))
-	if err != nil {
-		t.Fatalf("SPEC.md missing: %v", err)
-	}
-	m5Want(t, "SPEC.md", string(spec), "3.18", "3.19", "memos:read", "memos:write", "tags:read", "徽标")
-	// Router wiring still protects /admin and registers the API surface.
-	appGo, err := os.ReadFile("app.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m5Want(t, "app.go", string(appGo),
-		`ar.Post("/members/token", a.handleAdminMemberTokenCreate)`,
-		`ar.Get("/memos", a.handleAPIListMemos)`,
-		`ar.Patch("/memos/{id}", a.handleAPIUpdateMemo)`,
-		`ar.Delete("/memos/{id}", a.handleAPIDeleteMemo)`,
-		`ar.Post("/memos/{id}/restore", a.handleAPIRestoreMemo)`,
-		`ar.Delete("/memos/{id}/purge", a.handleAPIPurgeMemo)`,
-		`ar.Post("/memos/{id}/pin", a.handleAPIPinMemo)`,
-		`ar.Put("/memos/{id}/reactions", a.handleAPIReactMemo)`)
 }

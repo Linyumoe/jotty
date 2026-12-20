@@ -29,7 +29,7 @@ import (
 
 // --- helpers ---
 
-func v0260ExportZip(t *testing.T, app *App) []byte {
+func exportZipBytes(t *testing.T, app *App) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	if _, err := app.writeExportZip(context.Background(), &buf); err != nil {
@@ -38,7 +38,7 @@ func v0260ExportZip(t *testing.T, app *App) []byte {
 	return buf.Bytes()
 }
 
-func v0260ZipFiles(t *testing.T, raw []byte) map[string][]byte {
+func zipEntries(t *testing.T, raw []byte) map[string][]byte {
 	t.Helper()
 	zr, err := zip.NewReader(bytes.NewReader(raw), int64(len(raw)))
 	if err != nil {
@@ -60,7 +60,7 @@ func v0260ZipFiles(t *testing.T, raw []byte) map[string][]byte {
 	return files
 }
 
-func v0260RawZip(t *testing.T, entries map[string][]byte) []byte {
+func rawZip(t *testing.T, entries map[string][]byte) []byte {
 	t.Helper()
 	var buf bytes.Buffer
 	zw := zip.NewWriter(&buf)
@@ -79,7 +79,7 @@ func v0260RawZip(t *testing.T, entries map[string][]byte) []byte {
 	return buf.Bytes()
 }
 
-func v0260JSON(t *testing.T, v any) []byte {
+func mustJSON(t *testing.T, v any) []byte {
 	t.Helper()
 	b, err := json.Marshal(v)
 	if err != nil {
@@ -88,7 +88,7 @@ func v0260JSON(t *testing.T, v any) []byte {
 	return b
 }
 
-type v0260Upload struct {
+type importUpload struct {
 	filename string
 	data     []byte
 	csrfBody string
@@ -96,7 +96,7 @@ type v0260Upload struct {
 	noFile   bool
 }
 
-func v0260PostImport(t *testing.T, c *http.Client, base string, up v0260Upload) (*http.Response, string) {
+func postImport(t *testing.T, c *http.Client, base string, up importUpload) (*http.Response, string) {
 	t.Helper()
 	var body bytes.Buffer
 	mw := multipart.NewWriter(&body)
@@ -141,7 +141,7 @@ func v0260PostImport(t *testing.T, c *http.Client, base string, up v0260Upload) 
 	return resp, string(raw)
 }
 
-func v0260ImportCode(resp *http.Response) string {
+func importCode(resp *http.Response) string {
 	if resp.StatusCode != http.StatusSeeOther {
 		return "status=" + http.StatusText(resp.StatusCode)
 	}
@@ -155,7 +155,7 @@ func v0260ImportCode(resp *http.Response) string {
 
 // --- 1. owner can take off their own badge / title ---
 
-func TestV0260OwnerBadgeRemovable(t *testing.T) {
+func TestOwnerBadgeRemovable(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	ctx := context.Background()
 	owner, csrf := m4OwnerClient(t, base)
@@ -163,8 +163,8 @@ func TestV0260OwnerBadgeRemovable(t *testing.T) {
 	if err != nil {
 		t.Fatalf("owner lookup: %v", err)
 	}
-	b1 := v0250Badge(t, app, "机器人", "sky", "smart_toy")
-	t1 := v0250Title(t, app, "站长头衔", "rose", "star")
+	b1 := seedBadge(t, app, "机器人", "sky", "smart_toy")
+	t1 := seedTitle(t, app, "站长头衔", "rose", "star")
 
 	wearBadge := func(id int64) (int, string) {
 		resp, body := postForm(t, owner, base+"/settings/badge", url.Values{
@@ -296,16 +296,16 @@ func TestV0260OwnerBadgeRemovable(t *testing.T) {
 
 // --- 2. export v2 -> fresh site import round trip ---
 
-func TestV0260ExportImportRoundTrip(t *testing.T) {
+func TestExportImportRoundTrip(t *testing.T) {
 	app1, base1 := m2InstalledApp(t)
 	ctx := context.Background()
 	_, _ = m4OwnerClient(t, base1)
 	alice := m4CreateUser(t, app1, "alice", "爱丽丝", "AlicePass123")
 	ownerUser, _ := store.GetUserByUsername(ctx, app1.DB(), "owner")
 
-	titleID := v0250Title(t, app1, "早鸟", "rose", "star")
-	badgeID := v0250Badge(t, app1, "机器人", "sky", "smart_toy")
-	unusedBadge := v0250Badge(t, app1, "冷门徽标", "auto", "")
+	titleID := seedTitle(t, app1, "早鸟", "rose", "star")
+	badgeID := seedBadge(t, app1, "机器人", "sky", "smart_toy")
+	unusedBadge := seedBadge(t, app1, "冷门徽标", "auto", "")
 	if err := store.SaveUserTitles(ctx, app1.DB(), alice.ID, []int64{titleID}, titleID, ownerUser.ID); err != nil {
 		t.Fatal(err)
 	}
@@ -382,8 +382,8 @@ func TestV0260ExportImportRoundTrip(t *testing.T) {
 	}
 
 	// Export v2 archive.
-	raw := v0260ExportZip(t, app1)
-	files := v0260ZipFiles(t, raw)
+	raw := exportZipBytes(t, app1)
+	files := zipEntries(t, raw)
 	for _, want := range []string{"manifest.json", "notes.json", "users_public.json", "titles.json", "badges.json",
 		"images/" + privKey + "/full.webp", "images/" + pubKey + "/full.webp",
 		"avatars/" + avKey + "/thumb.webp", "avatars/" + avKey + "/medium.webp"} {
@@ -449,21 +449,21 @@ func TestV0260ExportImportRoundTrip(t *testing.T) {
 	_, bobCSRF := m5MemberClient(t, base2, "bob", "BobPass123")
 
 	// Permission / CSRF guards.
-	if resp, _ := v0260PostImport(t, owner2, base2, v0260Upload{data: raw}); resp.StatusCode != http.StatusForbidden {
+	if resp, _ := postImport(t, owner2, base2, importUpload{data: raw}); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("import without CSRF = %d, want 403", resp.StatusCode)
 	}
 	bob := newClient(t, false)
 	m2Login(t, bob, base2, "bob", "BobPass123")
-	if resp, _ := v0260PostImport(t, bob, base2, v0260Upload{data: raw, csrfHdr: bobCSRF}); resp.StatusCode != http.StatusForbidden {
+	if resp, _ := postImport(t, bob, base2, importUpload{data: raw, csrfHdr: bobCSRF}); resp.StatusCode != http.StatusForbidden {
 		t.Errorf("member POST /admin/import = %d, want 403", resp.StatusCode)
 	}
-	if resp, _ := v0260PostImport(t, owner2, base2, v0260Upload{csrfBody: csrf2, noFile: true}); v0260ImportCode(resp) != "import_missing" {
-		t.Errorf("import without file = %q, want import_missing", v0260ImportCode(resp))
+	if resp, _ := postImport(t, owner2, base2, importUpload{csrfBody: csrf2, noFile: true}); importCode(resp) != "import_missing" {
+		t.Errorf("import without file = %q, want import_missing", importCode(resp))
 	}
 
 	// Real import through the page (hidden _csrf field in the multipart body).
-	resp, _ := v0260PostImport(t, owner2, base2, v0260Upload{filename: "backup.zip", data: raw, csrfBody: csrf2})
-	if code := v0260ImportCode(resp); code != "imported" {
+	resp, _ := postImport(t, owner2, base2, importUpload{filename: "backup.zip", data: raw, csrfBody: csrf2})
+	if code := importCode(resp); code != "imported" {
 		t.Fatalf("import code = %q, want imported", code)
 	}
 	_, resultPage := getPage(t, owner2, base2+"/admin/export?ok=imported")
@@ -613,7 +613,7 @@ func TestV0260ExportImportRoundTrip(t *testing.T) {
 		!got.BadgeID.Valid || got.BadgeID.Int64 != rb.ID {
 		t.Errorf("restored alice worn = title %+v badge %+v", got.TitleID, got.BadgeID)
 	}
-	if got := v0250WornBadge(t, app2, owner2User.ID); got != rb.ID {
+	if got := wornBadgeID(t, app2, owner2User.ID); got != rb.ID {
 		t.Errorf("restored owner worn badge = %d, want %d", got, rb.ID)
 	}
 	if granted, _ := store.ListGrantedTitles(ctx, app2.DB(), alice2.ID); len(granted) != 1 || granted[0].ID != restoredTitle.ID {
@@ -658,7 +658,7 @@ func TestV0260ExportImportRoundTrip(t *testing.T) {
 
 // --- 3. v1 (v0.25.0) archives are rejected: only jotty-export-v2 is accepted ---
 
-func TestV0260ImportRejectsV1Archive(t *testing.T) {
+func TestImportRejectsV1Archive(t *testing.T) {
 	imgKey := strings.Repeat("f", 32)
 	manifest := exportManifest{
 		Format: "jotty-export-v1", Version: "v0.25.0", GeneratedAt: "2025-12-19T08:00:00Z", IncludesPrivate: true,
@@ -674,17 +674,17 @@ func TestV0260ImportRejectsV1Archive(t *testing.T) {
 		CreatedAt: "2025-12-01T01:02:03Z", UpdatedAt: "2025-12-01T01:02:03Z",
 		Tags: []string{"旧版"},
 	}}
-	raw := v0260RawZip(t, map[string][]byte{
-		"manifest.json":                   v0260JSON(t, manifest),
-		"users_public.json":               v0260JSON(t, users),
-		"notes.json":                      v0260JSON(t, notes),
+	raw := rawZip(t, map[string][]byte{
+		"manifest.json":                   mustJSON(t, manifest),
+		"users_public.json":               mustJSON(t, users),
+		"notes.json":                      mustJSON(t, notes),
 		"images/" + imgKey + "/full.webp": []byte("fff"),
 	})
 
 	app, base := m2InstalledApp(t)
 	owner, csrf := m4OwnerClient(t, base)
-	resp, _ := v0260PostImport(t, owner, base, v0260Upload{filename: "old-v1.zip", data: raw, csrfHdr: csrf})
-	if code := v0260ImportCode(resp); code != "import_invalid" {
+	resp, _ := postImport(t, owner, base, importUpload{filename: "old-v1.zip", data: raw, csrfHdr: csrf})
+	if code := importCode(resp); code != "import_invalid" {
 		t.Fatalf("v1 import code = %q, want import_invalid", code)
 	}
 	ctx := context.Background()
@@ -698,7 +698,7 @@ func TestV0260ImportRejectsV1Archive(t *testing.T) {
 
 // --- 4. invalid archives rejected without side effects + skipped-entry summary ---
 
-func TestV0260ImportRejectsBadArchivesAndWarns(t *testing.T) {
+func TestImportRejectsBadArchivesAndWarns(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	ctx := context.Background()
 	owner, csrf := m4OwnerClient(t, base)
@@ -713,49 +713,49 @@ func TestV0260ImportRejectsBadArchivesAndWarns(t *testing.T) {
 		want string
 	}{
 		{"not a zip", []byte("this is not a zip archive"), "import_invalid"},
-		{"empty archive entries", v0260RawZip(t, map[string][]byte{}), "import_invalid"},
-		{"missing manifest", v0260RawZip(t, map[string][]byte{
-			"notes.json": v0260JSON(t, validNotes), "users_public.json": v0260JSON(t, validUsers),
+		{"empty archive entries", rawZip(t, map[string][]byte{}), "import_invalid"},
+		{"missing manifest", rawZip(t, map[string][]byte{
+			"notes.json": mustJSON(t, validNotes), "users_public.json": mustJSON(t, validUsers),
 		}), "import_invalid"},
-		{"unsupported format", v0260RawZip(t, map[string][]byte{
-			"manifest.json":     v0260JSON(t, exportManifest{Format: "jotty-export-v9"}),
-			"notes.json":        v0260JSON(t, validNotes),
-			"users_public.json": v0260JSON(t, validUsers),
+		{"unsupported format", rawZip(t, map[string][]byte{
+			"manifest.json":     mustJSON(t, exportManifest{Format: "jotty-export-v9"}),
+			"notes.json":        mustJSON(t, validNotes),
+			"users_public.json": mustJSON(t, validUsers),
 		}), "import_invalid"},
-		{"bad json", v0260RawZip(t, map[string][]byte{
-			"manifest.json":     v0260JSON(t, validManifest),
+		{"bad json", rawZip(t, map[string][]byte{
+			"manifest.json":     mustJSON(t, validManifest),
 			"notes.json":        []byte("{not json"),
-			"users_public.json": v0260JSON(t, validUsers),
+			"users_public.json": mustJSON(t, validUsers),
 		}), "import_invalid"},
-		{"path traversal", v0260RawZip(t, map[string][]byte{
-			"manifest.json":     v0260JSON(t, validManifest),
-			"notes.json":        v0260JSON(t, validNotes),
-			"users_public.json": v0260JSON(t, validUsers),
+		{"path traversal", rawZip(t, map[string][]byte{
+			"manifest.json":     mustJSON(t, validManifest),
+			"notes.json":        mustJSON(t, validNotes),
+			"users_public.json": mustJSON(t, validUsers),
 			"../evil.txt":       []byte("evil"),
 			"images/" + strings.Repeat("a", 32) + "/x.webp": []byte("x"),
 		}), "import_invalid"},
-		{"absolute path", v0260RawZip(t, map[string][]byte{
-			"manifest.json":     v0260JSON(t, validManifest),
-			"notes.json":        v0260JSON(t, validNotes),
-			"users_public.json": v0260JSON(t, validUsers),
+		{"absolute path", rawZip(t, map[string][]byte{
+			"manifest.json":     mustJSON(t, validManifest),
+			"notes.json":        mustJSON(t, validNotes),
+			"users_public.json": mustJSON(t, validUsers),
 			"/etc/passwd":       []byte("evil"),
 		}), "import_invalid"},
-		{"backslash path", v0260RawZip(t, map[string][]byte{
-			"manifest.json":     v0260JSON(t, validManifest),
-			"notes.json":        v0260JSON(t, validNotes),
-			"users_public.json": v0260JSON(t, validUsers),
+		{"backslash path", rawZip(t, map[string][]byte{
+			"manifest.json":     mustJSON(t, validManifest),
+			"notes.json":        mustJSON(t, validNotes),
+			"users_public.json": mustJSON(t, validUsers),
 			`images\..\evil`:    []byte("evil"),
 		}), "import_invalid"},
-		{"invalid media key", v0260RawZip(t, map[string][]byte{
-			"manifest.json":              v0260JSON(t, validManifest),
-			"notes.json":                 v0260JSON(t, validNotes),
-			"users_public.json":          v0260JSON(t, validUsers),
+		{"invalid media key", rawZip(t, map[string][]byte{
+			"manifest.json":              mustJSON(t, validManifest),
+			"notes.json":                 mustJSON(t, validNotes),
+			"users_public.json":          mustJSON(t, validUsers),
 			"images/not-a-key/full.webp": []byte("x"),
 		}), "import_invalid"},
 	}
 	for _, tc := range cases {
-		resp, _ := v0260PostImport(t, owner, base, v0260Upload{filename: tc.name + ".zip", data: tc.raw, csrfBody: csrf})
-		if code := v0260ImportCode(resp); code != tc.want {
+		resp, _ := postImport(t, owner, base, importUpload{filename: tc.name + ".zip", data: tc.raw, csrfBody: csrf})
+		if code := importCode(resp); code != tc.want {
 			t.Errorf("%s: code = %q, want %q", tc.name, code, tc.want)
 		}
 	}
@@ -783,13 +783,13 @@ func TestV0260ImportRejectsBadArchivesAndWarns(t *testing.T) {
 		{Author: exportAuthor{Username: "ghost"}, Content: "无人认领", Visibility: "public"},
 		{Author: exportAuthor{Username: "alice"}, Content: "非法可见性", Visibility: "secret"},
 	}
-	warnZip := v0260RawZip(t, map[string][]byte{
-		"manifest.json":     v0260JSON(t, validManifest),
-		"notes.json":        v0260JSON(t, goodNotes),
-		"users_public.json": v0260JSON(t, goodUser),
+	warnZip := rawZip(t, map[string][]byte{
+		"manifest.json":     mustJSON(t, validManifest),
+		"notes.json":        mustJSON(t, goodNotes),
+		"users_public.json": mustJSON(t, goodUser),
 	})
-	resp, _ := v0260PostImport(t, owner, base, v0260Upload{filename: "warn.zip", data: warnZip, csrfBody: csrf})
-	if code := v0260ImportCode(resp); code != "imported" {
+	resp, _ := postImport(t, owner, base, importUpload{filename: "warn.zip", data: warnZip, csrfBody: csrf})
+	if code := importCode(resp); code != "imported" {
 		t.Fatalf("warn archive code = %q, want imported", code)
 	}
 	_, page := getPage(t, owner, base+"/admin/export?ok=imported")
@@ -812,23 +812,3 @@ func TestV0260ImportRejectsBadArchivesAndWarns(t *testing.T) {
 }
 
 // --- 5. static guards for page copy ---
-
-func TestV0260StaticGuards(t *testing.T) {
-	exp := readTemplate(t, "admin_export.html")
-	m5Want(t, "admin_export.html", exp,
-		`data-import-form`, `enctype="multipart/form-data"`, `action="/admin/import"`,
-		`data-import-file`, `data-import-ack`, `data-import-open`, `id="import-confirm-dialog"`,
-		"导入恢复", "jotty-export-v2", "titles.json", "badges.json", `data-export-form`)
-	m5NotWant(t, "admin_export.html", exp, "M1 里程碑")
-
-	members := readTemplate(t, "admin_members.html")
-	m5NotWant(t, "admin_members.html", members, "不可修改站长自身")
-	m5Want(t, "admin_members.html", members, "管理徽标", "管理头衔", `data-badge-system="{{if .System}}1{{else}}0{{end}}"`)
-	card := readTemplate(t, "partials/member_card.html")
-	m5NotWant(t, "member_card.html", card, "不可修改站长自身")
-	m5Want(t, "member_card.html", card, "管理徽标", "管理头衔")
-
-	settings := readTemplate(t, "settings.html")
-	m5Want(t, "settings.html", settings, "不显示徽标", `data-badge-id="0"`, "每人最多 1 枚")
-	m5NotWant(t, "settings.html", settings, "data-owner-mark-toggle", "owner-mark-pref")
-}

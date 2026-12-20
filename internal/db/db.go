@@ -245,7 +245,7 @@ var schemaDDL = []string{
 		name TEXT NOT NULL,
 		token_prefix TEXT NOT NULL,
 		token_hash TEXT NOT NULL UNIQUE,
-		scopes TEXT NOT NULL DEFAULT 'memos:write',
+		scopes TEXT NOT NULL,
 		last_used_at TEXT NULL,
 		revoked_at TEXT NULL,
 		created_at TEXT NOT NULL

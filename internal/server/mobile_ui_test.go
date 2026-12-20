@@ -41,8 +41,8 @@ func TestMobileReactionRippleAndVisMenu(t *testing.T) {
 		"-webkit-tap-highlight-color: transparent",
 	)
 
-	ed := readStatic(t, "js/app-editor.js")
-	m5Want(t, "js/app-editor.js", ed,
+	ed := readStatic(t, "js/app.js")
+	m5Want(t, "js/app.js", ed,
 		"function positionVisMenu(editor)",
 		"const width = menu.offsetWidth",
 		"if (willOpen) positionVisMenu(editor);",

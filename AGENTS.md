@@ -24,10 +24,10 @@
 - **形态**：Go 单二进制（`cmd/jotty`），`chi v5` 路由 + `html/template` SSR（`//go:embed` 内嵌）+ 原生 JS（无构建步骤）+ MD3 CSS；SQLite 单文件（`modernc.org/sqlite`，WAL，forward-only 迁移）；Go 版本以 `go.mod` 为准（当前 `go 1.27.5`）。
 - `internal/db/`：建库与迁移（`migrations` 只向前追加，当前到 v5）；每个迁移配 `migration_vN_test.go`（用旧 schema 建库 → 跑迁移 → 断言数据与幂等）。
 - `internal/store/`：数据访问与不变量（事务、唯一约束、权限边界、导入合并 `ApplyImport`）；业务规则优先在 store 层强制，HTTP 层再做错误码 / 提示映射。
-- `internal/server/`：handler、视图模型（`view*.go`）、路由（`app.go`）、限流、审计、闪信 `flashFor`；测试辅助集中在 `m2*` / `m4*` / `m5*` / `v0*_test.go` 及 `readTemplate`。
+- `internal/server/`：handler、视图模型（`view*.go`）、路由（`app.go` / `routes.go`）、中间件（`middleware.go`）、渲染（`render.go`）、限流、审计、闪信 `flashFor`；测试辅助集中在 `m2*` / `m4*` / `m5*` / `test_helpers_test.go` 及 `readTemplate`，行为测试按功能命名（`api_v1_test.go`、`badges_test.go`、`export_import_test.go` 等），不再新增版本号命名的守卫文件。
 - `internal/auth`、`internal/config`、`internal/media`、`internal/markdown`、`internal/ops`、`internal/demo`：认证 / 配置 / 媒体与头像变体 / Markdown 清洗 / 安装与更新 / 无库演示模式。
 - `web/templates/`：SSR 模板。共享片段在 `web/templates/partials/`（`icons.html` 是唯一的 `<symbol id="i-*">` sprite、`chips.html` 的 `title_chip` / `badge_chip`、`note_card.html`、`sidebar.html` 等）。
-- `web/static/js/`：无打包、按页面模块拆分的原生 JS（`app-pages.js`、`app-editor.js`、`core.js`、`pjax.js` 等）；纯函数单测在 `tests/js/core.test.js`。
+- `web/static/js/`：无打包、按页面模块拆分的原生 JS（`core.js`、`pjax.js`、`app-theme.js`、`app-shell.js`、`app-editor*.js`、`app-notes.js`、`app-reactions.js`、`app-dialogs.js`、`app-lightbox.js`、`app-pages*.js`、`app-boot.js`），脚本顺序在 `layout.html` 与 `buttons_test.go` 的 `appJSParts` 中同步维护；纯函数单测在 `tests/js/core.test.js`。
 - `web/static/css/app.css`：MD3 token + 组件样式；主题相关颜色一律用 token，不写死浅色 / 深色值。
 - `scripts/check-coverage.py`（覆盖率门禁）、`scripts/e2e/smoke.py`（真实 Chromium 冒烟）、`scripts/gen-*.mjs`（仅在改动态取色 vendor / 全量色板时使用）。
 - 仓库外的临时脚本（Playwright 实拍、文档更新脚本等）不要提交进仓库；一次性改动尽量直接改源文件，需要脚本辅助时放工作区临时目录。

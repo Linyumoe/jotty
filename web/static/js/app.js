@@ -3,8 +3,9 @@
  * M1: full UI behaviour with built-in demo data + real theme/seed engine,
  * preview API, login/session flows handled by server-rendered forms.
  * v0.21.0: split into ordered deferred classic scripts (app.js, app-theme.js,
- * app-shell.js, app-editor.js, app-notes.js, app-lightbox.js, app-pages.js,
- * app-boot.js) that share one global lexical scope; behaviour is unchanged.
+ * app-shell.js, app-editor*.js, app-notes.js, app-reactions.js, app-dialogs.js,
+ * app-lightbox.js, app-pages*.js, app-boot.js) that share one global lexical
+ * scope; behaviour is unchanged.
  */
 'use strict';
 const boot = (() => {

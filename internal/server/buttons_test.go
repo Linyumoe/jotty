@@ -144,9 +144,17 @@ var appJSParts = []string{
 	"js/app-theme.js",
 	"js/app-shell.js",
 	"js/app-editor.js",
+	"js/app-editor-format.js",
+	"js/app-editor-card.js",
+	"js/app-editor-images.js",
+	"js/app-editor-events.js",
 	"js/app-notes.js",
+	"js/app-reactions.js",
+	"js/app-dialogs.js",
 	"js/app-lightbox.js",
 	"js/app-pages.js",
+	"js/app-pages-admin.js",
+	"js/app-pages-tools.js",
 	"js/app-boot.js",
 }
 

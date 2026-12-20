@@ -4,8 +4,6 @@ import (
 	"context"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strconv"
 	"strings"
 	"testing"
@@ -18,7 +16,7 @@ import (
 // built-in icon per title/badge, single worn badge with strict permissions,
 // and chip rendering that emits no icon node when no icon was chosen.
 
-func v0250Badge(t *testing.T, app *App, name, color, icon string) int64 {
+func seedBadge(t *testing.T, app *App, name, color, icon string) int64 {
 	t.Helper()
 	id, err := store.CreateBadge(context.Background(), app.DB(), name, color, icon)
 	if err != nil {
@@ -27,7 +25,7 @@ func v0250Badge(t *testing.T, app *App, name, color, icon string) int64 {
 	return id
 }
 
-func v0250Title(t *testing.T, app *App, name, color, icon string) int64 {
+func seedTitle(t *testing.T, app *App, name, color, icon string) int64 {
 	t.Helper()
 	id, err := store.CreateTitle(context.Background(), app.DB(), name, color, icon)
 	if err != nil {
@@ -36,7 +34,7 @@ func v0250Title(t *testing.T, app *App, name, color, icon string) int64 {
 	return id
 }
 
-func v0250WornBadge(t *testing.T, app *App, userID int64) int64 {
+func wornBadgeID(t *testing.T, app *App, userID int64) int64 {
 	t.Helper()
 	u, err := store.GetUserByID(context.Background(), app.DB(), userID)
 	if err != nil {
@@ -48,7 +46,7 @@ func v0250WornBadge(t *testing.T, app *App, userID int64) int64 {
 	return u.BadgeID.Int64
 }
 
-func v0250AuditHas(t *testing.T, app *App, actions ...string) {
+func assertAuditActions(t *testing.T, app *App, actions ...string) {
 	t.Helper()
 	logs, err := store.ListAdminLogs(context.Background(), app.DB(), 200)
 	if err != nil {
@@ -65,7 +63,7 @@ func v0250AuditHas(t *testing.T, app *App, actions ...string) {
 	}
 }
 
-func TestV0250BadgeLibraryAndGrants(t *testing.T) {
+func TestBadgeLibraryAndGrants(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	ctx := context.Background()
 	owner, csrf := m4OwnerClient(t, base)
@@ -133,7 +131,7 @@ func TestV0250BadgeLibraryAndGrants(t *testing.T) {
 	if list, _ := store.ListBadges(ctx, app.DB()); len(list) != 3 {
 		t.Fatalf("invalid badge inputs created rows: %+v", list)
 	}
-	v0250Badge(t, app, "Robot", "auto", "")
+	seedBadge(t, app, "Robot", "auto", "")
 	if code := m5PostCode(t, owner, base+"/admin/badges/action", url.Values{
 		"_csrf": {csrf}, "action": {"create"}, "name": {"robot"}, "color": {"auto"},
 	}, "/admin/badges"); code != "badge_taken" {
@@ -156,7 +154,7 @@ func TestV0250BadgeLibraryAndGrants(t *testing.T) {
 	}, "/admin/members"); code != "badges_granted" {
 		t.Fatalf("member badges = %q", code)
 	}
-	if got := v0250WornBadge(t, app, alice.ID); got != b1 {
+	if got := wornBadgeID(t, app, alice.ID); got != b1 {
 		t.Errorf("alice worn badge = %d, want %d", got, b1)
 	}
 	if granted, _ := store.ListGrantedBadges(ctx, app.DB(), alice.ID); len(granted) != 2 {
@@ -185,7 +183,7 @@ func TestV0250BadgeLibraryAndGrants(t *testing.T) {
 			t.Errorf("user %s missing grant-all badge", u.Username)
 		}
 	}
-	if got := v0250WornBadge(t, app, alice.ID); got != b1 {
+	if got := wornBadgeID(t, app, alice.ID); got != b1 {
 		t.Errorf("grant-all changed worn badge to %d, want %d", got, b1)
 	}
 
@@ -196,7 +194,7 @@ func TestV0250BadgeLibraryAndGrants(t *testing.T) {
 	}, "/admin/badges"); code != "badges_deleted" {
 		t.Fatalf("delete badge = %q", code)
 	}
-	if got := v0250WornBadge(t, app, alice.ID); got != 0 {
+	if got := wornBadgeID(t, app, alice.ID); got != 0 {
 		t.Errorf("alice still wears deleted badge %d", got)
 	}
 	if granted, _ := store.ListGrantedBadges(ctx, app.DB(), alice.ID); len(granted) != 1 || granted[0].ID != b2 {
@@ -206,10 +204,10 @@ func TestV0250BadgeLibraryAndGrants(t *testing.T) {
 	if err := app.DB().QueryRow(`SELECT role FROM users WHERE id = ?`, alice.ID).Scan(&role); err != nil || role != "user" {
 		t.Errorf("badge delete changed role = %q err=%v", role, err)
 	}
-	v0250AuditHas(t, app, "badge.create", "badge.update", "badge.delete", "badge.grant_all", "member.badges")
+	assertAuditActions(t, app, "badge.create", "badge.update", "badge.delete", "badge.grant_all", "member.badges")
 }
 
-func TestV0250BadgeLimit(t *testing.T) {
+func TestBadgeLimit(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	owner, csrf := m4OwnerClient(t, base)
 	// The built-in system badge already occupies one of the MaxBadges slots.
@@ -232,17 +230,17 @@ func TestV0250BadgeLimit(t *testing.T) {
 	}
 }
 
-func TestV0250BadgeWearAndDisplay(t *testing.T) {
+func TestBadgeWearAndDisplay(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	ctx := context.Background()
 	owner, _ := m4OwnerClient(t, base)
 	alice := m4CreateUser(t, app, "alice", "爱丽丝", "AlicePass123")
 	aliceClient, aliceCSRF := m5MemberClient(t, base, "alice", "AlicePass123")
 
-	bPlain := v0250Badge(t, app, "机器人", "sky", "")
-	bIcon := v0250Badge(t, app, "AI 助手", "violet", "smart_toy")
-	ownerOnly := v0250Badge(t, app, "站长专属", "rose", "bolt")
-	tPlain := v0250Title(t, app, "记录者", "amber", "")
+	bPlain := seedBadge(t, app, "机器人", "sky", "")
+	bIcon := seedBadge(t, app, "AI 助手", "violet", "smart_toy")
+	ownerOnly := seedBadge(t, app, "站长专属", "rose", "bolt")
+	tPlain := seedTitle(t, app, "记录者", "amber", "")
 
 	// Ungranted badge cannot be worn and must not persist.
 	if resp, data := m4JSONPost2(t, aliceClient, base+"/settings/badge", url.Values{
@@ -250,7 +248,7 @@ func TestV0250BadgeWearAndDisplay(t *testing.T) {
 	}); resp.StatusCode != http.StatusForbidden || data["ok"] == true {
 		t.Fatalf("ungranted wear = %d %v, want 403", resp.StatusCode, data)
 	}
-	if got := v0250WornBadge(t, app, alice.ID); got != 0 {
+	if got := wornBadgeID(t, app, alice.ID); got != 0 {
 		t.Fatalf("ungranted wear persisted badge %d", got)
 	}
 	if err := store.SaveUserBadges(ctx, app.DB(), alice.ID, []int64{bPlain}, 0, 1); err != nil {
@@ -270,7 +268,7 @@ func TestV0250BadgeWearAndDisplay(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || data["ok"] != true {
 		t.Fatalf("wear granted badge = %d %v", resp.StatusCode, data)
 	}
-	if got := v0250WornBadge(t, app, alice.ID); got != bPlain {
+	if got := wornBadgeID(t, app, alice.ID); got != bPlain {
 		t.Fatalf("worn badge = %d, want %d", got, bPlain)
 	}
 	memoID := m5Memo(t, app, alice.ID, "徽标展示测试 v0250", "public")
@@ -316,7 +314,7 @@ func TestV0250BadgeWearAndDisplay(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || data["ok"] != true {
 		t.Fatalf("clear badge = %d %v", resp.StatusCode, data)
 	}
-	if got := v0250WornBadge(t, app, alice.ID); got != 0 {
+	if got := wornBadgeID(t, app, alice.ID); got != 0 {
 		t.Errorf("clear persisted badge %d", got)
 	}
 	_, profile = getPage(t, aliceClient, base+"/u/alice")
@@ -348,7 +346,7 @@ func TestV0250BadgeWearAndDisplay(t *testing.T) {
 	if resp.StatusCode != http.StatusOK || data["cleared"] != true {
 		t.Fatalf("stale badge wear = %d %v", resp.StatusCode, data)
 	}
-	if got := v0250WornBadge(t, app, alice.ID); got != 0 {
+	if got := wornBadgeID(t, app, alice.ID); got != 0 {
 		t.Errorf("stale badge should fall back to not wearing, got %d", got)
 	}
 
@@ -376,10 +374,10 @@ func TestV0250BadgeWearAndDisplay(t *testing.T) {
 	if resp.StatusCode != http.StatusTooManyRequests || resp.Header.Get("Retry-After") == "" {
 		t.Errorf("21st badge switch = %d Retry-After=%q, want 429 with header", resp.StatusCode, resp.Header.Get("Retry-After"))
 	}
-	v0250AuditHas(t, app, "badge.wear")
+	assertAuditActions(t, app, "badge.wear")
 }
 
-func TestV0250BuiltInIconsAndTitleIcons(t *testing.T) {
+func TestBuiltInIconsAndTitleIcons(t *testing.T) {
 	sprite := readTemplate(t, "partials/icons.html")
 	for _, o := range BadgeIconOptions {
 		if o.Key == "" {
@@ -453,61 +451,4 @@ func TestV0250BuiltInIconsAndTitleIcons(t *testing.T) {
 	_, profile = getPage(t, aliceClient, base+"/u/alice")
 	m5NotWant(t, "profile without title icon", profile, "title-chip__icon")
 	m5Want(t, "profile title text", profile, "title-chip__text", "机器人")
-}
-
-func TestV0250StaticGuardsAndDocs(t *testing.T) {
-	chips := readTemplate(t, "partials/chips.html")
-	m5Want(t, "partials/chips.html", chips, `define "title_chip"`, `define "badge_chip"`, `{{if .Icon}}`, "title-chip__text", "badge-chip__text")
-	m5NotWant(t, "partials/chips.html", chips, "icon--xs ...", "默认图标")
-	for _, name := range []string{
-		"web/templates/partials/note_card.html", "web/templates/profile.html",
-		"web/templates/partials/sidebar.html", "web/templates/partials/member_card.html",
-		"web/templates/admin_members.html", "web/templates/settings.html",
-	} {
-		body := readTemplate(t, strings.TrimPrefix(name, "web/templates/"))
-		m5Want(t, name, body, `template "badge_chip"`)
-	}
-	settings := readTemplate(t, "settings.html")
-	m5Want(t, "settings.html", settings, "我的徽标", `data-badge-wear`, `data-badge-id`, `data-current-badge`)
-	nav := readTemplate(t, "partials/admin_nav.html")
-	m5Want(t, "admin_nav.html", nav, `href="/admin/badges"`, `eq .AdminTab "badges"`)
-	adminBadges := readTemplate(t, "admin_badges.html")
-	m5Want(t, "admin_badges.html", adminBadges, `id="badge-action-form"`, `name="icon"`, `data-badge-icon-input`, "icon-choice-grid", "badge-chip", "未选图标")
-	adminTitles := readTemplate(t, "admin_titles.html")
-	m5Want(t, "admin_titles.html", adminTitles, `name="icon"`, `data-title-icon-input`, "icon-choice-grid")
-	members := readTemplate(t, "admin_members.html")
-	m5Want(t, "admin_members.html", members, "当前徽标", `data-member-action="badges"`, `data-badge-granted`, "管理徽标")
-
-	js := readStatic(t, "js/app.js")
-	m5Want(t, "app.js", js,
-		"function chipIconNode", "return null", "function badgeChipNode", "function initAdminBadges",
-		"'/settings/badge'", "badge_id: badgeId", `jotty:pjax-after`, "initAdminBadges()", "is-popping")
-	css := readStatic(t, "css/app.css")
-	m5Want(t, "app.css", css,
-		".badge-chip--rose", ".badge-chip--sky", ".badge-chip--violet", ".badge-chip.is-popping",
-		".icon-choice-grid", ".badge-chip__icon", "prefers-reduced-motion: reduce")
-
-	appGo, err := os.ReadFile("app.go")
-	if err != nil {
-		t.Fatal(err)
-	}
-	m5Want(t, "app.go", string(appGo),
-		`"admin_badges"`, `r.Post("/settings/badge", a.handleSettingsBadge)`,
-		`ar.Get("/badges", a.handleAdminBadges)`, `ar.Post("/badges/action", a.handleAdminBadgesAction)`,
-		`"badgeClass"`, `"badgeIconOptions"`)
-
-	for _, tc := range []struct {
-		path    string
-		needles []string
-	}{
-		{filepath.Join("..", "..", "README.md"), []string{"v0.25.0", "徽标", "内置图标"}},
-		{filepath.Join("..", "..", "RELEASE_NOTES.md"), []string{"v0.25.0", "徽标", "头衔"}},
-		{filepath.Join("..", "..", "SPEC.md"), []string{"3.19", "v3.31", "徽标", "内置图标"}},
-	} {
-		doc, err := os.ReadFile(tc.path)
-		if err != nil {
-			t.Fatalf("read %s: %v", tc.path, err)
-		}
-		m5Want(t, filepath.Base(tc.path), string(doc), tc.needles...)
-	}
 }

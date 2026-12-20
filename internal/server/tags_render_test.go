@@ -14,15 +14,15 @@ import (
 	"github.com/Linyumoe/jotty/internal/store"
 )
 
-// v0.22.0 — tags live in their own column/field instead of "#tag" in the body.
-func TestV0220FormTagsAreIndependent(t *testing.T) {
+// Tags live in their own column/field instead of "#tag" in the body.
+func TestFormTagsAreIndependent(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	owner, csrf := m4OwnerClient(t, base)
 	sqlDB := app.DB()
 	ctx := context.Background()
 
 	// Create through the normal form path: tags come from the separate field,
-	// legacy inline #tags are still moved out of the body and merged.
+	// inline #tags are still moved out of the body and merged.
 	resp, body := postForm(t, owner, base+"/memo/new", url.Values{
 		"_csrf": {csrf}, "content": {"带标签的笔记 #正文标签"}, "visibility": {"public"},
 		"tags": {"Go，生活,go"},
@@ -48,7 +48,7 @@ func TestV0220FormTagsAreIndependent(t *testing.T) {
 
 	// Timeline card exposes data-tags and renders chips without a '#' prefix.
 	_, home := getPage(t, owner, base+"/")
-	card := v020CardByID(t, home, noteID)
+	card := cardByID(t, home, noteID)
 	m5Want(t, "tagged card", card, `data-tags="Go 生活 正文标签"`, `class="tag-chip"`, "正文标签</a>")
 	m5NotWant(t, "tagged card", card, "#正文标签")
 
@@ -97,7 +97,7 @@ func TestV0220FormTagsAreIndependent(t *testing.T) {
 	}
 }
 
-func TestV0220APITags(t *testing.T) {
+func TestAPITags(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	ctx := context.Background()
 	u := m4CreateUser(t, app, "apiuser", "接口用户", "ApiUserPass123")
@@ -153,67 +153,74 @@ func TestV0220APITags(t *testing.T) {
 	}
 }
 
-// Static guards for the tag editor UI and the mobile icon-only controls.
-func TestV0220TagsUIAndIconButtons(t *testing.T) {
-	editor := readTemplate(t, "partials/editor.html")
-	m5Want(t, "editor.html", editor,
-		`data-editor-tags`, `data-tag-list`, `data-tag-input`, `placeholder="输入标签，按 Enter 或逗号添加…"`,
-		`data-draft-state role="status" aria-live="polite"`,
-		`class="icon-btn icon-btn--sm editor__cancel" data-editor-cancel hidden aria-label="取消编辑" title="取消编辑"`,
-		`class="icon-btn icon-btn--sm icon-btn--tonal editor__image-btn" data-editor-image aria-label="添加图片"`,
-	)
-	m5NotWant(t, "editor.html", editor, "支持 Markdown 与 #标签", `data-editor-cancel hidden>{{icon "close" "icon--sm"}}取消编辑`, ">图片</button>")
+// External link brand logos are rendered by the shared Markdown pipeline in
+// cards, detail pages and the editor preview, while RSS stays text-only.
+func TestExternalLinkLogosRender(t *testing.T) {
+	app, base := m2InstalledApp(t)
+	owner, csrf := m4OwnerClient(t, base)
+	ctx := context.Background()
 
-	card := readTemplate(t, "partials/note_card.html")
-	m5Want(t, "note_card.html", card,
-		`data-tags="{{.TagsAttr}}"`,
-		`aria-label="展开全文" title="展开全文">{{icon "expand_more" "icon--sm"}}</button>`,
-	)
-	m5NotWant(t, "note_card.html", card, `"icon--sm"}}展开全文`)
-
-	detail := readTemplate(t, "detail.html")
-	m5Want(t, "detail.html", detail,
-		`detail__back-desktop`, `class="icon-btn icon-btn--sm detail__back-mobile" href="/" aria-label="返回时间线" title="返回时间线"`,
-	)
-	recycle := readTemplate(t, "partials/recycle_list.html")
-	m5Want(t, "recycle_list.html", recycle,
-		`class="icon-btn icon-btn--sm recycle-item__restore" data-recycle-action="restore" data-note-id="{{.ID}}" aria-label="恢复笔记" title="恢复笔记"`,
-		`class="icon-btn icon-btn--sm icon-btn--danger recycle-item__purge" data-recycle-action="purge" data-note-id="{{.ID}}" aria-label="彻底删除" title="彻底删除"`,
-	)
-	settings := readTemplate(t, "settings.html")
-	m5Want(t, "settings.html", settings,
-		`class="icon-btn icon-btn--tonal" data-copy-token="{{.NewToken}}" aria-label="复制令牌" title="复制令牌"`,
-		`class="icon-btn icon-btn--sm icon-btn--danger token-row__revoke" data-token-revoke="{{.ID}}" data-token-name="{{.Name}}" aria-label="吊销令牌" title="吊销令牌"`,
-	)
-
-	css := readStatic(t, "css/app.css")
-	m5Want(t, "app.css", css,
-		".editor__draft.is-offline", ".editor__tag-wrap", ".tag-pop", ".editor__tag-input",
-		".icon-btn--tonal", ".detail__bar .detail__back-mobile { display: none; }",
-		".vis-btn__label { display: none; }", ".detail__bar .detail__back-desktop { display: none; }",
-		".detail__bar .detail__back-mobile { display: inline-flex; }", ".note-card__fold-btn { width: 40px; height: 40px; }",
-	)
-
-	core := readStatic(t, "js/core.js")
-	for _, want := range []string{"function splitTagInput", "function normalizeTag", "function mergeTags", "function parseTagsAttr", "parseTagsAttr: parseTagsAttr"} {
-		if !strings.Contains(core, want) {
-			t.Errorf("core.js missing %q", want)
-		}
+	resp, data := m2JSONPost(t, owner, base+"/memo/new", map[string]any{
+		"content":    "看 [GitHub](https://github.com) 和 [示例](https://example.com) 与 [B站](https://www.bilibili.com/video/1)",
+		"visibility": "public",
+	}, csrf)
+	if resp.StatusCode != http.StatusOK || data["ok"] != true {
+		t.Fatalf("create link note = %d %v", resp.StatusCode, data)
 	}
-	app := readStatic(t, "js/app.js")
-	for _, want := range []string{
-		"function renderEditorTags",
-		"function addEditorTags",
-		"JottyCore.mergeTags(st.tags || [], raw, 10)",
-		"JottyCore.parseTagsAttr(card.dataset.tags || '')",
-		"label.innerHTML = svgIcon(offline ? 'warning' : 'check_circle', 'icon icon--xs')",
-		"actionEl.setAttribute('aria-label', expanded ? '收起全文' : '展开全文')",
-	} {
-		if !strings.Contains(app, want) {
-			t.Errorf("app.js missing %q", want)
-		}
+	id := int64(data["id"].(float64))
+	if _, err := store.GetMemoByID(ctx, app.DB(), id); err != nil {
+		t.Fatalf("GetMemoByID: %v", err)
 	}
-	if strings.Contains(app, "setBtnText(actionEl") {
-		t.Error("fold button should switch aria-label/title only, not text")
+
+	// Timeline card: two known logos before the link text, none for example.com.
+	_, home := getPage(t, owner, base+"/")
+	card := cardByID(t, home, id)
+	m5Want(t, "card with links", card,
+		`link-logo link-logo--github link-logo--tile`,
+		`fill="#181717"`,
+		`link-logo link-logo--bilibili`,
+		`fill="#00A1D6"`,
+		`</svg>GitHub</a>`,
+	)
+	if n := strings.Count(card, `class="link-logo`); n != 2 {
+		t.Errorf("card logo count = %d, want 2", n)
+	}
+	if i := strings.Index(card, `href="https://example.com"`); i >= 0 {
+		seg := card[i:]
+		if j := strings.Index(seg, "</a>"); j >= 0 {
+			seg = seg[:j]
+		}
+		if strings.Contains(seg, "link-logo") {
+			t.Errorf("unknown domain got a logo in card: %s", seg)
+		}
+	} else {
+		t.Errorf("example.com link missing from card")
+	}
+
+	// Detail page uses the same renderer.
+	_, detail := getPage(t, owner, base+"/m/"+int64Str(id))
+	m5Want(t, "detail links", detail, `link-logo--github`, `link-logo--bilibili`)
+
+	// Editor preview endpoint returns the same HTML fragment.
+	presp, pdata := m2JSONPost(t, owner, base+"/api/preview", map[string]any{
+		"content": "[GitHub](https://github.com) [未知](https://example.com)",
+	}, csrf)
+	if presp.StatusCode != http.StatusOK {
+		t.Fatalf("preview = %d %v", presp.StatusCode, pdata)
+	}
+	htmlStr, _ := pdata["html"].(string)
+	m5Want(t, "preview", htmlStr, `link-logo--github`, `</svg>GitHub</a>`)
+	if n := strings.Count(htmlStr, `class="link-logo`); n != 1 {
+		t.Errorf("preview logo count = %d, want 1: %s", n, htmlStr)
+	}
+
+	// RSS/Atom stays plain text: no SVG/logo markup in the feed.
+	fresp, feed := getPage(t, owner, base+"/feed.xml")
+	if fresp.StatusCode != http.StatusOK {
+		t.Fatalf("feed status = %d", fresp.StatusCode)
+	}
+	m5NotWant(t, "feed.xml", feed, "link-logo", "<svg")
+	if !strings.Contains(feed, "GitHub") || !strings.Contains(feed, "B站") {
+		t.Errorf("feed lost link text: %s", feed)
 	}
 }

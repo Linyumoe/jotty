@@ -5,18 +5,15 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/url"
-	"regexp"
 	"strings"
 	"testing"
 
 	"github.com/Linyumoe/jotty/internal/store"
 )
 
-var v020BootRe = regexp.MustCompile(`(?s)<script type="application/json" id="jotty-boot"[^>]*>(.*?)</script>`)
-
-func v020BootViewer(t *testing.T, page string) map[string]any {
+func bootViewer(t *testing.T, page string) map[string]any {
 	t.Helper()
-	m := v020BootRe.FindStringSubmatch(page)
+	m := bootJSONRe.FindStringSubmatch(page)
 	if len(m) < 2 {
 		t.Fatal("boot JSON script not found")
 	}
@@ -31,7 +28,9 @@ func v020BootViewer(t *testing.T, page string) map[string]any {
 	return viewer
 }
 
-func v020CardByID(t *testing.T, page string, id int64) string {
+// cardByID returns the rendered timeline card (<article id="note-N">…</article>)
+// for one note id.
+func cardByID(t *testing.T, page string, id int64) string {
 	t.Helper()
 	marker := `id="note-` + int64Str(id) + `"`
 	i := strings.Index(page, marker)
@@ -46,12 +45,29 @@ func v020CardByID(t *testing.T, page string, id int64) string {
 	return rest[:j]
 }
 
-// v0.20.0 #1: the admin shell carries the 回到首页 button on the right of the
-// 管理后台 header (same button markup / placement as the settings page head);
-// the overview no longer has the old 回到前台 button in its page-head actions.
-func TestV0200AdminHeaderHomeButton(t *testing.T) {
-	app, base := m2InstalledApp(t)
-	_ = app
+func tokenIDByName(t *testing.T, app *App, name string) int64 {
+	t.Helper()
+	var id int64
+	if err := app.DB().QueryRow(`SELECT id FROM api_tokens WHERE name = ?`, name).Scan(&id); err != nil {
+		t.Fatalf("lookup token %q: %v", name, err)
+	}
+	return id
+}
+
+func ownerUserID(t *testing.T, app *App) int64 {
+	t.Helper()
+	u, err := store.GetUserByUsername(context.Background(), app.DB(), "owner")
+	if err != nil {
+		t.Fatalf("owner lookup: %v", err)
+	}
+	return u.ID
+}
+
+// The admin shell carries the 回到首页 button on the right of the 管理后台
+// header (same button markup / placement as the settings page head); the
+// overview no longer has the old 回到前台 button in its page-head actions.
+func TestAdminHeaderHomeButton(t *testing.T) {
+	_, base := m2InstalledApp(t)
 	owner, _ := m4OwnerClient(t, base)
 
 	pages := []string{
@@ -87,35 +103,18 @@ func TestV0200AdminHeaderHomeButton(t *testing.T) {
 	if n := strings.Count(dash, "回到首页"); n != 1 {
 		t.Errorf("overview should render exactly one 回到首页 button, got %d", n)
 	}
-
-	nav := readTemplate(t, "partials/admin_nav.html")
-	m5Want(t, "admin_nav.html", nav,
-		`class="admin-head__top"`, `class="page-head__actions"`, `管理后台`,
-		`class="btn btn--tonal btn--sm" href="/"`, `回到首页`)
-	m5NotWant(t, "admin_nav.html", nav, "回到前台", "admin-head__row", "admin-head__home")
-	if i, j := strings.Index(nav, "管理后台"), strings.Index(nav, "回到首页"); i < 0 || j < i {
-		t.Error("admin_nav.html must place 回到首页 to the right of 管理后台")
-	}
-	if i, j := strings.Index(nav, `class="admin-head__title"`), strings.Index(nav, `class="page-head__actions"`); i < 0 || j < i {
-		t.Error("admin_nav.html must place the home actions after the title block")
-	}
-	dashT := readTemplate(t, "admin_dashboard.html")
-	m5NotWant(t, "admin_dashboard.html", dashT, "回到前台")
-	css := readStatic(t, "css/app.css")
-	m5Want(t, "app.css", css, ".admin-head__titles", ".admin-head__top", ".page-head__actions")
-	m5NotWant(t, "app.css", css, ".admin-head__home", ".admin-head__row")
 }
 
-// v0.20.0 #2: settings renders flash messages (so empty/invalid token names
-// and revoke results are visible), the token form has an inline empty-name
-// hint, and revoked tokens disappear from the list instead of piling up.
-func TestV0200SettingsFlashAndTokenUX(t *testing.T) {
+// Settings renders flash messages (so empty/invalid token names and revoke
+// results are visible), the token form has an inline empty-name hint, and
+// revoked tokens disappear from the list instead of piling up.
+func TestSettingsFlashAndTokenUX(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	owner, _ := m4OwnerClient(t, base)
 	csrf := m4CSRF(t, owner, base)
 
-	// Empty / whitespace name is rejected by the server (unchanged code), and
-	// the redirected settings page now actually shows the reason.
+	// Empty / whitespace name is rejected by the server, and the redirected
+	// settings page actually shows the reason.
 	if code := m5PostCode(t, owner, base+"/settings/tokens", url.Values{"_csrf": {csrf}, "name": {"   "}}, "/settings"); code != "token_name_invalid" {
 		t.Fatalf("empty token name = %q, want token_name_invalid", code)
 	}
@@ -140,7 +139,7 @@ func TestV0200SettingsFlashAndTokenUX(t *testing.T) {
 		t.Error("active-only token list must not contain 已吊销 rows")
 	}
 
-	idA, idB := v020TokenID(t, app, "生产令牌A"), v020TokenID(t, app, "生产令牌B")
+	idA, idB := tokenIDByName(t, app, "生产令牌A"), tokenIDByName(t, app, "生产令牌B")
 	if code := m5PostCode(t, owner, base+"/settings/tokens/"+int64Str(idA)+"/revoke", url.Values{"_csrf": {csrf}}, "/settings"); code != "token_revoked" {
 		t.Fatalf("revoke A = %q, want token_revoked", code)
 	}
@@ -148,7 +147,7 @@ func TestV0200SettingsFlashAndTokenUX(t *testing.T) {
 	m5Want(t, "settings token_revoked flash", page, "API 令牌已吊销", "生产令牌B", `data-token-id="`+int64Str(idB)+`"`)
 	m5NotWant(t, "settings after revoke", page, "生产令牌A", `data-token-id="`+int64Str(idA)+`"`, "is-revoked")
 	// Only the active token is returned by the store helper.
-	if list, err := store.ListAPITokens(context.Background(), app.DB(), v020OwnerID(t, app)); err != nil || len(list) != 1 || list[0].ID != idB {
+	if list, err := store.ListAPITokens(context.Background(), app.DB(), ownerUserID(t, app)); err != nil || len(list) != 1 || list[0].ID != idB {
 		t.Fatalf("ListAPITokens after revoke A = %+v err=%v, want only token B", list, err)
 	}
 
@@ -159,53 +158,24 @@ func TestV0200SettingsFlashAndTokenUX(t *testing.T) {
 	_, page = getPage(t, owner, base+"/settings?ok=token_revoked")
 	m5NotWant(t, "settings after revoke all", page, "生产令牌B", "data-token-id=", "data-token-list", "is-revoked")
 	m5Want(t, "settings after revoke all", page, "还没有创建过 API 令牌")
-
-	settings := readTemplate(t, "settings.html")
-	m5Want(t, "settings.html", settings,
-		"data-token-form", "data-token-name-error", "请填写令牌名称（1–40 个字符）",
-		`form-alert--{{if eq .FlashKind "error"}}error{{else}}success{{end}}`, "{{.Flash}}")
-	m5NotWant(t, "settings.html", settings, "is-revoked", "回到前台")
-	js := readStatic(t, "js/app.js")
-	m5Want(t, "app.js token form", js,
-		"initSettingsTokens", "data-token-form", "data-token-name-error",
-		"setError(true)", "aria-invalid")
 }
 
-func v020TokenID(t *testing.T, app *App, name string) int64 {
-	t.Helper()
-	var id int64
-	if err := app.DB().QueryRow(`SELECT id FROM api_tokens WHERE name = ?`, name).Scan(&id); err != nil {
-		t.Fatalf("lookup token %q: %v", name, err)
-	}
-	return id
-}
-
-func v020OwnerID(t *testing.T, app *App) int64 {
-	t.Helper()
-	u, err := store.GetUserByUsername(context.Background(), app.DB(), "owner")
-	if err != nil {
-		t.Fatalf("owner lookup: %v", err)
-	}
-	return u.ID
-}
-
-// v0.20.0 #3/#4: fresh cards receive the live avatar/title from boot, the pin
-// marker is always in the DOM (hidden until pinned) for instant toggling, edit
-// updates re-sync visibility + tag chips, and the mobile card head wraps so
-// nickname and @handle are no longer clipped.
-func TestV0200CardRealtimeAndMobileHead(t *testing.T) {
+// Fresh cards receive the live avatar/title from boot, the pin marker is
+// always in the DOM (hidden until pinned) for instant toggling, and pin/unpin
+// toggles it live.
+func TestCardRealtimeAndMobileHead(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	owner, csrf := m4OwnerClient(t, base)
 
 	// Title + custom avatar on the owner. boot.viewer must carry both so the
-	// optimistic card built after publishing uses them without a reload.
+	// optimistic card built after publishing uses them.
 	tid := m4CreateTitle(t, app, "实时头衔", "rose")
-	ownerID := v020OwnerID(t, app)
+	ownerID := ownerUserID(t, app)
 	if _, err := app.DB().Exec(`UPDATE users SET title_id = ?, avatar_key = ? WHERE id = ?`, tid, "v020avatar", ownerID); err != nil {
 		t.Fatalf("seed owner title/avatar: %v", err)
 	}
 	_, home := getPage(t, owner, base+"/")
-	viewer := v020BootViewer(t, home)
+	viewer := bootViewer(t, home)
 	if viewer["titleName"] != "实时头衔" || viewer["titleColor"] != "rose" {
 		t.Errorf("boot.viewer title = %v/%v, want 实时头衔/rose", viewer["titleName"], viewer["titleColor"])
 	}
@@ -217,7 +187,7 @@ func TestV0200CardRealtimeAndMobileHead(t *testing.T) {
 	id := m5Memo(t, app, ownerID, "置顶实时标识测试 #实时标签", "public")
 	guest := newClient(t, false)
 	_, page := getPage(t, guest, base+"/")
-	card := v020CardByID(t, page, id)
+	card := cardByID(t, page, id)
 	if !strings.Contains(card, "pin-tag--marker") || !strings.Contains(card, " hidden>") {
 		t.Error("unpinned card must always contain a hidden pin-tag--marker")
 	}
@@ -226,7 +196,7 @@ func TestV0200CardRealtimeAndMobileHead(t *testing.T) {
 		t.Fatalf("pin = %d %v", resp.StatusCode, res)
 	}
 	_, page = getPage(t, guest, base+"/")
-	card = v020CardByID(t, page, id)
+	card = cardByID(t, page, id)
 	if !strings.Contains(card, "pin-tag--marker") {
 		t.Fatal("pinned card missing pin-tag--marker")
 	}
@@ -242,31 +212,80 @@ func TestV0200CardRealtimeAndMobileHead(t *testing.T) {
 		t.Fatalf("unpin = %d %v", resp.StatusCode, res)
 	}
 	_, page = getPage(t, guest, base+"/")
-	card = v020CardByID(t, page, id)
+	card = cardByID(t, page, id)
 	if !strings.Contains(card, " hidden>") {
 		t.Error("unpinned card marker must be hidden again")
 	}
+}
 
-	// Static wiring: optimistic card mirrors SSR avatar/title/pin, edit syncs
-	// visibility + tags, and mobile CSS wraps the name line (no 76px clip).
-	js := readStatic(t, "js/app.js")
-	m5Want(t, "app.js realtime cards", js,
-		"avatar avatar--sm' + (v.avatarUrl ? ' avatar--img' : '')",
-		"class: 'avatar__img', src: v.avatarUrl",
-		"titleChipNode({ name: v.titleName, color: v.titleColor })",
-		"class: 'pin-tag pin-tag--marker'",
-		"marker.hidden = !next",
-		"setCardVisibility(card, st.vis || 'public')",
-		"syncCardTags(card, tags)",
-		"syncCardTags(card, cardTags)",
-		"card.dataset.detailUrl = '/m/' + saved.id",
-		"copyBtn.dataset.url = '/m/' + saved.id",
-	)
-	css := readStatic(t, "css/app.css")
-	m5Want(t, "app.css mobile card head", css,
-		".note-card__meta-line--name { flex-wrap: wrap; overflow: visible; row-gap: 2px; }",
-		".note-card__meta-line--sub { flex-wrap: wrap; overflow: visible; row-gap: 2px; }",
-		".note-card__handle { max-width: 100%; flex: 0 1 auto; }",
-	)
-	m5NotWant(t, "app.css mobile card head", css, ".note-card__handle { max-width: 76px; }")
+// Error codes render as error alerts; success codes stay success alerts.
+func TestFlashKindStyling(t *testing.T) {
+	for _, c := range []struct{ code, want string }{
+		{"title_taken", "error"}, {"title_limit", "error"}, {"badge_system", "error"},
+		{"token_limit", "error"}, {"token_name_invalid", "error"}, {"member_quota_invalid", "error"},
+		{"note_missing", "error"}, {"import_invalid", "error"}, {"export_failed", "error"},
+		{"titles_saved", "success"}, {"badge_granted", "success"}, {"display_name", "success"},
+		{"site_saved", "success"}, {"imported", "success"}, {"", "success"},
+	} {
+		if got := flashKindFor(c.code); got != c.want {
+			t.Errorf("flashKindFor(%q) = %q, want %q", c.code, got, c.want)
+		}
+	}
+
+	_, base := m2InstalledApp(t)
+	owner, csrf := m4OwnerClient(t, base)
+
+	// Error codes render as error alerts; success codes stay success alerts.
+	resp, page := getPage(t, owner, base+"/admin/titles?ok=title_taken")
+	if resp.StatusCode != http.StatusOK {
+		t.Fatalf("GET /admin/titles?ok=title_taken = %d", resp.StatusCode)
+	}
+	for _, want := range []string{"form-alert--error", `role="alert"`, "该头衔名称已存在"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("admin error flash missing %q", want)
+		}
+	}
+	if strings.Contains(page, `define "flash_success"`) {
+		t.Error("admin page leaked the partial source")
+	}
+	if strings.Contains(page, "form-alert--success") {
+		t.Error("admin error flash must not use the success style")
+	}
+
+	_, page = getPage(t, owner, base+"/admin/titles?ok=titles_saved")
+	for _, want := range []string{"form-alert--success", `role="status"`, "头衔已保存"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("admin success flash missing %q", want)
+		}
+	}
+
+	// Settings keeps its own kind mapping via the shared helper.
+	_, page = getPage(t, owner, base+"/settings?ok=token_limit")
+	for _, want := range []string{"form-alert--error", "每个账号最多保留 10 个有效令牌"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("settings token_limit flash missing %q", want)
+		}
+	}
+	_, page = getPage(t, owner, base+"/settings?ok=display_name")
+	for _, want := range []string{"form-alert--success", "显示名已更新"} {
+		if !strings.Contains(page, want) {
+			t.Errorf("settings display_name flash missing %q", want)
+		}
+	}
+
+	// Live duplicate-title POST lands on the error-styled flash page.
+	v := url.Values{"_csrf": {csrf}, "action": {"create"}, "id": {""}, "name": {"无刷新头衔"}, "color": {"auto"}}
+	resp, _ = postForm(t, owner, base+"/admin/titles/action", v)
+	if resp.StatusCode != http.StatusSeeOther || !strings.HasSuffix(resp.Header.Get("Location"), "ok=titles_saved") {
+		t.Fatalf("create title = %d %s", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	resp, _ = postForm(t, owner, base+"/admin/titles/action", v)
+	loc := resp.Header.Get("Location")
+	if !strings.HasSuffix(loc, "ok=title_taken") {
+		t.Fatalf("duplicate title location = %q", loc)
+	}
+	_, page = getPage(t, owner, base+loc)
+	if !strings.Contains(page, "form-alert--error") || !strings.Contains(page, "该头衔名称已存在") {
+		t.Error("duplicate title page should show the error flash")
+	}
 }

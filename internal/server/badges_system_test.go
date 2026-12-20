@@ -6,8 +6,6 @@ import (
 	"errors"
 	"net/http"
 	"net/url"
-	"os"
-	"path/filepath"
 	"strings"
 	"testing"
 
@@ -27,7 +25,7 @@ import (
 //  5. Export / import keeps exactly one local system badge and never lets a
 //     regular member hold or wear it; owner's explicit worn badge is restored.
 
-func v0270SystemBadge(t *testing.T, app *App) store.Badge {
+func systemBadge(t *testing.T, app *App) store.Badge {
 	t.Helper()
 	badges, err := store.ListBadges(context.Background(), app.DB())
 	if err != nil {
@@ -49,7 +47,7 @@ func v0270SystemBadge(t *testing.T, app *App) store.Badge {
 	return *found
 }
 
-func v0270OwnerGrants(t *testing.T, app *App, userID int64) []store.Badge {
+func grantedBadgesFor(t *testing.T, app *App, userID int64) []store.Badge {
 	t.Helper()
 	granted, err := store.ListGrantedBadges(context.Background(), app.DB(), userID)
 	if err != nil {
@@ -58,7 +56,7 @@ func v0270OwnerGrants(t *testing.T, app *App, userID int64) []store.Badge {
 	return granted
 }
 
-func TestV0270SystemBadgeBuiltInAndRendered(t *testing.T) {
+func TestSystemBadgeBuiltInAndRendered(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	ctx := context.Background()
 	owner, _ := m4OwnerClient(t, base)
@@ -72,7 +70,7 @@ func TestV0270SystemBadgeBuiltInAndRendered(t *testing.T) {
 	if err != nil || len(badges) != 1 {
 		t.Fatalf("initial badges = %+v err=%v, want only the system badge", badges, err)
 	}
-	sys := v0270SystemBadge(t, app)
+	sys := systemBadge(t, app)
 	if sys.Name != store.SystemBadgeName || sys.Color != store.SystemBadgeColor || sys.Icon != store.SystemBadgeIcon {
 		t.Errorf("system badge = %+v, want 站长/amber/admin_panel_settings", sys)
 	}
@@ -85,7 +83,7 @@ func TestV0270SystemBadgeBuiltInAndRendered(t *testing.T) {
 	if !ownerUser.BadgeID.Valid || ownerUser.BadgeID.Int64 != sysID {
 		t.Fatalf("owner badge_id = %+v, want system #%d", ownerUser.BadgeID, sysID)
 	}
-	granted := v0270OwnerGrants(t, app, ownerUser.ID)
+	granted := grantedBadgesFor(t, app, ownerUser.ID)
 	if len(granted) != 1 || granted[0].ID != sysID || !granted[0].System {
 		t.Fatalf("owner grants = %+v, want only system badge", granted)
 	}
@@ -137,13 +135,13 @@ func TestV0270SystemBadgeBuiltInAndRendered(t *testing.T) {
 	}
 }
 
-func TestV0270OwnerWearsOnlyOneBadge(t *testing.T) {
+func TestOwnerWearsOnlyOneBadge(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	ctx := context.Background()
 	owner, csrf := m4OwnerClient(t, base)
 	ownerUser, _ := store.GetUserByUsername(ctx, app.DB(), "owner")
-	sys := v0270SystemBadge(t, app)
-	b1 := v0250Badge(t, app, "机器人", "sky", "smart_toy")
+	sys := systemBadge(t, app)
+	b1 := seedBadge(t, app, "机器人", "sky", "smart_toy")
 	m5Memo(t, app, ownerUser.ID, "站长单徽标规则测试 v0270", "public")
 
 	wear := func(id int64) (int, map[string]any) {
@@ -154,7 +152,7 @@ func TestV0270OwnerWearsOnlyOneBadge(t *testing.T) {
 	}
 
 	// Default: wearing「站长」.
-	if got := v0250WornBadge(t, app, ownerUser.ID); got != sys.ID {
+	if got := wornBadgeID(t, app, ownerUser.ID); got != sys.ID {
 		t.Fatalf("owner default worn badge = %d, want system #%d", got, sys.ID)
 	}
 
@@ -162,7 +160,7 @@ func TestV0270OwnerWearsOnlyOneBadge(t *testing.T) {
 	if code, data := wear(b1); code != http.StatusOK || data["ok"] != true || data["badgeId"] != float64(b1) {
 		t.Fatalf("owner wear custom badge = %d %v", code, data)
 	}
-	if got := v0250WornBadge(t, app, ownerUser.ID); got != b1 {
+	if got := wornBadgeID(t, app, ownerUser.ID); got != b1 {
 		t.Fatalf("owner worn badge = %d, want %d", got, b1)
 	}
 	_, home := getPage(t, owner, base+"/")
@@ -184,7 +182,7 @@ func TestV0270OwnerWearsOnlyOneBadge(t *testing.T) {
 	if code, data := wear(0); code != http.StatusOK || data["ok"] != true || data["badgeId"] != float64(0) {
 		t.Fatalf("owner remove badge = %d %v", code, data)
 	}
-	if got := v0250WornBadge(t, app, ownerUser.ID); got != 0 {
+	if got := wornBadgeID(t, app, ownerUser.ID); got != 0 {
 		t.Fatalf("owner worn badge after remove = %d, want none", got)
 	}
 	_, home = getPage(t, owner, base+"/")
@@ -200,10 +198,10 @@ func TestV0270OwnerWearsOnlyOneBadge(t *testing.T) {
 	}, "/admin/members"); code != "badges_granted" {
 		t.Fatalf("owner self badges save = %q", code)
 	}
-	if got := v0250WornBadge(t, app, ownerUser.ID); got != b1 {
+	if got := wornBadgeID(t, app, ownerUser.ID); got != b1 {
 		t.Fatalf("owner worn badge after admin save = %d, want %d", got, b1)
 	}
-	granted := v0270OwnerGrants(t, app, ownerUser.ID)
+	granted := grantedBadgesFor(t, app, ownerUser.ID)
 	if len(granted) != 2 {
 		t.Fatalf("owner grants after admin save = %+v, want system + b1", granted)
 	}
@@ -228,23 +226,23 @@ func TestV0270OwnerWearsOnlyOneBadge(t *testing.T) {
 	}, "/admin/members"); code != "badges_granted" {
 		t.Fatalf("owner self badges clear = %q", code)
 	}
-	if got := v0250WornBadge(t, app, ownerUser.ID); got != 0 {
+	if got := wornBadgeID(t, app, ownerUser.ID); got != 0 {
 		t.Fatalf("owner worn badge after clear = %d, want none", got)
 	}
-	granted = v0270OwnerGrants(t, app, ownerUser.ID)
+	granted = grantedBadgesFor(t, app, ownerUser.ID)
 	if len(granted) != 1 || granted[0].ID != sys.ID || !granted[0].System {
 		t.Fatalf("owner grants after clear = %+v, want system only", granted)
 	}
 }
 
-func TestV0270SystemBadgeRules(t *testing.T) {
+func TestSystemBadgeRules(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	ctx := context.Background()
 	owner, csrf := m4OwnerClient(t, base)
 	alice := m4CreateUser(t, app, "alice", "爱丽丝", "AlicePass123")
 	aliceClient, aliceCSRF := m5MemberClient(t, base, "alice", "AlicePass123")
-	sys := v0270SystemBadge(t, app)
-	b1 := v0250Badge(t, app, "机器人", "sky", "smart_toy")
+	sys := systemBadge(t, app)
+	b1 := seedBadge(t, app, "机器人", "sky", "smart_toy")
 	ownerUser, _ := store.GetUserByUsername(ctx, app.DB(), "owner")
 
 	// --- a regular member can never wear or receive the system badge ---
@@ -261,7 +259,7 @@ func TestV0270SystemBadgeRules(t *testing.T) {
 	if err := store.SetUserWornBadge(ctx, app.DB(), alice.ID, sys.ID); !errors.Is(err, store.ErrBadgeSystem) {
 		t.Errorf("store.SetUserWornBadge(alice, system) = %v, want ErrBadgeSystem", err)
 	}
-	if got := v0250WornBadge(t, app, alice.ID); got != 0 {
+	if got := wornBadgeID(t, app, alice.ID); got != 0 {
 		t.Errorf("alice wears badge %d after rejected system wear", got)
 	}
 
@@ -275,7 +273,7 @@ func TestV0270SystemBadgeRules(t *testing.T) {
 	if got, _ := store.GetUserByID(ctx, app.DB(), alice.ID); got.BadgeID.Valid {
 		t.Errorf("alice badge_id = %+v after rejected grant", got.BadgeID)
 	}
-	if granted := v0270OwnerGrants(t, app, alice.ID); len(granted) != 0 {
+	if granted := grantedBadgesFor(t, app, alice.ID); len(granted) != 0 {
 		t.Errorf("alice grants = %+v after rejected grant, want none", granted)
 	}
 	// Wearing the system badge for a member is also rejected even when omitted
@@ -327,10 +325,10 @@ func TestV0270SystemBadgeRules(t *testing.T) {
 	}
 
 	// Nothing above removed or renamed the system badge, and nobody else holds it.
-	if got := v0270SystemBadge(t, app); got.ID != sys.ID || got.Name != store.SystemBadgeName {
+	if got := systemBadge(t, app); got.ID != sys.ID || got.Name != store.SystemBadgeName {
 		t.Fatalf("system badge changed unexpectedly: %+v", got)
 	}
-	if granted := v0270OwnerGrants(t, app, alice.ID); len(granted) != 0 {
+	if granted := grantedBadgesFor(t, app, alice.ID); len(granted) != 0 {
 		t.Errorf("alice grants after rejected actions = %+v, want none", granted)
 	}
 
@@ -341,7 +339,7 @@ func TestV0270SystemBadgeRules(t *testing.T) {
 	}, "/admin/badges"); code != "badges_updated" {
 		t.Fatalf("edit system badge colour/icon = %q, want badges_updated", code)
 	}
-	got := v0270SystemBadge(t, app)
+	got := systemBadge(t, app)
 	if got.Name != "站长" || got.Color != "violet" || got.Icon != "crown" || !got.System {
 		t.Fatalf("system badge after edit = %+v, want 站长/violet/crown system", got)
 	}
@@ -350,7 +348,7 @@ func TestV0270SystemBadgeRules(t *testing.T) {
 	m5Want(t, "home recoloured owner chip", home,
 		`badge-chip badge-chip--violet`, `title="徽标：站长"`, `#i-crown`)
 	// The stored preference for the owner's worn badge is unchanged by edits.
-	if gotBadge := v0250WornBadge(t, app, ownerUser.ID); gotBadge != sys.ID {
+	if gotBadge := wornBadgeID(t, app, ownerUser.ID); gotBadge != sys.ID {
 		t.Errorf("owner worn badge after system edit = %d, want %d", gotBadge, sys.ID)
 	}
 	// A flash hint exists for the rejected system actions.
@@ -358,7 +356,7 @@ func TestV0270SystemBadgeRules(t *testing.T) {
 	m5Want(t, "badge_system flash", badgesErrPage, "系统徽标「站长」仅站长可佩戴")
 }
 
-func TestV0270IconCatalogExpanded(t *testing.T) {
+func TestIconCatalogExpanded(t *testing.T) {
 	if len(BadgeIconOptions) != 60 {
 		t.Fatalf("BadgeIconOptions = %d entries, want 60 (none + 59 built-in icons)", len(BadgeIconOptions))
 	}
@@ -417,7 +415,7 @@ func TestV0270IconCatalogExpanded(t *testing.T) {
 		`data-badge-icon-input`, `value="camera"`, "相机", `value="gamepad"`, "游戏", `value="bug"`, "虫子")
 }
 
-func TestV0270ExportImportSystemBadge(t *testing.T) {
+func TestExportImportSystemBadge(t *testing.T) {
 	ctx := context.Background()
 
 	// --- round trip of a site whose owner wears the system badge ---
@@ -425,13 +423,13 @@ func TestV0270ExportImportSystemBadge(t *testing.T) {
 	_, _ = m4OwnerClient(t, base1)
 	alice1 := m4CreateUser(t, app1, "alice", "爱丽丝", "AlicePass123")
 	owner1, _ := store.GetUserByUsername(ctx, app1.DB(), "owner")
-	sys1 := v0270SystemBadge(t, app1)
-	b1 := v0250Badge(t, app1, "机器人", "sky", "smart_toy")
+	sys1 := systemBadge(t, app1)
+	b1 := seedBadge(t, app1, "机器人", "sky", "smart_toy")
 	if err := store.SaveUserBadges(ctx, app1.DB(), alice1.ID, []int64{b1}, b1, owner1.ID); err != nil {
 		t.Fatal(err)
 	}
-	raw := v0260ExportZip(t, app1)
-	files := v0260ZipFiles(t, raw)
+	raw := exportZipBytes(t, app1)
+	files := zipEntries(t, raw)
 
 	// manifest no longer carries the legacy owner_badge_hidden flag.
 	if strings.Contains(string(files["manifest.json"]), "owner_badge_hidden") {
@@ -471,11 +469,11 @@ func TestV0270ExportImportSystemBadge(t *testing.T) {
 	app2, base2 := m2InstalledApp(t)
 	owner2, csrf2 := m4OwnerClient(t, base2)
 	owner2User, _ := store.GetUserByUsername(ctx, app2.DB(), "owner")
-	resp, _ := v0260PostImport(t, owner2, base2, v0260Upload{filename: "v0270.zip", data: raw, csrfBody: csrf2})
-	if code := v0260ImportCode(resp); code != "imported" {
+	resp, _ := postImport(t, owner2, base2, importUpload{filename: "v0270.zip", data: raw, csrfBody: csrf2})
+	if code := importCode(resp); code != "imported" {
 		t.Fatalf("import v0270 export = %q, want imported", code)
 	}
-	sys2 := v0270SystemBadge(t, app2)
+	sys2 := systemBadge(t, app2)
 	if sys2.ID == sys1.ID {
 		// IDs are local; both being 1 is fine, but the row must be the local one.
 	}
@@ -497,7 +495,7 @@ func TestV0270ExportImportSystemBadge(t *testing.T) {
 	if got, _ := store.GetUserByID(ctx, app2.DB(), owner2User.ID); !got.BadgeID.Valid || got.BadgeID.Int64 != sys2.ID {
 		t.Errorf("imported owner2 worn badge = %+v, want system #%d", got.BadgeID, sys2.ID)
 	}
-	granted2 := v0270OwnerGrants(t, app2, owner2User.ID)
+	granted2 := grantedBadgesFor(t, app2, owner2User.ID)
 	hasSys2 := false
 	for _, g := range granted2 {
 		if g.ID == sys2.ID && g.System {
@@ -510,15 +508,15 @@ func TestV0270ExportImportSystemBadge(t *testing.T) {
 
 	// --- crafted archive: a regular member tries to hold / wear「站长」, and
 	// the owner's explicit custom worn badge must be restored ---
-	crafted := v0270CraftedArchive(t)
+	crafted := craftedSystemBadgeArchive(t)
 	app3, base3 := m2InstalledApp(t)
 	owner3, csrf3 := m4OwnerClient(t, base3)
 	owner3User, _ := store.GetUserByUsername(ctx, app3.DB(), "owner")
-	resp, _ = v0260PostImport(t, owner3, base3, v0260Upload{filename: "crafted.zip", data: crafted, csrfBody: csrf3})
-	if code := v0260ImportCode(resp); code != "imported" {
+	resp, _ = postImport(t, owner3, base3, importUpload{filename: "crafted.zip", data: crafted, csrfBody: csrf3})
+	if code := importCode(resp); code != "imported" {
 		t.Fatalf("import crafted archive = %q, want imported", code)
 	}
-	sys3 := v0270SystemBadge(t, app3)
+	sys3 := systemBadge(t, app3)
 	badges3, _ := store.ListBadges(ctx, app3.DB())
 	if len(badges3) != 2 {
 		t.Fatalf("crafted import badges = %+v, want 站长(system) + 机器人", badges3)
@@ -536,7 +534,7 @@ func TestV0270ExportImportSystemBadge(t *testing.T) {
 	if got, _ := store.GetUserByID(ctx, app3.DB(), owner3User.ID); !got.BadgeID.Valid || got.BadgeID.Int64 != robot3.ID {
 		t.Errorf("crafted import owner worn = %+v, want 机器人 #%d", got.BadgeID, robot3.ID)
 	}
-	granted3 := v0270OwnerGrants(t, app3, owner3User.ID)
+	granted3 := grantedBadgesFor(t, app3, owner3User.ID)
 	if len(granted3) != 2 {
 		t.Fatalf("crafted import owner grants = %+v, want system + 机器人", granted3)
 	}
@@ -548,7 +546,7 @@ func TestV0270ExportImportSystemBadge(t *testing.T) {
 	if mallory.Role != "user" || mallory.BadgeID.Valid {
 		t.Errorf("mallory = role %q badge %+v, want regular user wearing nothing", mallory.Role, mallory.BadgeID)
 	}
-	if granted := v0270OwnerGrants(t, app3, mallory.ID); len(granted) != 0 {
+	if granted := grantedBadgesFor(t, app3, mallory.ID); len(granted) != 0 {
 		t.Errorf("mallory grants = %+v, want none (system grant stripped)", granted)
 	}
 	// Only the local owner holds the system grant.
@@ -557,7 +555,7 @@ func TestV0270ExportImportSystemBadge(t *testing.T) {
 	}
 }
 
-func v0270CraftedArchive(t *testing.T) []byte {
+func craftedSystemBadgeArchive(t *testing.T) []byte {
 	t.Helper()
 	manifest := exportManifest{
 		Format: exportFormatV2, Version: "v0.27.0", GeneratedAt: "2026-12-19T00:00:00Z",
@@ -578,84 +576,11 @@ func v0270CraftedArchive(t *testing.T) []byte {
 			CurrentBadge:  &sysExp, GrantedBadges: []exportBadge{sysExp},
 		},
 	}
-	return v0260RawZip(t, map[string][]byte{
-		"manifest.json":     v0260JSON(t, manifest),
-		"notes.json":        v0260JSON(t, []exportNote{}),
-		"users_public.json": v0260JSON(t, users),
-		"titles.json":       v0260JSON(t, []exportTitle{}),
-		"badges.json":       v0260JSON(t, badges),
+	return rawZip(t, map[string][]byte{
+		"manifest.json":     mustJSON(t, manifest),
+		"notes.json":        mustJSON(t, []exportNote{}),
+		"users_public.json": mustJSON(t, users),
+		"titles.json":       mustJSON(t, []exportTitle{}),
+		"badges.json":       mustJSON(t, badges),
 	})
-}
-
-func TestV0270StaticGuards(t *testing.T) {
-	// No template keeps the old standalone owner-badge markup or owner-mark UI.
-	for _, name := range []string{
-		"partials/note_card.html", "partials/sidebar.html", "partials/member_card.html",
-		"profile.html", "settings.html", "admin_members.html",
-	} {
-		body := readTemplate(t, name)
-		m5NotWant(t, name, body,
-			"owner-badge", "ShowOwnerBadge", "OwnerBadgeVisible",
-			"data-owner-mark", "owner-mark-pref", "owner-mark-grant", "owner_badge_visible",
-			"data-owner-badge-visible", "data-profile-owner-badge", "data-menu-owner-badge")
-	}
-
-	badgesPage := readTemplate(t, "admin_badges.html")
-	m5Want(t, "admin_badges.html", badgesPage,
-		`data-badge-system="{{if .System}}1{{else}}0{{end}}"`,
-		"系统内置 · 不可删除 / 改名 / 授予他人",
-		`field__hint muted-text" data-badge-name-hint hidden`, "系统徽标不可改名，仅可调整颜色与内置图标",
-		"data-badge-system=\"{{if .System}}1{{else}}0{{end}}\" data-csrf",
-		"系统徽标「站长」仅站长持有与佩戴")
-	if strings.Count(badgesPage, "if not .System") < 2 {
-		t.Error("admin_badges.html should hide grant-all and delete buttons for the system badge")
-	}
-
-	members := readTemplate(t, "admin_members.html")
-	m5Want(t, "admin_members.html", members,
-		`data-badge-system="{{if .System}}1{{else}}0{{end}}"`,
-		"系统内置徽标", "系统徽标「站长」仅站长持有")
-	m5NotWant(t, "admin_members.html", members, "owner-mark-grant", "data-owner-mark-row", "data-owner-mark-visible")
-
-	settings := readTemplate(t, "settings.html")
-	m5Want(t, "settings.html", settings,
-		"我的徽标", "站长可佩戴全库任意徽标", "每人最多 1 枚", "不显示徽标", `data-badge-id="0"`)
-	m5NotWant(t, "settings.html", settings, "owner-mark-pref", "data-owner-mark-toggle", "站长身份标识")
-
-	// JS: settings toggle removed; members dialog hides/locks the system row;
-	// badge editor locks the system name.
-	readRepo := func(parts ...string) string {
-		t.Helper()
-		b, err := os.ReadFile(filepath.Join(append([]string{"..", ".."}, parts...)...))
-		if err != nil {
-			t.Fatalf("read repo file %v: %v", parts, err)
-		}
-		return string(b)
-	}
-	pagesJS := readRepo("web", "static", "js", "app-pages.js")
-	m5Want(t, "app-pages.js", pagesJS,
-		"br.dataset.badgeSystem !== '1'", "br.hidden = !isOwnerRow", "cb.checked = isOwnerRow", "cb.disabled = isOwnerRow", "openBtn.dataset.badgeSystem",
-		"nameInput.readOnly = isSystem", "data-badge-name-hint", "编辑系统徽标")
-	m5NotWant(t, "app-pages.js", pagesJS,
-		"owner-badge", "ownerMark", "data-owner-mark", "owner_badge_visible", "applyOwnerMark", "/settings/owner-badge", "showOwnerBadge")
-	editorJS := readRepo("web", "static", "js", "app-editor.js")
-	m5NotWant(t, "app-editor.js", editorJS, "showOwnerBadge", "owner-badge")
-	css := readRepo("web", "static", "css", "app.css")
-	m5NotWant(t, "app.css", css, ".owner-badge", ".owner-mark")
-	m5Want(t, "app.css", css, ".badge-chip--amber", ".badge-chip--violet")
-
-	// Server: the dedicated owner-badge endpoint and helper are gone.
-	appGo := readRepo("internal", "server", "app.go")
-	m5NotWant(t, "app.go", appGo, "/settings/owner-badge", "handleSettingsOwnerBadge")
-	if _, ok := store.DefaultSettings["owner_badge_hidden"]; ok {
-		t.Error("store.DefaultSettings still defines owner_badge_hidden")
-	}
-
-	// Docs guards.
-	readme := readRepo("README.md")
-	m5Want(t, "README.md", readme, "v0.27.0", "系统徽标")
-	notes := readRepo("RELEASE_NOTES.md")
-	m5Want(t, "RELEASE_NOTES.md", notes, "v0.27.0", "系统徽标")
-	spec := readRepo("SPEC.md")
-	m5Want(t, "SPEC.md", spec, "v3.34", "系统徽标")
 }

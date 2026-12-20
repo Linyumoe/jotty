@@ -1815,7 +1815,7 @@ button, input, select, textarea { max-width: 100%; }
   .admin-tab .icon { width: 18px; height: 18px; }
 
   /* wide desktop tables out, cards in */
-  .table-wrap--desktop { display: none !important; }
+  .table-wrap--desktop { display: none; }
 
   .member-cards { display: flex; flex-direction: column; gap: 10px; }
   .member-card {
@@ -2040,7 +2040,7 @@ button, input, select, textarea { max-width: 100%; }
 
 /* v3.12 #39: a sprite reference that resolves to nothing must never keep a
    layout slot (it would push the label off-centre). */
-.icon.is-missing, svg.is-missing { display: none !important; }
+.icon.is-missing, svg.is-missing { display: none; }
 
 /* v3.11 #37 — button content is one centred group: optional icon + a single
    text node. Symmetric inline padding, no inner offsets, content-sized width. */

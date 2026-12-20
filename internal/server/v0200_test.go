@@ -46,9 +46,9 @@ func v020CardByID(t *testing.T, page string, id int64) string {
 	return rest[:j]
 }
 
-// v0.20.0 #1: the admin shell carries the 回到首页 button right next to the
-// 管理后台 heading on every admin page; the overview no longer has the old
-// 回到前台 button in its page-head actions.
+// v0.20.0 #1: the admin shell carries the 回到首页 button on the right of the
+// 管理后台 header (same button markup / placement as the settings page head);
+// the overview no longer has the old 回到前台 button in its page-head actions.
 func TestV0200AdminHeaderHomeButton(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	_ = app
@@ -76,8 +76,11 @@ func TestV0200AdminHeaderHomeButton(t *testing.T) {
 		if strings.Contains(body, "回到前台") {
 			t.Errorf("%s: still contains 回到前台", path)
 		}
-		if !strings.Contains(body, `admin-head__home`) {
-			t.Errorf("%s: missing admin-head__home button class", path)
+		if !strings.Contains(body, `class="admin-head__top"`) || !strings.Contains(body, `class="page-head__actions"`) {
+			t.Errorf("%s: missing right-aligned admin head actions", path)
+		}
+		if !strings.Contains(body, `class="btn btn--tonal btn--sm" href="/"`) {
+			t.Errorf("%s: home button should share the settings page-head button markup", path)
 		}
 	}
 	_, dash := getPage(t, owner, base+"/admin")
@@ -87,15 +90,20 @@ func TestV0200AdminHeaderHomeButton(t *testing.T) {
 
 	nav := readTemplate(t, "partials/admin_nav.html")
 	m5Want(t, "admin_nav.html", nav,
-		`class="admin-head__row"`, `管理后台`, `class="btn btn--tonal btn--sm admin-head__home" href="/"`, `回到首页`)
-	m5NotWant(t, "admin_nav.html", nav, "回到前台")
+		`class="admin-head__top"`, `class="page-head__actions"`, `管理后台`,
+		`class="btn btn--tonal btn--sm" href="/"`, `回到首页`)
+	m5NotWant(t, "admin_nav.html", nav, "回到前台", "admin-head__row", "admin-head__home")
 	if i, j := strings.Index(nav, "管理后台"), strings.Index(nav, "回到首页"); i < 0 || j < i {
 		t.Error("admin_nav.html must place 回到首页 to the right of 管理后台")
+	}
+	if i, j := strings.Index(nav, `class="admin-head__title"`), strings.Index(nav, `class="page-head__actions"`); i < 0 || j < i {
+		t.Error("admin_nav.html must place the home actions after the title block")
 	}
 	dashT := readTemplate(t, "admin_dashboard.html")
 	m5NotWant(t, "admin_dashboard.html", dashT, "回到前台")
 	css := readStatic(t, "css/app.css")
-	m5Want(t, "app.css", css, ".admin-head__titles", ".admin-head__row", ".admin-head__home")
+	m5Want(t, "app.css", css, ".admin-head__titles", ".admin-head__top", ".page-head__actions")
+	m5NotWant(t, "app.css", css, ".admin-head__home", ".admin-head__row")
 }
 
 // v0.20.0 #2: settings renders flash messages (so empty/invalid token names

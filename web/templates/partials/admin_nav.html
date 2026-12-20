@@ -1,13 +1,15 @@
 {{define "admin_nav"}}
 <div class="admin-head">
-  <div class="admin-head__title">
-    <span class="admin-head__icon">{{icon "admin_panel_settings"}}</span>
-    <div class="admin-head__titles">
-      <div class="admin-head__row">
+  <div class="admin-head__top">
+    <div class="admin-head__title">
+      <span class="admin-head__icon">{{icon "admin_panel_settings"}}</span>
+      <div class="admin-head__titles">
         <h1 class="admin-head__heading">管理后台</h1>
-        <a class="btn btn--tonal btn--sm admin-head__home" href="/">{{icon "home" "icon--sm"}}回到首页</a>
+        <p class="admin-head__sub">仅站长可见 · 操作会记录在日志中</p>
       </div>
-      <p class="admin-head__sub">仅站长可见 · 操作会记录在日志中</p>
+    </div>
+    <div class="page-head__actions">
+      <a class="btn btn--tonal btn--sm" href="/">{{icon "home" "icon--sm"}}回到首页</a>
     </div>
   </div>
   <nav class="admin-tabs" aria-label="后台导航" data-admin-tabs>

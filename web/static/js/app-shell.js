@@ -1,4 +1,4 @@
-/* Jotty (小记) — avatar menu, card menu, sidebar drawer and topbar scroll helpers.
+/* Jotty (小记) — avatar menu, card menu, sidebar drawer and back-to-top helper.
  * Split from app.js (v0.21.0 behaviour-equivalent refactor); loaded as a
  * deferred classic script in order and shares the app global scope.
  */
@@ -270,7 +270,7 @@ function initSidebarSearch() {
   });
 }
 
-/* Sidebar drawer: opened from the topbar menu button (mobile) or the rail
+/* Sidebar drawer: opened from the main-column menu button (mobile) or the rail
    "筛选" entry (tablet). Closes on scrim click / Esc / after a chip or day
    is chosen. Focus is moved into the drawer and restored to the opener. */
 let closeSidebarDrawer = () => {};
@@ -334,16 +334,14 @@ function initSidebarDrawer() {
 
 
 /* ==========================================================================
-   Topbar scroll + back to top
+   Back to top (v3.22 removed the topbar; only the FAB remains)
    ========================================================================== */
-function initTopbar() {
-  const topbar = $('[data-topbar]');
+function initBackToTop() {
   const fabTop = $('[data-back-to-top]');
   let ticking = false;
   const update = () => {
     ticking = false;
     const y = window.scrollY || window.pageYOffset || 0;
-    if (topbar) topbar.classList.toggle('is-scrolled', y > 8);
     if (fabTop) fabTop.classList.toggle('is-visible', y > 480);
   };
   const onScroll = () => {

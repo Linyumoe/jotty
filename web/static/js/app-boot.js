@@ -226,7 +226,7 @@ function init() {
   initSidebarDrawer();
   initAvatarMenu();
   initNoteMenus();
-  initTopbar();
+  initBackToTop();
   initEditors();
   initReactions();
   initLightbox();
@@ -482,7 +482,7 @@ document.addEventListener('jotty:pjax-after', (e) => {
   staggerCards();
   guardForms(true);
   positionAdminTabPill({ scroll: true });
-  // Refresh topbar scrolled state / back-to-top visibility after scroll reset.
+  // Refresh back-to-top visibility after scroll reset.
   try { window.dispatchEvent(new Event('scroll')); } catch (e) { /* ignore */ }
 });
 

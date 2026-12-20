@@ -53,12 +53,12 @@
   function containerFor(shell) { return shell === 'admin' ? '#admin-content' : '#app-main'; }
   function containerSafe(el) {
     if (!el) return false;
-    if (el.querySelector('.rail, .topbar, .admin-tabs, .site-footer, .app-shell, .main-col')) return false;
+    if (el.querySelector('.rail, .admin-tabs, .site-footer, .app-shell, .main-col')) return false;
     return true;
   }
   function shellIntact(shell) {
     var one = function (sel) { return document.querySelectorAll(sel).length; };
-    if (one('.rail') > 1 || one('.topbar') > 1 || one('.site-footer') > 1) return false;
+    if (one('.rail') > 1 || one('.site-footer') > 1) return false;
     var tabs = one('.admin-tabs');
     if (shell === 'admin' ? tabs !== 1 : tabs !== 0) return false;
     if (one('[data-pjax]') !== 1) return false;

@@ -128,7 +128,9 @@ func TestV0205NoExactDuplicateCSSRules(t *testing.T) {
 	if n := strings.Count(css, ".editor__bar-mid { display: none; }"); n != 1 {
 		t.Errorf(".editor__bar-mid display:none rule should appear once, got %d", n)
 	}
-	if n := strings.Count(css, ".avatar-chip .avatar { width: 34px; height: 34px; font-size: 14px; }"); n != 1 {
-		t.Errorf("mobile .avatar-chip .avatar rule should appear once, got %d", n)
+	// v3.22 removed the topbar avatar chip; its CSS was cleaned up with the
+	// dead topbar/discover/search-page rules, so no .avatar-chip rule should linger.
+	if strings.Contains(css, ".avatar-chip") {
+		t.Error("legacy .avatar-chip rules should be gone after the v3.22 topbar removal")
 	}
 }

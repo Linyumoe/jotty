@@ -152,30 +152,9 @@ code, pre, kbd { font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, 
 .rail__item.is-active { background: var(--md-secondary-container); color: var(--md-on-secondary-container); }
 .rail__item.is-active .icon { stroke-width: 2.1; }
 .rail__label { font-size: 11px; font-weight: 600; line-height: 1.2; }
-/* v3.13 #43: the rail carries no account entry — identity, settings, admin and
-   logout live in the topbar avatar chip only. */
-
+/* v3.22: no topbar — identity, settings, admin and logout live in the
+   sidebar foot. */
 .main-col { flex: 1; min-width: 0; display: flex; flex-direction: column; min-height: 100dvh; }
-
-/* ---------- Top bar ---------- */
-.topbar {
-  position: sticky; top: 0; z-index: 35; display: flex; align-items: center; gap: 14px;
-  min-height: 64px; padding: 10px 24px;
-  background: color-mix(in srgb, var(--md-surface) 86%, transparent);
-  backdrop-filter: blur(14px) saturate(1.25); -webkit-backdrop-filter: blur(14px) saturate(1.25);
-  border-bottom: 1px solid transparent;
-  transition: background-color var(--dur-standard) var(--ease-standard), border-color var(--dur-standard) var(--ease-standard), box-shadow var(--dur-standard) var(--ease-standard);
-}
-.topbar.is-scrolled {
-  background: color-mix(in srgb, var(--md-surface-container) 94%, transparent);
-  border-bottom-color: color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
-  box-shadow: 0 2px 12px rgba(0, 0, 0, 0.07);
-}
-.topbar__brand { flex-shrink: 0; display: flex; align-items: center; min-width: 0; }
-.brand { display: inline-flex; align-items: center; gap: 9px; color: var(--md-on-surface); text-decoration: none; min-width: 0; }
-.brand:hover { text-decoration: none; }
-.brand__name { font-size: 17px; font-weight: 800; letter-spacing: -0.01em; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; max-width: 190px; }
-.topbar__actions { display: flex; align-items: center; justify-content: flex-end; gap: 4px; flex-shrink: 0; margin-left: auto; }
 
 .search {
   position: relative; display: flex; align-items: center; gap: 4px; height: 42px;
@@ -206,17 +185,6 @@ code, pre, kbd { font-family: "JetBrains Mono", "SFMono-Regular", ui-monospace, 
 
 /* ---------- Avatar menu ---------- */
 .avatar-menu { position: relative; }
-.avatar-chip {
-  display: inline-flex; align-items: center; gap: 7px; height: 44px; padding: 3px 10px 3px 4px;
-  border-radius: var(--r-full); border: 1px solid color-mix(in srgb, var(--md-outline-variant) 60%, transparent);
-  background: var(--md-surface-container-low); color: var(--md-on-surface);
-  transition: background-color var(--dur-micro) var(--ease-standard), box-shadow var(--dur-micro) var(--ease-standard), transform var(--dur-micro) var(--ease-standard);
-}
-.avatar-chip:hover, .avatar-chip[aria-expanded="true"] { background: var(--md-surface-container-high); box-shadow: var(--surface-raised-shadow); }
-.avatar-chip:active { transform: scale(0.98); }
-.avatar-chip__name { font-size: 13.5px; font-weight: 600; max-width: 120px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.avatar-chip__caret { display: inline-flex; color: var(--md-on-surface-variant); transition: transform var(--dur-standard) var(--ease-emphasized); }
-.avatar-chip[aria-expanded="true"] .avatar-chip__caret { transform: rotate(180deg); }
 .avatar-menu__panel {
   position: fixed; top: 0; left: 0; width: 286px; max-width: calc(100vw - 24px); z-index: 60;
   /* v3.22: anchored at the sidebar identity area (bottom) — open upward. */
@@ -1049,9 +1017,7 @@ a.heat-cell.is-selected { background: var(--md-primary); }
 .filter-bar__hint { font-size: 12px; color: var(--md-on-surface-variant); }
 .profile-notes__list { display: flex; flex-direction: column; gap: 14px; }
 
-/* ---------- Search & Discover ---------- */
-.search-page, .discover { display: flex; flex-direction: column; gap: 16px; }
-.search-page__form { padding: 14px 16px; }
+/* ---------- Search & tags ---------- */
 .field-search { display: flex; align-items: center; gap: 8px; }
 .field-search__icon { display: inline-flex; color: var(--md-on-surface-variant); margin-left: 4px; }
 .field-search .text-input { flex: 1; border-radius: var(--r-full); }
@@ -1067,12 +1033,6 @@ a.heat-cell.is-selected { background: var(--md-primary); }
 .tag-filter.is-active { background: var(--md-primary-container); color: var(--md-on-primary-container); border-color: transparent; font-weight: 700; }
 .tag-filter__count { font-size: 11px; padding: 0 6px; border-radius: var(--r-full); background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
 .search-results { display: flex; flex-direction: column; gap: 14px; }
-.discover-hero { padding: 16px 18px 18px; border-radius: var(--r-lg); background: linear-gradient(135deg, color-mix(in srgb, var(--md-primary-container) 55%, var(--md-surface-container-low)), var(--md-surface-container-low) 70%); border: 1px solid color-mix(in srgb, var(--md-primary) 22%, transparent); }
-.discover-hero__head { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 10px; }
-.discover-section { padding: 18px 20px; }
-.discover-section__list, .discover-featured__list { display: flex; flex-direction: column; gap: 14px; margin-top: 12px; }
-.discover-section > .muted-text { margin-top: 8px; }
-.discover-featured .section-title { margin: 4px 2px 0; }
 
 /* ---------- Auth ---------- */
 .auth-page { display: flex; justify-content: center; align-items: flex-start; padding: 18px 0 40px; }
@@ -1556,8 +1516,6 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   .page-wrap--wide { max-width: 100%; }
   .admin-cols { grid-template-columns: minmax(0, 1fr); }
   .stat-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .brand__name { max-width: 140px; }
-  .topbar { padding: 10px 18px; gap: 10px; }
   .site-footer__inner { max-width: 760px; }
   .install { grid-template-columns: minmax(0, 1fr); }
   .install__intro { padding: 34px 28px 30px; }
@@ -1573,15 +1531,7 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   html { scroll-padding-top: 72px; }
   body { font-size: 14.5px; }
   .rail { display: none; }
-  .topbar { min-height: 58px; padding: 8px 12px; padding-top: max(8px, env(safe-area-inset-top)); gap: 8px; }
   .brand-mark { width: 34px; height: 34px; border-radius: 11px; font-size: 17px; }
-  .brand__name { font-size: 16px; max-width: 38vw; }
-  .topbar__actions { gap: 2px; }
-  .topbar__theme { width: 38px; height: 38px; }
-  .topbar__login { padding: 0 8px; }
-  .topbar__register { min-height: 32px; height: 32px; padding: 4px 10px; font-size: 12.5px; }
-  .avatar-chip { height: 40px; padding: 3px; gap: 0; border-color: transparent; background: transparent; }
-  .avatar-chip__name, .avatar-chip__caret { display: none; }
   .avatar-menu__panel { width: min(252px, calc(100vw - 24px)); }
   .icon-btn { width: 44px; height: 44px; }
   .icon-btn--sm { width: 40px; height: 40px; }
@@ -1635,7 +1585,6 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   .heatmap-legend { align-self: flex-end; }
 
   .field-search { gap: 6px; }
-  .search-page__form { padding: 10px 12px; }
   .field-search .btn { padding: 6px 14px; }
   .tag-filter { font-size: 12.5px; padding: 6px 10px; }
 
@@ -1714,7 +1663,7 @@ a.heat-cell.is-selected { background: var(--md-primary); }
 
 /* ---------- Print ---------- */
 @media print {
-  .rail, .topbar, .site-footer, .fab, .toast-region, .lightbox, .editor, .editor-guest, #editor { display: none !important; }
+  .rail, .site-footer, .fab, .toast-region, .lightbox, .editor, .editor-guest, #editor { display: none !important; }
   body { background: #fff; color: #000; }
   .page-wrap { max-width: none; padding: 0; }
   .note-card { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; transform: none !important; }
@@ -1766,15 +1715,6 @@ img, svg, video, canvas { max-width: 100%; }
 button, input, select, textarea { max-width: 100%; }
 .page-wrap, .admin-page, .main-col, .main, .pjax-region { min-width: 0; }
 .pjax-region > * { min-width: 0; }
-
-/* ---------- Avatar chip: circular avatar only on all breakpoints ---------- */
-.avatar-chip {
-  width: 44px; height: 44px; min-width: 44px; padding: 3px; gap: 0; justify-content: center;
-  border-color: transparent; background: transparent; box-shadow: none;
-}
-.avatar-chip:hover, .avatar-chip[aria-expanded="true"] { background: var(--md-surface-container-high); box-shadow: none; }
-.avatar-chip .avatar { width: 38px; height: 38px; font-size: 15px; }
-.avatar-chip__name, .avatar-chip__caret { display: none; }
 
 /* ---------- Avatar dropdown header: line 1 name+title+owner, line 2 @username ---------- */
 .avatar-menu__head { align-items: flex-start; padding: 8px 8px 10px; gap: 11px; }
@@ -1828,10 +1768,6 @@ button, input, select, textarea { max-width: 100%; }
 .admin-tabs.is-pill-init .admin-tabs__pill { transition: none; }
 @media (prefers-reduced-motion: reduce) { .admin-tabs__pill { transition: none; } }
 
-/* ---------- Discover empty shell ---------- */
-.discover-empty { padding: 24px 16px; }
-.discover-empty .empty-state { max-width: 520px; margin: 0 auto; padding: 8px 4px; }
-
 /* ---------- Mobile-only card lists (members / logs) ---------- */
 .member-cards, .log-cards { display: none; }
 .table-wrap { max-width: 100%; }
@@ -1875,7 +1811,6 @@ button, input, select, textarea { max-width: 100%; }
     padding-left: max(12px, env(safe-area-inset-left));
     padding-right: max(12px, env(safe-area-inset-right));
   }
-  .topbar { padding-left: max(12px, env(safe-area-inset-left)); padding-right: max(12px, env(safe-area-inset-right)); }
   .admin-page, .admin-card, .admin-card > *, .admin-card__head, .admin-cols, .admin-stack { min-width: 0; max-width: 100%; }
   .admin-card { padding: 14px 12px; border-radius: 20px; }
   .page-sub, .section-title, .muted-text, .info-list li, .empty-state__text { overflow-wrap: anywhere; }
@@ -1884,9 +1819,6 @@ button, input, select, textarea { max-width: 100%; }
   .page-head { flex-wrap: wrap; }
   .page-head > * { min-width: 0; max-width: 100%; }
 
-  /* avatar chip: 34px visual inside 44px hit area */
-  .avatar-chip { width: 44px; height: 44px; min-width: 44px; padding: 4px; }
-  .avatar-chip .avatar { width: 34px; height: 34px; font-size: 14px; }
   /* avatar panel position is computed by app.js (v3.13 #42) */
 
   /* admin tab nav: single-row horizontally scrolling chips, >=40px hit */
@@ -2009,9 +1941,6 @@ button, input, select, textarea { max-width: 100%; }
 
   /* FAB: back-to-top only (write-note FAB removed in v0.23.1) */
   .fab--top { bottom: max(18px, env(safe-area-inset-bottom)); right: 16px; }
-
-  /* discover empty shell spacing */
-  .discover-empty { padding: 18px 12px; }
 }
 
 /* ==========================================================================
@@ -2058,7 +1987,7 @@ button, input, select, textarea { max-width: 100%; }
 
 /* v3.8: every button control centres its content as one group (icon + text). */
 .btn, .icon-btn, .link-btn, .title-option, .tag-filter, .admin-tab, .reaction-pill, .reaction-add,
-.search__clear, .search__submit, .tool-btn, .avatar-chip, .checkbox-box, .dialog__foot .btn,
+.search__clear, .search__submit, .tool-btn, .checkbox-box, .dialog__foot .btn,
 .member-actions .icon-btn, .page-head__actions .btn {
   display: inline-flex; align-items: center; justify-content: center; text-indent: 0;
 }
@@ -2382,15 +2311,13 @@ body.sidebar-open .sidebar-scrim { opacity: 1; }
 .side-chip__hash { opacity: 0.7; }
 .side-chip__count { font-size: 11px; opacity: 0.75; margin-left: 2px; }
 
-/* Drawer openers: topbar menu only on mobile, rail filter only on tablet */
-.topbar__menu, .rail__filter { display: none; }
+/* Drawer openers: rail filter on tablet (the mobile opener is .main-menu-btn) */
+.rail__filter { display: none; }
 
 @media (max-width: 1023px) {
   .rail__filter { display: flex; }
 }
 @media (max-width: 599px) {
-  .topbar__brand { gap: 4px; }
-  .topbar__menu { display: inline-flex; }
   .rail__filter { display: none; }
   .side-chip { min-height: 40px; }
 }
@@ -2422,10 +2349,6 @@ body.sidebar-open .sidebar-scrim { opacity: 1; }
    only transform/opacity, interruptible, reduced-motion degrades to an
    instant swap — never a blank frame, never a per-device hard-coded menu dir.
    ========================================================================== */
-
-/* v3.22 #19 — the topbar is gone everywhere. The markup no longer renders it,
-   but keep a defensive hide so stale caches can never bring one back. */
-.topbar { display: none !important; }
 
 /* Main-column mobile drawer opener: inline at the top-left of the main column,
    NOT a topbar. Hidden on tablet/desktop (rail filter / persistent sidebar). */

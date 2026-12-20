@@ -76,4 +76,7 @@ func TestVisibilityCopySimplified(t *testing.T) {
 	if readme := readDoc(t, "README.md"); strings.Contains(readme, "仅登录") {
 		t.Error("README.md still carries the old 仅登录 label")
 	}
+	if demo := readDoc(t, "internal/demo/notes/notes.md"); strings.Contains(demo, "仅登录") {
+		t.Error("demo notes still carry the old 仅登录 wording")
+	}
 }

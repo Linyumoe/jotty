@@ -301,6 +301,7 @@ type PageBase struct {
 	SidebarMonthKey   string         // YYYY-MM of the calendar month being shown
 	SidebarPrevMonth  string         // ?date= link to previous month (first day)
 	SidebarNextMonth  string         // ?date= link to next month (first day)
+	SidebarNextLocked bool           // next month is in the future (nav disabled)
 	SidebarQuery      string         // current ?q= (keeps the sidebar input in sync)
 	SidebarTag        string         // current ?tag=
 	SidebarDate       string         // current ?date=YYYY-MM-DD
@@ -321,6 +322,7 @@ type CalendarCell struct {
 	Count      int
 	IsToday    bool
 	IsSelected bool
+	IsFuture   bool // date is after today: shown muted, never a link
 	IsBlank    bool
 }
 
@@ -361,6 +363,7 @@ func buildSidebarCalendar(monthKey, today, selected string, days []CalendarDay, 
 			Count:      c,
 			IsToday:    key == today,
 			IsSelected: key == selected,
+			IsFuture:   key > today,
 		})
 	}
 	for len(cells)%7 != 0 {

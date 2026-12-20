@@ -23,7 +23,7 @@ func (a *App) newBase(r *http.Request, page, title, active string) PageBase {
 		CSRFToken:   csrfFromCtx(r),
 		Version:     a.version,
 		CurrentPath: r.URL.Path,
-		DemoMode:    true,
+		DemoMode:    !a.Installed(),
 	}
 }
 
@@ -212,6 +212,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 		base.SidebarNextMonth = mt.AddDate(0, 1, 1).Format("2006-01")
 	}
 	todayKey := now.In(a.loc).Format("2006-01-02")
+	base.SidebarNextLocked = base.SidebarNextMonth > todayKey[:7]
 	base.SidebarWeeks, base.SidebarMonthLabel = buildSidebarCalendar(monthKey, todayKey, curDate, base.SidebarCalendar, a.loc)
 
 	base.BootJSON = marshalBoot(boot)

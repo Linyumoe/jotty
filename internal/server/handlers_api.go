@@ -21,9 +21,14 @@ const apiMaxBodyBytes = 128 * 1024
 // applies the hourly per-token rate limit. It writes the error itself.
 func (a *App) apiAuthenticate(w http.ResponseWriter, r *http.Request, scope string) (*store.APIToken, *store.User, *sql.DB, bool) {
 	authz := strings.TrimSpace(r.Header.Get("Authorization"))
-	if len(authz) < 7 || !strings.EqualFold(authz[:7], "Bearer ") {
+	if authz == "" {
 		w.Header().Set("WWW-Authenticate", `Bearer realm="jotty"`)
 		apiError(w, http.StatusUnauthorized, "unauthorized", "缺少 Authorization: Bearer 令牌")
+		return nil, nil, nil, false
+	}
+	if len(authz) < 7 || !strings.EqualFold(authz[:7], "Bearer ") {
+		w.Header().Set("WWW-Authenticate", `Bearer realm="jotty"`)
+		apiError(w, http.StatusUnauthorized, "unauthorized", "Authorization 头格式应为 Bearer <令牌>")
 		return nil, nil, nil, false
 	}
 	token := strings.TrimSpace(authz[7:])

@@ -1,9 +1,10 @@
-# Jotty API v1（v0.29.0）
+# Jotty API v1（v0.29.1）
 
 Jotty 的个人 API 允许账号通过 Bearer 令牌读写自己的笔记。所有接口都在服务端重新校验令牌作用域与数据归属，**不存在跨用户越权**。
 
 - Base URL：`https://<你的站点地址>`
 - 鉴权：`Authorization: Bearer jotty_pat_...`（个人 API 令牌，**只认 Bearer，不读 Cookie 会话**）
+- 鉴权失败：统一 `401` + `WWW-Authenticate: Bearer realm="jotty"`，`message` 区分三种情况——未带 `Authorization` 头（`缺少 Authorization: Bearer 令牌`）、带了但不是 `Bearer ` 前缀（`Authorization 头格式应为 Bearer <令牌>`）、令牌为空 / 无效 / 已吊销 / 账号被禁用（`令牌无效或已吊销`）
 - 编码：请求与响应均为 JSON（`Content-Type: application/json`）；错误响应也是 JSON
 - 限流：**每个令牌 60 次/小时**（所有端点共用同一计数桶），超限返回 `429` + `Retry-After`
 - 请求体上限：128 KB
@@ -55,10 +56,10 @@ curl -H "Authorization: Bearer $JOTTY_TOKEN" https://example.com/api/v1/me
 | 查询参数 | 说明 |
 |---|---|
 | `q` | 关键词搜索（正文 / 标签 / 用户名 / 显示名），≤100 字符 |
-| `tag` | 标签筛选（`#标签` 或 `标签`，1–30 字符，不区分大小写） |
+| `tag` | 标签筛选（`#标签` 或 `标签`，1–30 字符，不区分大小写）；传了 `tag` 但去掉 `#` 后为空 / 仅空白 / 超过 30 字符返回 `400 invalid_tag` |
 | `visibility` | `public` / `login` / `private` |
 | `from` / `to` | 日期范围（`YYYY-MM-DD`，Asia/Shanghai 自然日，含边界）；`from` 不能晚于 `to` |
-| `mine` | `1` 或 `true` 时只看自己的笔记 |
+| `mine` | `1` 或 `true` 时只看自己的笔记；`0` / `false` / 留空不过滤；其他值返回 `400 invalid_mine` |
 | `limit` | 每页条数，1–100，默认 20 |
 | `cursor` | 上一页响应里的 `nextCursor` |
 
@@ -172,8 +173,8 @@ curl -X POST https://example.com/api/v1/memos \
 |---|---|---|
 | 400 | `bad_request` | JSON 格式错误或缺少必要字段 |
 | 400 | `invalid_content` / `invalid_visibility` / `invalid_tags` / `invalid_images` / `invalid_emoji` | 字段校验失败 |
-| 400 | `invalid_limit` / `invalid_cursor` / `invalid_query` / `invalid_tag` / `invalid_date` / `invalid_id` | 查询参数或路径参数无效 |
-| 401 | `unauthorized` | 缺少 / 无效 / 已吊销令牌，或账号被禁用（带 `WWW-Authenticate: Bearer`） |
+| 400 | `invalid_limit` / `invalid_cursor` / `invalid_query` / `invalid_tag` / `invalid_mine` / `invalid_date` / `invalid_id` | 查询参数或路径参数无效（如 `tag=` 空值、`mine=yes`） |
+| 401 | `unauthorized` | 缺少 / 无效 / 已吊销令牌，或账号被禁用（带 `WWW-Authenticate: Bearer realm="jotty"`；`message` 区分缺少头 / 非 Bearer 格式 / 令牌无效三种文案） |
 | 403 | `insufficient_scope` | 令牌没有该接口所需作用域 |
 | 404 | `not_found` | 笔记不存在、不可见或不属于当前账号；未知 `/api/v1/*` 路径也返回 JSON 404 |
 | 413 | `content_too_long` / `body_too_large` | 正文超过 10000 字符或请求体超过 128 KB |

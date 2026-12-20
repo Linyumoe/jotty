@@ -42,8 +42,13 @@ func safeNext(next string) string {
 	if next == "" || !strings.HasPrefix(next, "/") || strings.HasPrefix(next, "//") || strings.HasPrefix(next, "/\\") {
 		return "/"
 	}
-	if strings.ContainsAny(next, "\r\n") {
-		return "/"
+	for i := 0; i < len(next); i++ {
+		// Control characters (browsers strip tabs / newlines before parsing) and
+		// backslashes (treated like "/" in special-scheme URLs) could turn a
+		// same-origin path into an external redirect (e.g. "/\t/evil.example").
+		if c := next[i]; c < 0x20 || c == 0x7f || c == '\\' {
+			return "/"
+		}
 	}
 	return next
 }

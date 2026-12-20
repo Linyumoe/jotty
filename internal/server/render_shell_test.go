@@ -6,6 +6,7 @@ import (
 	"regexp"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/Linyumoe/jotty/internal/ops"
 	"golang.org/x/net/html"
@@ -273,5 +274,52 @@ func TestRenderedTwoLineCardHeadAndHeatmap(t *testing.T) {
 		if !strings.Contains(profile, `heatmap-scroll`) {
 			t.Error("profile must render the heatmap scroller — #54")
 		}
+	}
+}
+
+// v0.29.1 review fix: future dates in the sidebar calendar are muted and not
+// clickable; the next-month arrow is locked once the next month is in the future.
+func TestSidebarCalendarFutureDatesDisabled(t *testing.T) {
+	_, base := m2InstalledApp(t)
+	c := newClient(t, false)
+	cst := time.FixedZone("CST", 8*3600)
+	now := time.Now().In(cst)
+	today := now.Format("2006-01-02")
+	daysInMonth := time.Date(now.Year(), now.Month()+1, 0, 0, 0, 0, 0, cst).Day()
+	wantFuture := daysInMonth - now.Day()
+
+	_, home := getPage(t, c, base+"/")
+	for _, m := range regexp.MustCompile(`data-sidebar-day="([^"]+)"`).FindAllStringSubmatch(home, -1) {
+		if m[1] > today {
+			t.Errorf("future date %s must not be a link", m[1])
+		}
+	}
+	futureCount := len(regexp.MustCompile(`data-sidebar-future="`).FindAllString(home, -1))
+	if futureCount != wantFuture {
+		t.Errorf("future cells = %d, want %d", futureCount, wantFuture)
+	}
+	if wantFuture > 0 && !strings.Contains(home, `class="sidebar-cal__cell is-future`) {
+		t.Error("future cells must render muted non-link cells")
+	}
+	if !strings.Contains(home, `sidebar-cal__nav is-disabled`) {
+		t.Error("next-month nav must be locked when next month is in the future")
+	}
+
+	// Next month is entirely in the future: no day links, all cells muted.
+	nextMonth := time.Date(now.Year(), now.Month()+1, 1, 0, 0, 0, 0, cst).Format("2006-01")
+	_, nextPage := getPage(t, c, base+"/?month="+nextMonth)
+	if strings.Contains(nextPage, `data-sidebar-day="`) {
+		t.Error("future month calendar must not render any day links")
+	}
+	if !strings.Contains(nextPage, `is-future`) {
+		t.Error("future month calendar must still render muted future cells")
+	}
+
+	// Previous month is entirely in the past: every day is a link again.
+	prevMonth := time.Date(now.Year(), now.Month()-1, 1, 0, 0, 0, 0, cst).Format("2006-01")
+	prevDays := time.Date(now.Year(), now.Month(), 0, 0, 0, 0, 0, cst).Day()
+	_, prevPage := getPage(t, c, base+"/?month="+prevMonth)
+	if got := len(regexp.MustCompile(`data-sidebar-day="`).FindAllString(prevPage, -1)); got != prevDays {
+		t.Errorf("previous month day links = %d, want %d", got, prevDays)
 	}
 }

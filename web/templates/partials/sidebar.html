@@ -32,7 +32,7 @@
       <div class="sidebar-section__head">
         <a class="sidebar-cal__nav" href="{{homeFilterURL4 .SidebarQuery .SidebarTag .SidebarDate .SidebarPrevMonth}}" data-sidebar-cal-nav aria-label="上个月">{{icon "arrow_back" "icon--sm"}}</a>
         <span class="sidebar-cal__label">{{.SidebarMonthLabel}}</span>
-        <a class="sidebar-cal__nav" href="{{homeFilterURL4 .SidebarQuery .SidebarTag .SidebarDate .SidebarNextMonth}}" data-sidebar-cal-nav aria-label="下个月">{{icon "arrow_forward" "icon--sm"}}</a>
+        {{if .SidebarNextLocked}}<span class="sidebar-cal__nav is-disabled" aria-label="下个月" aria-disabled="true">{{icon "arrow_forward" "icon--sm"}}</span>{{else}}<a class="sidebar-cal__nav" href="{{homeFilterURL4 .SidebarQuery .SidebarTag .SidebarDate .SidebarNextMonth}}" data-sidebar-cal-nav aria-label="下个月">{{icon "arrow_forward" "icon--sm"}}</a>{{end}}
       </div>
       <div class="sidebar-cal__grid" role="grid" aria-label="{{.SidebarMonthLabel}}">
         <span class="sidebar-cal__dow" aria-hidden="true">一</span>
@@ -44,6 +44,7 @@
         <span class="sidebar-cal__dow" aria-hidden="true">日</span>
         {{range .SidebarWeeks}}{{range .Cells}}
         {{if .IsBlank}}<span class="sidebar-cal__cell is-blank" aria-hidden="true"></span>
+        {{else if .IsFuture}}<span class="sidebar-cal__cell is-future{{if .IsSelected}} is-selected{{end}}" data-sidebar-future="{{.Key}}" aria-disabled="true" aria-label="{{.Key}}（未来日期）"><span class="sidebar-cal__num">{{.Day}}</span></span>
         {{else}}<a class="sidebar-cal__cell{{if .IsToday}} is-today{{end}}{{if .IsSelected}} is-selected{{end}}{{if .HasNotes}} has-notes{{end}}" href="{{homeFilterURL4 $.SidebarQuery $.SidebarTag .Key $.SidebarMonthKey}}" data-sidebar-day="{{.Key}}" aria-label="{{.Key}}{{if .HasNotes}}，有 {{.Count}} 条笔记{{end}}"{{if .IsSelected}} aria-current="date"{{end}}><span class="sidebar-cal__num">{{.Day}}</span>{{if .HasNotes}}<span class="sidebar-cal__dot" aria-hidden="true"></span>{{end}}</a>{{end}}
         {{end}}{{end}}
       </div>

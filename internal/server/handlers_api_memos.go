@@ -114,10 +114,13 @@ func (a *App) handleAPIListMemos(w http.ResponseWriter, r *http.Request) {
 		apiError(w, http.StatusBadRequest, "invalid_query", "q 不能超过 100 个字符")
 		return
 	}
-	tag := strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(q.Get("tag")), "#"))
-	if tag != "" && (len([]rune(tag)) > 30) {
-		apiError(w, http.StatusBadRequest, "invalid_tag", "tag 需为 1–30 个字符")
-		return
+	tag := ""
+	if q.Has("tag") {
+		tag = strings.TrimSpace(strings.TrimPrefix(strings.TrimSpace(q.Get("tag")), "#"))
+		if tag == "" || len([]rune(tag)) > 30 {
+			apiError(w, http.StatusBadRequest, "invalid_tag", "tag 需为 1–30 个字符")
+			return
+		}
 	}
 	visibility := strings.TrimSpace(q.Get("visibility"))
 	if visibility != "" && visibility != "public" && visibility != "login" && visibility != "private" {
@@ -139,8 +142,13 @@ func (a *App) handleAPIListMemos(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	authorID := int64(0)
-	if v := strings.ToLower(strings.TrimSpace(q.Get("mine"))); v == "1" || v == "true" {
+	switch strings.ToLower(strings.TrimSpace(q.Get("mine"))) {
+	case "", "0", "false":
+	case "1", "true":
 		authorID = u.ID
+	default:
+		apiError(w, http.StatusBadRequest, "invalid_mine", "mine 只能是 1 / true / 0 / false")
+		return
 	}
 	filter := store.MemoFilter{
 		ViewerID:   u.ID,

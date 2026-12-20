@@ -748,3 +748,74 @@ func TestAPIReadWriteFlow(t *testing.T) {
 		t.Error("rate limited /me missing Retry-After")
 	}
 }
+
+// v0.29.1 review fixes: auth error messages distinguish missing header /
+// malformed header / invalid token; empty tag and invalid mine are rejected.
+func TestAPIReviewFixesAuthAndQueryParams(t *testing.T) {
+	app, base := m2InstalledApp(t)
+	alice := m4CreateUser(t, app, "alice", "爱丽丝", "AlicePass123")
+	bob := m4CreateUser(t, app, "bob", "鲍勃", "BobPass123")
+	api := &http.Client{Timeout: 10 * time.Second}
+	tok := apiTestToken(t, app, alice.ID, "full", store.AllTokenScopes)
+	alicePub := apiTestMemo(t, app, alice.ID, "alice 公开 v0291", "public", []string{"生活"})
+	bobPub := apiTestMemo(t, app, bob.ID, "bob 公开 v0291", "public", nil)
+
+	// --- Authorization error messages ---
+	r, j := m5APIRequest(t, api, http.MethodGet, base+"/api/v1/me", "", "")
+	if r.StatusCode != http.StatusUnauthorized || j["error"] != "unauthorized" || j["message"] != "缺少 Authorization: Bearer 令牌" {
+		t.Errorf("no auth header = %d %v, want 401 缺少 Authorization: Bearer 令牌", r.StatusCode, j)
+	}
+	r, j = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/me", "jotty_pat_definitely-invalid", "")
+	if r.StatusCode != http.StatusUnauthorized || j["error"] != "unauthorized" || j["message"] != "令牌无效或已吊销" {
+		t.Errorf("invalid bearer = %d %v, want 401 令牌无效或已吊销", r.StatusCode, j)
+	}
+	if r.Header.Get("WWW-Authenticate") == "" {
+		t.Error("invalid bearer missing WWW-Authenticate")
+	}
+	for _, hdr := range []string{"Basic dXNlcjpwYXNz", "Bearer"} {
+		resp, body := m5GetUA(t, api, base+"/api/v1/me", "", map[string]string{"Authorization": hdr})
+		if resp.StatusCode != http.StatusUnauthorized || !strings.Contains(body, "Authorization 头格式应为 Bearer") {
+			t.Errorf("malformed Authorization %q = %d %s, want 401 format message", hdr, resp.StatusCode, body)
+		}
+	}
+
+	// --- tag: empty / "#" / overlong -> 400 invalid_tag ---
+	for _, raw := range []string{"", "%23", "%20", url.QueryEscape(strings.Repeat("字", 31))} {
+		r, j = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/memos?tag="+raw, tok, "")
+		if r.StatusCode != http.StatusBadRequest || j["error"] != "invalid_tag" {
+			t.Errorf("list ?tag=%s = %d %v, want 400 invalid_tag", raw, r.StatusCode, j)
+		}
+	}
+	r, j = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/memos?tag="+url.QueryEscape("#生活"), tok, "")
+	if r.StatusCode != http.StatusOK || !apiTestHasID(apiTestItems(t, j), alicePub) {
+		t.Errorf("valid tag filter = %d %v, want alice note", r.StatusCode, j)
+	}
+
+	// --- mine: invalid values -> 400 invalid_mine; 0/false/empty mean no filter ---
+	for _, v := range []string{"yes", "2", "notabool"} {
+		r, j = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/memos?mine="+v, tok, "")
+		if r.StatusCode != http.StatusBadRequest || j["error"] != "invalid_mine" {
+			t.Errorf("list ?mine=%s = %d %v, want 400 invalid_mine", v, r.StatusCode, j)
+		}
+	}
+	for _, v := range []string{"0", "false", ""} {
+		r, j = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/memos?mine="+v, tok, "")
+		if r.StatusCode != http.StatusOK {
+			t.Fatalf("list ?mine=%s = %d %v, want 200", v, r.StatusCode, j)
+		}
+		got := apiTestItems(t, j)
+		if len(got) != 2 || !apiTestHasID(got, alicePub) || !apiTestHasID(got, bobPub) {
+			t.Errorf("list ?mine=%s returned %d items, want both visible notes", v, len(got))
+		}
+	}
+	for _, v := range []string{"1", "true", "TRUE"} {
+		r, j = m5APIRequest(t, api, http.MethodGet, base+"/api/v1/memos?mine="+v, tok, "")
+		if r.StatusCode != http.StatusOK {
+			t.Fatalf("list ?mine=%s = %d %v, want 200", v, r.StatusCode, j)
+		}
+		got := apiTestItems(t, j)
+		if len(got) != 1 || !apiTestHasID(got, alicePub) {
+			t.Errorf("list ?mine=%s returned %d items, want only alice note", v, len(got))
+		}
+	}
+}

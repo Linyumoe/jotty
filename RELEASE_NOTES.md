@@ -1,3 +1,46 @@
+# Jotty v0.29.1（审查问题修复：API 校验与文案 + 侧栏日历未来日期 + boot/next 加固）
+
+本版是 v0.29.0 之后的修复版本：**无数据库结构变更、无页面结构重做**。逐条核对审查清单后修复了 5 项代码问题并补回归测试；其余 2 条（页脚备案号占位、注册开放无验证码）属于站点配置 / 策略，无需改代码，已在下方说明。
+
+## 修复
+
+### API v1
+- **401 文案不再误导**：`GET /api/v1/*` 鉴权失败统一带 `WWW-Authenticate: Bearer realm="jotty"`，`message` 区分三种情况——未带 `Authorization` 头（`缺少 Authorization: Bearer 令牌`）、带了但不是 `Bearer ` 前缀（`Authorization 头格式应为 Bearer <令牌>`）、Bearer 为空 / 查库失败 / 令牌已吊销 / 账号被禁用（`令牌无效或已吊销`）。
+- **`tag` 空值不再静默放行**：`GET /api/v1/memos` 传了 `tag` 但去掉 `#` 并去空白后为空或超过 30 字符时返回 `400 invalid_tag`（`tag 需为 1–30 个字符`）；未传 `tag` 仍不过滤。
+- **`mine` 只认白名单**：`1` / `true` 只看自己，`0` / `false` / 留空不过滤，其他值（如 `yes`、`2`）返回 `400 invalid_mine`（`mine 只能是 1 / true / 0 / false`）。
+
+### 界面与安全
+- **侧栏月历未来日期不可点**：晚于今天的日期置灰为 `<span>`（无 `href`、`aria-disabled="true"`、`pointer-events: none`，透明度 0.38），不再渲染为 `/?date=…` 链接；当前月位于未来时「下个月」箭头渲染为禁用 `<span>`（无 `data-sidebar-cal-nav`），切到过去月份后恢复可点。
+- **boot JSON `demo` 跟随安装状态**：原 `newBase` 硬编码 `DemoMode: true`，已安装站点的 `#jotty-boot` 也带 `"demo":true`；改为 `DemoMode: !a.Installed()`，已安装为 `false`，仅未安装预览为 `true`。
+- **登录 `next` 加固**：`safeNext` 除拒绝 `//`、`/\`、换行外，逐字节拒绝 `< 0x20` 控制字符、`0x7f` 与反斜杠（防止 `/	/evil.example` 被浏览器剥掉制表符后退化成 `//evil.example`），不合法一律回落 `/`。
+
+## 审查清单其余条目结论（非代码问题）
+- **页脚备案号显示「123」**：`icp_number` / `police_number` 来自站点设置（后台「站点设置 → 备案信息」），代码无默认值；属于站点配置数据，站长自行修改或清空即可。
+- **注册开放且无图形验证码**：注册由 `registration_open` 设置开关控制，已有每 IP 每小时 3 次的限流；属于站点策略，保持现状。
+
+## 文档与测试
+- `docs/API.md` 升至 v0.29.1：补充 401 三种文案说明、`tag` / `mine` 参数校验与 `invalid_mine` 错误码。
+- `SPEC.md` 升至 **v3.41**：§3.1 月历补未来日期与下月箭头禁用规则；§3.18 补 401 文案区分与 `tag` / `mine` 参数校验；§11 新增 v3.41 条目。
+- README 更新当前版本、手测清单（v0.29.1）与版本历史；RELEASE_NOTES 新增本段。
+- 新增回归测试：`TestAPIReviewFixesAuthAndQueryParams`（`api_v1_test.go`）、`TestSafeNextRejectsOpenRedirects` / `TestLoginNextCannotRedirectOffSite` / `TestBootDemoFlagFollowsInstallState`（`server_test.go`）、`TestSidebarCalendarFutureDatesDisabled`（`render_shell_test.go`）。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 通过；`staticcheck ./...` 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；`scripts/check-coverage.py` 门禁通过：cmd/jotty 76.8%、auth 67.0%、config 72.6%、db 70.8%、markdown 87.5%、media 73.3%、ops 70.1%、server 75.2%。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14 通过；`pjax.js` gzip 8141 B（预算 8192 B，余量 51 B）。
+- `python scripts/e2e/smoke.py` 真实 Chromium 通过：`E2E SMOKE PASSED (46 checks)`。
+- Playwright 实拍复核（桌面 1440×900 + 手机 390×844 / 360×800，浅色与深色）：v0.29.1 界面脚本 69/69（未来日期为 `<span>` 无 href / `pointer-events:none` / 透明度 0.38、数量 = 当月天数 − 今日、锁定的下月箭头不可点且点击不跳转、切上月后下月恢复可点再返回当前月、boot `demo:false`、无横向滚动、无 pageerror）；v0.29 代码块脚本 84/84、界面打磨脚本 83/83 回归通过。
+- linux amd64 / arm64 交叉编译通过；`bash -n install.sh` 通过。
+- 真机手测见 README「服务器手测清单（v0.29.1）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.29.1`（本版无数据库结构变更；如仍停留在 v0.28.0 及更早版本，请先看 v0.29.0 说明：旧库不再自动迁移，需删除 `data/app.db` 重建）。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.29.0（代码块语言标签与语法高亮 + 去兼容层与结构重构）
 
 本版是 v0.28.0 之后的版本：**包含破坏性变更（不为兼容而兼容）**——数据库迁移历史与旧格式兼容层全部删除，导入只接受 `jotty-export-v2`，旧库不再自动迁移（需删除 `data/app.db` 重建，保留数据请先用 v0.28.0 导出再导入）。功能上，代码块升级为「顶栏（语言标签 + 右上角复制按钮）+ 代码区」并内置轻量语法高亮（无新增依赖）；同批清理死样式与死代码、收敛 23 个版本守卫测试、拆分 Go 与前端大文件。

@@ -2,7 +2,7 @@
 
 Jotty 是一个可自托管的碎片笔记站：Go 单二进制、内嵌 SQLite（纯 Go，WAL，无 cgo）、服务端渲染 + 原生 JS 的 Material Design 3 界面，支持动态取色与浅色 / 深色主题。
 
-> 当前版本：**v0.29.0** ｜ [更新记录](RELEASE_NOTES.md) ｜ [产品规范](SPEC.md) ｜ [API 文档](docs/API.md) ｜ [开发规范](AGENTS.md)
+> 当前版本：**v0.29.1** ｜ [更新记录](RELEASE_NOTES.md) ｜ [产品规范](SPEC.md) ｜ [API 文档](docs/API.md) ｜ [开发规范](AGENTS.md)
 
 ## 目录
 
@@ -14,7 +14,7 @@ Jotty 是一个可自托管的碎片笔记站：Go 单二进制、内嵌 SQLite�
 - [开发与测试](#开发与测试)
 - [已知限制](#已知限制)
 - [常见问题](#常见问题)
-- [服务器手测清单（v0.29.0）](#服务器手测清单v0290上线前逐项确认)
+- [服务器手测清单（v0.29.1）](#服务器手测清单v0291上线前逐项确认)
 
 ---
 
@@ -289,14 +289,14 @@ jotty.service          systemd 单元示例
 
 ---
 
-## 服务器手测清单（v0.29.0，上线前逐项确认）
+## 服务器手测清单（v0.29.1，上线前逐项确认）
 
-1. **升级与回归**：`sudo jotty` 选 2 更新到 `v0.29.0`，备份 / 健康检查 / 回滚正常；本版删除迁移历史，**不再自动迁移旧库结构**——如需保留旧数据，先用 v0.28.0 在 `/admin/export` 导出，更新后停服务删除旧 `data/app.db` 再启动、按向导重建站长账号后到 `/admin/import` 导入（成员需重置密码）；不需要旧数据则直接删旧库重建。
-2. **代码块语言标签**：围栏写 `js` / `go` / `python` 等语言时，代码块左上角显示短标签（JS / GO / PYTHON），未写语言不显示标签；复制按钮仍在右上角同一行，不压住代码、不另占一行。
-3. **语法高亮**：JS / TS / Go / Python / Bash / JSON / HTML / CSS / SQL / YAML / Diff / C 系 / Rust / Ruby / Lua / INI 代码块高亮生效，浅色 / 深色主题各一套配色；未知语言只做转义不高亮；正文里的 `<script>` 文本不执行、无乱码、无 XSS。
-4. **复制与手机**：桌面 / 手机点「复制代码」复制完整代码（切 √ 图标 + Toast）；手机复制按钮可点、代码块超长行在块内横向滚动、页面无横向滚动；打印时隐藏代码块顶栏。
-5. **导入导出边界**：`/admin/export` 导出为 `jotty-export-v2`；导入 v2 包正常恢复；v1 旧包整体拒绝且不改动任何数据。
-6. **全新安装与令牌**：删除 `data/app.db` 后重新走安装向导，建站、登录、发布、标签筛选（含带引号 / 中文标签）与令牌创建（必须勾选作用域）正常，`/api/v1/me` 返回当前作用域列表。
+1. **升级与回归**：`sudo jotty` 选 2 更新到 `v0.29.1`，备份 / 健康检查 / 回滚正常；自 v0.29.0 起不再自动迁移旧库结构（旧库请删除 `data/app.db` 重建）。
+2. **侧栏月历未来日期**：当前月里今天之后的日期置灰、不可点、不是链接（`aria-disabled="true"`）；「下个月」箭头在目标月属于未来时置灰不可点（无链接）；点「上个月」回到过去月份后「下个月」恢复可点，并能返回当前月；手机抽屉内一致。
+3. **API 鉴权 401 文案**：用 `curl` 测 `/api/v1/me`——不带 `Authorization` 头返回「缺少 Authorization: Bearer 令牌」；带 `Authorization: Basic x` 返回「Authorization 头格式应为 Bearer <令牌>」；带 `Authorization: Bearer 乱写` 返回「令牌无效或已吊销」；三者均带 `WWW-Authenticate: Bearer realm="jotty"`。
+4. **API 列表参数校验**：`/api/v1/memos?tag=`、`?tag=%23`、`?tag=` 31 个字符返回 `400 invalid_tag`；`?mine=yes`、`?mine=2` 返回 `400 invalid_mine`；`?mine=0` / `?mine=false` 不过滤，`?mine=1` 只看自己。
+5. **boot 标志**：已安装站点查看页面源码 `#jotty-boot` JSON 中 `"demo":false`（仅未安装预览为 `true`）。
+6. **登录 `next` 防跳转**：访问 `/login?next=https://evil.example` 或 `/login?next=//evil.example` 登录后只回站内首页；`/login?next=/settings` 登录后回 `/settings`（已登录访问同样规则）。
 7. **回归**：发布 / 编辑 / 删除笔记、回收站、表情反应、登录 / 注册 / 登出、账户设置与后台无刷新保存、`/api/v1`、RSS、`prefers-reduced-motion`、手机 360px 无横向滚动均正常；控制台无静态资源 404、无 pageerror。
 
 ---
@@ -305,6 +305,7 @@ jotty.service          systemd 单元示例
 
 每个版本的详细改动与验证数据见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
+- **v0.29.1**：审查问题修复：API 401 区分「缺少 Authorization / 非 Bearer 格式 / 令牌无效或已吊销」三种提示文案；`GET /api/v1/memos` 的 `tag=` 空值与非法 `mine` 值返回 400（`invalid_tag` / `invalid_mine`）；侧栏月历未来日期置灰不可点、下月箭头未来时禁用；已安装站点 boot JSON `demo` 改为 `false`；登录 `next` 拒绝控制字符与反斜杠。
 - **v0.29.0**：代码块升级为「顶栏（语言标签 + 右上角复制按钮）+ 代码区」，新增内置轻量语法高亮（JS/TS/Go/Python/Bash/JSON/HTML/CSS/SQL/YAML/Diff/C 系/Rust/Ruby/Lua/INI，浅色 / 深色两套配色，未知语言仅转义）；移除全部数据兼容层（数据库取消迁移历史压成单份 `schemaDDL`、导入只接受 `jotty-export-v2`、标签只解析 JSON、令牌作用域去掉列默认值）；清理死样式与死代码；收敛 23 个版本守卫测试，拆分 Go 与前端大文件。
 - **v0.28.0**：账户设置与后台操作无刷新保存（显示名 / 用户名 / 密码 / 令牌、头衔、徽标、成员、笔记、回收站），壳层身份区与页脚即时同步；编辑器新增「代码块」按钮，标题按钮显示当前级别并可直选 正文 / H1–H3；手机工具栏低频按钮收进「更多」菜单，长按按钮显示名称提示；后台错误提示改为红色 alert 样式。
 - **v0.27.1**：手机端表情反应不再出现溢出光斑；可见性菜单在窄屏钳制于视口内；后台「回到首页」按钮与账户设置对齐；可见性标签精简为「公开 / 登录可见 / 仅自己可见」并去掉副标题；全站文案与 README 精简。

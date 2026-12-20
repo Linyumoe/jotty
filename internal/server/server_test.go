@@ -432,3 +432,91 @@ func TestVisibilityForGuestsAndMembers(t *testing.T) {
 		t.Fatalf("member /m/%d = %d, want 404", privateID, resp.StatusCode)
 	}
 }
+
+// v0.29.1 review fixes: login next must stay same-origin; control characters
+// and backslashes are rejected (browsers strip tabs/newlines, treat "\\" as "/").
+func TestSafeNextRejectsOpenRedirects(t *testing.T) {
+	cases := map[string]string{
+		"":                      "/",
+		"/":                     "/",
+		"/settings":             "/settings",
+		"/admin/titles?x=1#top": "/admin/titles?x=1#top",
+		"https://evil.example":  "/",
+		"//evil.example":        "/",
+		"/\\evil.example":       "/",
+		"/foo\\bar":             "/",
+		"/\t/evil.example":      "/",
+		"/\n/evil.example":      "/",
+		"/\r/evil.example":      "/",
+		"/\x7f":                 "/",
+		"/\x00foo":              "/",
+		"javascript:alert(1)":   "/",
+	}
+	for in, want := range cases {
+		if got := safeNext(in); got != want {
+			t.Errorf("safeNext(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestLoginNextCannotRedirectOffSite(t *testing.T) {
+	_, base := m2InstalledApp(t)
+	loginWithNext := func(next string) string {
+		t.Helper()
+		c := newClient(t, false)
+		resp, page := getPage(t, c, base+"/login")
+		if resp.StatusCode != http.StatusOK {
+			t.Fatalf("GET /login = %d", resp.StatusCode)
+		}
+		csrf := mustCSRF(t, page)
+		resp, _ = postForm(t, c, base+"/login", url.Values{
+			"_csrf": {csrf}, "username": {"owner"}, "password": {"OwnerPass123"}, "next": {next},
+		})
+		if resp.StatusCode != http.StatusSeeOther {
+			t.Fatalf("POST /login next=%q = %d", next, resp.StatusCode)
+		}
+		return resp.Header.Get("Location")
+	}
+	if loc := loginWithNext("https://evil.example/phish"); loc != "/" {
+		t.Errorf("external next redirected to %q, want /", loc)
+	}
+	if loc := loginWithNext("//evil.example"); loc != "/" {
+		t.Errorf("protocol-relative next redirected to %q, want /", loc)
+	}
+	if loc := loginWithNext("\t//evil.example"); loc != "/" {
+		t.Errorf("tab-prefixed next redirected to %q, want /", loc)
+	}
+	if loc := loginWithNext("/settings"); loc != "/settings" {
+		t.Errorf("internal next = %q, want /settings", loc)
+	}
+	// Logged-in GET /login?next=... is clamped the same way.
+	c := newClient(t, false)
+	_, page := getPage(t, c, base+"/login")
+	csrf := mustCSRF(t, page)
+	resp, _ := postForm(t, c, base+"/login", url.Values{"_csrf": {csrf}, "username": {"owner"}, "password": {"OwnerPass123"}})
+	if resp.StatusCode != http.StatusSeeOther {
+		t.Fatalf("login = %d", resp.StatusCode)
+	}
+	if resp, _ := getPage(t, c, base+"/login?next=https://evil.example"); resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/" {
+		t.Errorf("logged-in /login?next=external = %d %q, want 302 /", resp.StatusCode, resp.Header.Get("Location"))
+	}
+	if resp, _ := getPage(t, c, base+"/login?next=/admin"); resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/admin" {
+		t.Errorf("logged-in /login?next=/admin = %d %q, want 302 /admin", resp.StatusCode, resp.Header.Get("Location"))
+	}
+}
+
+// v0.29.1 review fix: boot.demo must reflect the real install state, not a
+// hardcoded true on initialized sites.
+func TestBootDemoFlagFollowsInstallState(t *testing.T) {
+	_, base := m2InstalledApp(t)
+	c := newClient(t, false)
+	_, home := getPage(t, c, base+"/")
+	if got, ok := extractBootJSON(t, home)["demo"]; !ok || got != false {
+		t.Errorf("installed site boot.demo = %v (present=%v), want false", got, ok)
+	}
+	preview := newTestApp(t, t.TempDir(), "")
+	r, _ := http.NewRequest(http.MethodGet, "http://example.test/", nil)
+	if b := preview.newBase(r, "home", "首页", "home"); !b.DemoMode {
+		t.Error("uninstalled preview page must set DemoMode=true")
+	}
+}

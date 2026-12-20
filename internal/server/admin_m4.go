@@ -381,7 +381,7 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 			"titles": len(titlesExport),
 			"badges": len(badgesExport),
 		},
-		Notice: "全站导出包含非公开笔记（仅登录 / 仅自己）、全部图片变体与头像，以及头衔 / 徽标库（含系统内置的「站长」徽标）；不包含密码哈希、会话令牌或 API 令牌。",
+		Notice: "导出包含非公开笔记、图片、头像与头衔 / 徽标库，不含密码哈希、会话令牌或 API 令牌。",
 	}
 	counts = exportCounts{Notes: len(notes), Users: len(exports), Images: len(images), Avatars: len(avatarKeys)}
 

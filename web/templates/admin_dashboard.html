@@ -3,7 +3,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">{{icon "dashboard"}}<span>后台概览</span></h1>
-      <p class="page-sub">欢迎回来，{{.SiteTitle}} 的站长。这里是站点当前状态的快照。</p>
+      <p class="page-sub">站点当前状态概览。</p>
     </div>
     <div class="page-head__actions">
       <a class="btn btn--outlined btn--sm" href="/admin/system">{{icon "dns" "icon--sm"}}系统信息</a>
@@ -39,7 +39,7 @@
         </div>
         {{end}}
       </div>
-      <p class="muted-text bar-chart__foot">共 {{.NoteCount}} 条笔记 · 成员 {{.UserCount}} 位（仅统计真实数据，回收站内笔记不计入）</p>
+      <p class="muted-text bar-chart__foot">共 {{.NoteCount}} 条笔记 · {{.UserCount}} 位成员（不含回收站）</p>
     </section>
 
     <section class="admin-card surface-card" aria-labelledby="dash-logs">
@@ -93,7 +93,7 @@
       <div class="empty-state empty-state--compact">
         <div class="empty-state__art">{{icon "article"}}</div>
         <h3 class="empty-state__title">还没有笔记</h3>
-        <p class="empty-state__text">登录后就可以在首页发布第一条笔记。</p>
+        <p class="empty-state__text">发布笔记后会显示在这里。</p>
       </div>
       {{end}}
     </div>

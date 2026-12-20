@@ -82,7 +82,7 @@
             {{range visibilityOptions}}
             <button type="button" class="menu__item vis-menu__item{{if eq .Value "public"}} is-selected{{end}}" role="menuitemradio" aria-checked="{{if eq .Value "public"}}true{{else}}false{{end}}" data-vis="{{.Value}}" data-icon="{{.Icon}}" data-label="{{.Label}}">
               <span class="menu__icon">{{icon .Icon}}</span>
-              <span class="menu__text"><span class="menu__title">{{.Label}}</span><span class="menu__desc">{{.Desc}}</span></span>
+              <span class="menu__text"><span class="menu__title">{{.Label}}</span></span>
               <span class="menu__check">{{icon "check" "icon--sm"}}</span>
             </button>
             {{end}}

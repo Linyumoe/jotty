@@ -174,7 +174,7 @@ func (a *App) handleRegisterGet(w http.ResponseWriter, r *http.Request) {
 		PageBase: a.newBase(r, "register", "注册", ""),
 		Closed:   !open,
 		Next:     safeNext(r.URL.Query().Get("next")),
-		Notice:   "本站没有邮箱验证，忘记密码时需要联系站长重置。",
+		Notice:   "没有邮箱验证，忘记密码请联系站长重置。",
 	}
 	status := http.StatusOK
 	if !open {
@@ -197,7 +197,7 @@ func (a *App) handleRegisterPost(w http.ResponseWriter, r *http.Request) {
 		Display:  strings.TrimSpace(r.PostFormValue("display_name")),
 		Next:     safeNext(r.PostFormValue("next")),
 		Errors:   map[string]string{},
-		Notice:   "本站没有邮箱验证，忘记密码时需要联系站长重置。",
+		Notice:   "没有邮箱验证，忘记密码请联系站长重置。",
 	}
 	if !open {
 		page.Error = "当前暂停注册，请稍后再来。"

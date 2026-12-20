@@ -441,7 +441,7 @@ function showTempPasswordDialog(username, password) {
     });
     const okBtn = el('button', { type: 'button', class: 'btn btn--filled', text: '我已记下' });
     const msg = el('p');
-    msg.textContent = `已为 ${username} 生成一次性临时密码，该成员下次登录时必须修改密码。关闭后将无法再次查看此密码。`;
+    msg.textContent = `已为 ${username} 生成一次性临时密码，下次登录需修改。关闭后无法再次查看。`;
     dialog.appendChild(el('div', { class: 'dialog__surface' },
       el('header', { class: 'dialog__head' },
         el('h2', { class: 'dialog__title', id: 'jotty-temp-title' }, el('span', { html: svgIcon('key', 'icon icon--sm') }), el('span', { text: '重置密码' })),
@@ -547,8 +547,8 @@ document.addEventListener('click', async (e) => {
     const ok = await confirmDialog({
       title: '删除这条笔记？',
       message: isAdmin
-        ? '删除后笔记会移入回收站（保留 7 天，可在后台「回收站」恢复或彻底删除）；本次删除会写入操作日志。'
-        : '删除后笔记会移入回收站，7 天内可在「账户设置 → 回收站」恢复或彻底删除。',
+        ? '删除后进入回收站保留 7 天，同时写入操作日志。'
+        : '删除后进入回收站，7 天内可恢复。',
       confirmText: '移入回收站',
       danger: true,
     });
@@ -583,7 +583,7 @@ document.addEventListener('click', async (e) => {
       }, { once: true });
       setTimeout(() => { if (card.isConnected) card.remove(); }, 380);
     }
-    toast(isRealNote(card) ? '已移入回收站，7 天内可恢复' : '演示模式：笔记未真正删除（M2 接入真实删除）', 'info');
+    toast(isRealNote(card) ? '已移入回收站，7 天内可恢复' : '演示模式：笔记未真正删除', 'info');
     return;
   }
 });

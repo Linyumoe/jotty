@@ -3,7 +3,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">{{icon "article"}}<span>内容管理</span></h1>
-      <p class="page-sub">仅展示当前可见范围内的笔记（不含他人「仅自己」）。站长可删除任意可见笔记。</p>
+      <p class="page-sub">当前可见范围内的笔记（不含他人仅自己可见）；可删除任意可见笔记。</p>
     </div>
     <form class="admin-search" action="/admin/notes" method="get" role="search">
       <span class="search__icon" aria-hidden="true">{{icon "search" "icon--sm"}}</span>
@@ -21,7 +21,7 @@
     <div class="empty-state">
       <div class="empty-state__art">{{icon "article"}}</div>
       <h3 class="empty-state__title">{{if .Query}}没有匹配的笔记{{else}}还没有笔记{{end}}</h3>
-      <p class="empty-state__text">{{if .Query}}换个关键词试试，或者清除筛选查看全部内容。{{else}}成员发布笔记后会显示在这里。{{end}}</p>
+      <p class="empty-state__text">{{if .Query}}换个关键词试试，或清除筛选。{{else}}成员发布笔记后会显示在这里。{{end}}</p>
       {{if .Query}}<a class="btn btn--tonal" href="/admin/notes">清除筛选</a>{{end}}
     </div>
     {{end}}

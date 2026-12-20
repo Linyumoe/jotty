@@ -4,7 +4,7 @@
     <div class="auth-card__brand">
       <span class="brand-mark brand-mark--lg" aria-hidden="true">J</span>
       <h1 class="auth-card__title">欢迎回来</h1>
-      <p class="auth-card__sub">登录 {{.Site.Title}}，继续记录你的想法。</p>
+      <p class="auth-card__sub">登录 {{.Site.Title}}，继续记录想法。</p>
     </div>
     {{if .Error}}<div class="form-alert form-alert--error form-alert--shake" role="alert">{{icon "error" "icon--sm"}}<span>{{.Error}}</span></div>{{end}}
     <form class="form" action="/login" method="post" novalidate>
@@ -23,7 +23,7 @@
     <div class="auth-card__foot">
       {{if .Site.RegistrationOpen}}<p>还没有账号？<a class="link" href="/register">注册一个</a></p>{{else}}<p>当前暂停注册，仅已有账号可登录。</p>{{end}}
       {{if .Recover}}<p class="muted-text">忘记管理员密码？<a class="link" href="/owner/recover">使用恢复口令</a></p>{{end}}
-      <p class="muted-text">本站不提供邮箱找回密码；普通用户忘记密码请联系站长重置。</p>
+      <p class="muted-text">忘记密码请联系站长重置。</p>
     </div>
   </div>
 </div>

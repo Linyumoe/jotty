@@ -1175,11 +1175,11 @@ func (a *App) renderError(w http.ResponseWriter, r *http.Request, code int) {
 	heading, msg := "出了点小问题", "请稍后再试。"
 	switch code {
 	case http.StatusNotFound:
-		heading, msg = "这一页走丢了", "你要找的笔记可能已被删除、从未存在，或者你没有查看它的权限。"
+		heading, msg = "这一页走丢了", "内容不存在，或你没有查看权限。"
 	case http.StatusForbidden:
-		heading, msg = "没有权限访问", "这个页面或操作需要更高的权限，或者请求来源校验未通过。"
+		heading, msg = "没有权限访问", "需要更高权限，或请求已失效。"
 	case http.StatusInternalServerError:
-		heading, msg = "服务器开了个小差", "我们已经记录了这个问题，请稍后再试。"
+		heading, msg = "服务器开了个小差", "服务器出错了，请稍后再试。"
 	}
 	b := a.newBase(r, "error", fmt.Sprintf("%d · %s", code, heading), "")
 	page := &ErrorPage{PageBase: b, Code: code, Heading: heading, Message: msg}

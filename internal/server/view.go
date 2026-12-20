@@ -107,15 +107,14 @@ func ValidBadgeIcon(icon string) bool {
 type VisibilityOption struct {
 	Value string
 	Label string
-	Desc  string
 	Icon  string
 }
 
 // VisibilityOptions is the canonical 3-choice list.
 var VisibilityOptions = []VisibilityOption{
-	{"public", "公开", "所有人可见，会出现在时间线、搜索和 RSS 中", "public"},
-	{"login", "仅登录", "登录后的用户可见，访客访问会得到 404", "group"},
-	{"private", "仅自己", "只有自己可见，站长也不能查看", "lock"},
+	{"public", "公开", "public"},
+	{"login", "登录可见", "group"},
+	{"private", "仅自己可见", "lock"},
 }
 
 // TitleView is a rendered title chip. Icon is optional; when empty the
@@ -714,9 +713,9 @@ func (a *App) viewerDemoNotes(viewer *ViewerView, now time.Time) []NoteView {
 func visibilityMeta(vis string) (label, icon string) {
 	switch vis {
 	case "login":
-		return "仅登录", "group"
+		return "登录可见", "group"
 	case "private":
-		return "仅自己", "lock"
+		return "仅自己可见", "lock"
 	default:
 		return "", ""
 	}
@@ -1041,7 +1040,7 @@ func flashFor(code string) string {
 	case "member_disabled":
 		return "成员已禁用，其全部会话已吊销"
 	case "member_reset":
-		return "已生成一次性临时密码，请转交成员并提醒首次登录后修改"
+		return "已生成临时密码，请转交成员"
 	case "member_deleted":
 		return "成员及其全部数据已删除"
 	case "member_quota":
@@ -1063,9 +1062,9 @@ func flashFor(code string) string {
 	case "note_restored":
 		return "笔记已从回收站恢复"
 	case "note_purged":
-		return "笔记已彻底删除，关联图片文件已清理"
+		return "笔记已彻底删除，图片文件已清理"
 	case "note_trash_missing":
-		return "回收站中没有这条笔记（可能已恢复、已彻底删除或无权操作）"
+		return "回收站中没有这条笔记"
 	case "token_created":
 		return "API 令牌已创建，请立即复制保存——它只显示这一次"
 	case "member_token_created":
@@ -1077,7 +1076,7 @@ func flashFor(code string) string {
 	case "token_scope_invalid":
 		return "令牌作用域无效：至少选择一项，且不能超出当前账号的权限范围"
 	case "token_limit":
-		return "每个账号最多保留 10 个有效令牌，请先吊销不用的令牌"
+		return "每个账号最多保留 10 个有效令牌"
 	case "token_missing":
 		return "令牌不存在或无权操作"
 	case "token_error":

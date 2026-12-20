@@ -3,7 +3,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">{{icon "storage"}}<span>存储设置</span></h1>
-      <p class="page-sub">普通用户的默认图片空间配额，以及媒体与头像路由的 IP 限流阈值。</p>
+      <p class="page-sub">默认图片配额与媒体限流阈值。</p>
     </div>
   </header>
   {{template "flash_success" .}}
@@ -23,9 +23,9 @@
             <span class="input-suffix__text">MB</span>
           </span>
           {{if index .Errors "quota_mb"}}<span class="field__error">{{index .Errors "quota_mb"}}</span>{{end}}
-          <span class="muted-text">当前默认配额：{{.DefaultQuotaText}}。配额按全部图片变体字节之和计算（含待发布，不含头像）；站长账号不限空间；成员可单独覆盖或恢复默认。</span>
+          <span class="muted-text">当前默认 {{.DefaultQuotaText}}；按图片变体总大小计算（不含头像），站长不限，成员可单独覆盖。</span>
         </label>
-        <div class="info-strip">{{icon "info" "icon--sm"}}<span>超出配额的上传会被拒绝；纯文字笔记不受配额影响。</span></div>
+        <div class="info-strip">{{icon "info" "icon--sm"}}<span>超出配额的上传会被拒绝。</span></div>
       </section>
 
       <section class="admin-card surface-card" aria-labelledby="st-rate">
@@ -45,7 +45,7 @@
             {{if index .Errors "media_rate_per_10min"}}<span class="field__error">{{index .Errors "media_rate_per_10min"}}</span>{{end}}
           </label>
         </div>
-        <div class="info-strip">{{icon "info" "icon--sm"}}<span>默认 60 次/分、600 次/10 分。阈值过低可能导致正常浏览时图片加载失败，建议不低于默认值。</span></div>
+        <div class="info-strip">{{icon "info" "icon--sm"}}<span>默认 60 次/分、600 次/10 分，过低会导致图片加载失败。</span></div>
       </section>
     </div>
     <div class="form-actions form-actions--sticky">

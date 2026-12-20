@@ -9,8 +9,8 @@
    ========================================================================== */
 const visMeta = {
   public: { label: '公开', icon: 'public' },
-  login: { label: '仅登录', icon: 'group' },
-  private: { label: '仅自己', icon: 'lock' },
+  login: { label: '登录可见', icon: 'group' },
+  private: { label: '仅自己可见', icon: 'lock' },
 };
 const rawVis = {};
 ($$('[data-vis]').length ? [] : []).forEach(() => {});
@@ -1106,7 +1106,7 @@ async function uploadEditorFiles(editor, files) {
     // M1 preview site: local preview only, no persistence (SPEC §7 M1).
     placeholders.forEach((p) => { p.uploading = false; });
     renderEditorImages(editor);
-    toast('演示模式：图片仅在本页预览，登录后 M3 会真实上传', 'info');
+    toast('演示模式：图片仅在本页预览，不会上传', 'info');
     return;
   }
   const visibility = $('[data-editor-visibility]', editor)?.value || 'public';

@@ -3,7 +3,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">{{icon "settings"}}<span>站点设置</span></h1>
-      <p class="page-sub">站点名称、页脚备案信息与公开访问开关，保存后立即生效。</p>
+      <p class="page-sub">站点信息、备案与访问开关。</p>
     </div>
   </header>
   <section class="surface-card access-card" aria-labelledby="site-current-url">
@@ -50,7 +50,7 @@
           <span class="field__label">站点地址 <em>用于 RSS、复制链接等绝对链接</em></span>
           <input class="text-input{{if index .Errors "app_url"}} is-invalid{{end}}" type="url" name="app_url" value="{{.AppURL}}" maxlength="200" placeholder="https://example.com" data-app-url-input>
           {{if index .Errors "app_url"}}<span class="field__error">{{index .Errors "app_url"}}</span>{{end}}
-          <span class="field__hint">自动探测，可修改；反代部署请填 https 域名。修改后需点击底部「保存站点设置」生效。</span>
+          <span class="field__hint">反代部署请填 https 域名，保存后生效。</span>
         </label>
       </section>
 
@@ -76,15 +76,15 @@
             <h2 class="section-title" id="site-switches">{{icon "tune" "icon--sm"}}<span>访问开关</span></h2>
           </div>
           <label class="switch-row">
-            <span class="switch-row__text"><span class="switch-row__title">开放注册</span><span class="switch-row__desc">关闭后不显示注册入口，也不接受新用户注册请求。</span></span>
+            <span class="switch-row__text"><span class="switch-row__title">开放注册</span><span class="switch-row__desc">关闭后不显示注册入口。</span></span>
             <span class="switch"><input type="checkbox" name="registration_open" value="1"{{if .RegistrationOpen}} checked{{end}}><span class="switch__track"><span class="switch__thumb"></span></span></span>
           </label>
           <label class="switch-row">
-            <span class="switch-row__text"><span class="switch-row__title">允许匿名表情反应</span><span class="switch-row__desc">访客无需登录即可对公开笔记添加表情反应（受频率限制）。</span></span>
+            <span class="switch-row__text"><span class="switch-row__title">允许匿名表情反应</span><span class="switch-row__desc">允许访客对公开笔记添加表情反应。</span></span>
             <span class="switch"><input type="checkbox" name="allow_anon_reactions" value="1"{{if .AllowAnon}} checked{{end}}><span class="switch__track"><span class="switch__thumb"></span></span></span>
           </label>
           <label class="switch-row">
-            <span class="switch-row__text"><span class="switch-row__title">允许搜索引擎收录</span><span class="switch-row__desc">默认全站 noindex，开启后允许爬虫索引公开页面。</span></span>
+            <span class="switch-row__text"><span class="switch-row__title">允许搜索引擎收录</span><span class="switch-row__desc">默认禁止收录，开启后允许索引公开页面。</span></span>
             <span class="switch"><input type="checkbox" name="allow_indexing" value="1"{{if .AllowIndexing}} checked{{end}}><span class="switch__track"><span class="switch__thumb"></span></span></span>
           </label>
         </section>

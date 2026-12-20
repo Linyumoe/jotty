@@ -4,10 +4,10 @@
     <div class="auth-card__brand">
       <span class="brand-mark brand-mark--lg" aria-hidden="true">J</span>
       <h1 class="auth-card__title">{{if .Closed}}暂停注册{{else}}创建账号{{end}}</h1>
-      <p class="auth-card__sub">{{if .Closed}}站长暂时关闭了新用户注册。{{else}}加入 {{.Site.Title}}，拥有自己的碎片笔记空间。{{end}}</p>
+      <p class="auth-card__sub">{{if .Closed}}站长暂时关闭了注册。{{else}}加入 {{.Site.Title}}，记录你的碎片笔记。{{end}}</p>
     </div>
     {{if .Closed}}
-    <div class="form-alert form-alert--info">{{icon "info" "icon--sm"}}<span>当前暂停注册，已有账号仍可正常登录。</span></div>
+    <div class="form-alert form-alert--info">{{icon "info" "icon--sm"}}<span>当前暂停注册，已有账号仍可登录。</span></div>
     <a class="btn btn--filled btn--full" href="/login">去登录{{icon "arrow_forward" "icon--sm"}}</a>
     {{else}}
     {{if .Error}}<div class="form-alert form-alert--error form-alert--shake" role="alert">{{icon "error" "icon--sm"}}<span>{{.Error}}</span></div>{{end}}

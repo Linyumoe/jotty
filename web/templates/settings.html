@@ -3,7 +3,7 @@
   <header class="page-head">
     <div class="page-head__title">
       <h1 class="page-title">{{icon "settings"}}<span>账户设置</span></h1>
-      <p class="page-sub">管理你的头像、显示名、登录方式、头衔与徽标。</p>
+      <p class="page-sub">管理个人资料、登录方式、头衔与徽标。</p>
     </div>
     <div class="page-head__actions">
       <a class="btn btn--tonal btn--sm" href="/">{{icon "home" "icon--sm"}}回到首页</a>
@@ -11,7 +11,7 @@
   </header>
 
   {{if .Flash}}<div class="form-alert form-alert--{{if eq .FlashKind "error"}}error{{else}}success{{end}}" role="{{if eq .FlashKind "error"}}alert{{else}}status{{end}}">{{if eq .FlashKind "error"}}{{icon "error" "icon--sm"}}{{else}}{{icon "check_circle" "icon--sm"}}{{end}}<span>{{.Flash}}</span></div>{{end}}
-  {{if .Force}}<div class="form-alert form-alert--warning">{{icon "warning" "icon--sm"}}<span>管理员重置了你的密码，请立即在下方修改为只有你知道的新密码。</span></div>{{end}}
+  {{if .Force}}<div class="form-alert form-alert--warning">{{icon "warning" "icon--sm"}}<span>管理员重置了你的密码，请立即修改。</span></div>{{end}}
   {{if index .Errors "general"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "general"}}</span></div>{{end}}
 
   <section class="settings-card surface-card" aria-labelledby="set-profile">
@@ -25,7 +25,7 @@
           <span data-profile-badge{{if not .Viewer.Badge}} hidden{{end}}>{{template "badge_chip" .Viewer.Badge}}</span>
           {{if ne .Viewer.DisplayName .Viewer.Username}}<span class="muted-text identity-line__handle">@{{.Viewer.Username}}</span>{{end}}
         </div>
-        <p class="muted-text">支持 JPG / PNG / WebP / GIF，最大 5MB，自动裁切为正方形。</p>
+        <p class="muted-text">支持 JPG / PNG / WebP / GIF，最大 5MB，自动裁切。</p>
         <div class="avatar-editor__actions">
           <input type="file" id="avatar-file-input" accept="image/jpeg,image/png,image/webp,image/gif" hidden data-avatar-input>
           <button type="button" class="btn btn--tonal btn--sm" data-avatar-upload>{{icon "upload" "icon--sm"}}上传头像</button>
@@ -58,7 +58,7 @@
 
   <section class="settings-card surface-card" aria-labelledby="set-username">
     <h2 class="section-title" id="set-username">{{icon "key" "icon--sm"}}<span>用户名</span></h2>
-    <p class="muted-text">用户名用于登录与主页地址 <code>/u/{{.Viewer.Username}}</code>。修改需要验证当前密码，修改后当前会话保留。</p>
+    <p class="muted-text">用于登录与主页地址 <code>/u/{{.Viewer.Username}}</code>，修改需验证当前密码。</p>
     <form class="form" action="/settings/username" method="post" novalidate>
       {{template "csrf_field" .}}
       <div class="form-row">
@@ -79,7 +79,7 @@
 
   <section class="settings-card surface-card" aria-labelledby="set-password">
     <h2 class="section-title" id="set-password">{{icon "lock" "icon--sm"}}<span>修改密码</span></h2>
-    <p class="muted-text">修改成功后，除当前设备外的其他登录会话会被全部退出。</p>
+    <p class="muted-text">修改后其他设备会自动退出登录。</p>
     {{if index .Errors "password"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "password"}}</span></div>{{end}}
     <form class="form" action="/settings/password" method="post" novalidate>
       {{template "csrf_field" .}}
@@ -123,14 +123,14 @@
     <div class="empty-state empty-state--compact">
       <div class="empty-state__art">{{icon "tag"}}</div>
       <h3 class="empty-state__title">暂未获得头衔</h3>
-      <p class="empty-state__text">等待站长为你授予头衔后，就可以在这里选择佩戴。</p>
+      <p class="empty-state__text">站长授予后即可在这里佩戴。</p>
     </div>
     {{end}}
   </section>
 
   <section class="settings-card surface-card" aria-labelledby="set-badge">
     <h2 class="section-title" id="set-badge">{{icon "sparkle" "icon--sm"}}<span>我的徽标</span></h2>
-    <p class="muted-text">{{if .Viewer.IsOwner}}站长可佩戴全库任意徽标，佩戴其他徽标时不显示「站长」；{{else}}从已授予的徽标中选择；{{end}}每人最多 1 枚，点选即保存。</p>
+    <p class="muted-text">{{if .Viewer.IsOwner}}站长可佩戴全库任意徽标，佩戴其他徽标时不显示「站长」；{{else}}从已授予的徽标中选择；{{end}}每人最多 1 枚。</p>
     {{if .GrantedBadges}}
     <div class="title-wear badge-wear" data-badge-wear data-csrf="{{.CSRFToken}}" role="radiogroup" aria-label="我的徽标">
       <button type="button" class="title-option{{if eq .CurrentBadgeID 0}} is-active{{end}}" data-badge-id="0" data-badge-name="" role="radio" aria-checked="{{if eq .CurrentBadgeID 0}}true{{else}}false{{end}}">
@@ -147,7 +147,7 @@
     <div class="empty-state empty-state--compact">
       <div class="empty-state__art">{{icon "sparkle"}}</div>
       <h3 class="empty-state__title">暂未获得徽标</h3>
-      <p class="empty-state__text">等待站长为你授予徽标后，就可以在这里选择佩戴。</p>
+      <p class="empty-state__text">站长授予后即可在这里佩戴。</p>
     </div>
     {{end}}
   </section>
@@ -157,14 +157,14 @@
       <h2 class="section-title" id="set-tokens-title">{{icon "key" "icon--sm"}}<span>API 令牌</span></h2>
       <a class="link-btn" href="/recycle">{{icon "delete" "icon--sm"}}<span>回收站{{if .TrashCount}}（{{.TrashCount}}）{{end}}</span>{{icon "arrow_forward" "icon--xs"}}</a>
     </div>
-    <p class="muted-text">用于以你的身份调用 <code>/api/v1/*</code>；权限不超过账号本身。明文只显示一次，请妥善保存。</p>
+    <p class="muted-text">用于调用 <code>/api/v1/*</code>；权限不超过账号本身，明文只显示一次。</p>
     {{if .NewToken}}
     <div class="form-alert form-alert--warning token-reveal" role="status" data-new-token data-token-name="{{.NewTokenName}}">
       <span class="token-reveal__icon">{{icon "key" "icon--sm"}}</span>
       <div class="token-reveal__body">
         <strong>新令牌「{{.NewTokenName}}」只显示这一次，请立即复制保存：</strong>
         <code class="token-reveal__value" data-new-token-value>{{.NewToken}}</code>
-        <span class="muted-text">刷新或离开本页后将无法再次查看；丢失只能吊销后重新创建。</span>
+        <span class="muted-text">离开本页后无法再查看，丢失请吊销重建。</span>
       </div>
       <button type="button" class="icon-btn icon-btn--tonal" data-copy-token="{{.NewToken}}" aria-label="复制令牌" title="复制令牌">{{icon "copy"}}</button>
     </div>
@@ -172,12 +172,12 @@
     <form class="form form--inline" action="/settings/tokens" method="post" novalidate data-token-form>
       {{template "csrf_field" .}}
       <label class="field field--grow">
-        <span class="field__label">新令牌名称 <em>1–40 字符，例如「手机快捷指令」</em></span>
+        <span class="field__label">新令牌名称 <em>1–40 字符</em></span>
         <input class="text-input" type="text" name="name" maxlength="40" required placeholder="令牌用途" aria-describedby="token-name-error">
         <span class="field__error" id="token-name-error" data-token-name-error hidden>请填写令牌名称（1–40 个字符）</span>
       </label>
       <fieldset class="field token-scope-field">
-        <legend class="field__label">令牌权限 <em>至少选一项，不能超出当前账号的权限</em></legend>
+        <legend class="field__label">令牌权限 <em>至少选一项，且不超过账号权限</em></legend>
         <div class="token-scope-options" role="group" aria-label="令牌权限">
           {{range tokenScopeOptions}}
           <label class="check-row token-scope-option" title="{{.Desc}}">

@@ -6,7 +6,7 @@
   <div id="editor" class="editor-guest surface-card">
     <div class="editor-guest__text">
       <span class="editor-guest__icon">{{icon "edit"}}</span>
-      <span>登录后即可发布笔记，把此刻的想法留在这里。</span>
+      <span>登录后即可发布笔记。</span>
     </div>
     <div class="editor-guest__actions">
       <a class="btn btn--filled btn--sm" href="/login?next=/">登录</a>
@@ -33,14 +33,14 @@
     <div class="empty-state">
       <div class="empty-state__art">{{icon "search"}}</div>
       <h2 class="empty-state__title">没有找到匹配的笔记</h2>
-      <p class="empty-state__text">换个关键词或标签，或者清除筛选后看看全部内容。</p>
+      <p class="empty-state__text">换个关键词或标签，或清除筛选。</p>
       <a class="btn btn--tonal" href="{{.ClearURL}}">清除筛选</a>
     </div>
     {{else}}
     <div class="empty-state">
       <div class="empty-state__art">{{icon "sparkle"}}</div>
       <h2 class="empty-state__title">写下第一条想法吧</h2>
-      <p class="empty-state__text">这里还很安静。登录后就可以在顶部直接记录此刻的念头。</p>
+      <p class="empty-state__text">{{if .Viewer}}还没有笔记，写点什么吧。{{else}}登录后即可在顶部记录想法。{{end}}</p>
       {{if not .Viewer}}<a class="btn btn--filled" href="/login?next=/">去登录</a>{{end}}
     </div>
     {{end}}

@@ -397,7 +397,7 @@ function initAdminMembers() {
       const current = $('.quota-cell__text', row)?.textContent || '';
       const val = await promptDialog({
         title: '调整图片配额',
-        message: `为 ${display}（@${username}）设置图片空间配额（单位 MB）。留空保存表示恢复默认配额。当前：${current}`,
+        message: `为 ${display}（@${username}）设置图片配额（MB），留空恢复默认。当前：${current}`,
         label: '配额（MB）',
         inputType: 'number', min: 1, max: 102400, placeholder: '留空恢复默认', value: '',
         confirmText: '保存配额',
@@ -459,20 +459,20 @@ function initAdminMembers() {
     let extra = {};
     if (action === 'reset-password') {
       title = '重置成员密码？';
-      message = `将为 ${display}（@${username}）生成一次性随机临时密码，并立即吊销其全部登录会话；该成员下次登录时必须修改密码。`;
+      message = `将为 ${display}（@${username}）生成临时密码并退出其全部会话，下次登录需改密。`;
       confirmText = '重置密码';
       formAction = 'reset_password';
     } else if (action === 'toggle-status') {
       const disabled = row.dataset.status !== 'active';
       title = disabled ? '启用该成员？' : '禁用该成员？';
       message = disabled
-        ? `启用后 ${display}（@${username}）可以重新登录并恢复使用。`
-        : `禁用后 ${display}（@${username}）的全部会话将被吊销且无法登录，数据会保留，可随时重新启用。`;
+        ? `启用后 ${display}（@${username}）可重新登录。`
+        : `禁用后 ${display}（@${username}）将被退出登录且无法登录，数据保留。`;
       confirmText = disabled ? '启用成员' : '禁用成员';
       formAction = disabled ? 'enable' : 'disable';
     } else if (action === 'delete') {
       title = '删除该成员？';
-      message = `将永久删除 ${display}（@${username}）及其全部笔记、图片文件、头像、表情反应、头衔 / 徽标授予记录与会话，不可恢复。`;
+      message = `将永久删除 ${display}（@${username}）及其全部笔记、图片、头像、反应、授予与会话。`;
       confirmText = '删除成员';
       formAction = 'delete';
       extra = { username };
@@ -557,7 +557,7 @@ async function onTitleDocClick(e) {
     const id = openBtn.dataset.titleId || card?.dataset.titleId || '';
     const ok = await confirmDialog({
       title: '将头衔授予全体成员？',
-      message: `确定要把头衔「${name}」一次性授予当前全部成员吗？已持有该头衔的成员会自动跳过，且不会改变任何人的当前佩戴。`,
+      message: `将头衔「${name}」授予全部成员？已持有的会跳过，不改变当前佩戴。`,
       confirmText: '确认授予全体',
     });
     if (!ok) return;
@@ -704,7 +704,7 @@ async function onBadgeDocClick(e) {
     const id = openBtn.dataset.badgeId || card?.dataset.badgeId || '';
     const ok = await confirmDialog({
       title: '将徽标授予全体成员？',
-      message: `确定要把徽标「${name}」一次性授予当前全部成员吗？已持有该徽标的成员会自动跳过，且不会改变任何人的当前佩戴。`,
+      message: `将徽标「${name}」授予全部成员？已持有的会跳过，不改变当前佩戴。`,
       confirmText: '确认授予全体',
     });
     if (!ok) return;
@@ -928,12 +928,12 @@ function initRecycle() {
     if (!noteId) return;
     const ok = await confirmDialog(action === 'purge' ? {
       title: '彻底删除这条笔记？',
-      message: '彻底删除后无法恢复：笔记、表情反应与关联的图片文件会立即从服务器清理。',
+      message: '彻底删除后不可恢复，笔记、反应与图片文件会立即清理。',
       confirmText: '彻底删除',
       danger: true,
     } : {
       title: '恢复这条笔记？',
-      message: '恢复后笔记会重新出现在时间线与作者主页，原先的置顶与可见性保持不变。',
+      message: '恢复后笔记会重新出现在时间线与主页。',
       confirmText: '恢复笔记',
     });
     if (!ok) return;
@@ -978,7 +978,7 @@ function initSettingsTokens() {
       const name = btn.dataset.tokenName || '';
       const ok = await confirmDialog({
         title: '吊销这个 API 令牌？',
-        message: `吊销后使用令牌「${name}」的调用会立即失败（401），且无法恢复。`,
+        message: `吊销后使用令牌「${name}」的调用会立即失败，且无法恢复。`,
         confirmText: '吊销令牌',
         danger: true,
       });

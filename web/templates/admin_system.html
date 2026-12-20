@@ -3,7 +3,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">{{icon "dns"}}<span>系统</span></h1>
-      <p class="page-sub">查看运行信息，并在运行时修改监听地址（写回 <code>config.json</code> 并立即生效）。</p>
+      <p class="page-sub">查看运行信息与修改监听地址。</p>
     </div>
   </header>
   {{template "flash_success" .}}
@@ -13,7 +13,7 @@
     <div class="success-panel__body">
       <h2 class="success-panel__title">监听地址已更新并立即生效</h2>
       <p class="success-panel__text">新地址：<code>{{.NewAddr}}</code>{{if .NewAccessHint}} · 新访问入口：<a href="{{.NewAccessHint}}" target="_blank" rel="noopener noreferrer">{{.NewAccessHint}}</a>{{end}}</p>
-      <p class="muted-text">旧端口的连接已停止接受新请求。如果配置了反向代理，请同步修改反代目标为新地址，否则前台将无法访问；如使用云服务器安全组或防火墙，请确认新端口已放行。</p>
+      <p class="muted-text">请同步修改反代目标并放行新端口，否则将无法访问。</p>
     </div>
   </div>
   {{end}}
@@ -49,20 +49,20 @@
           <label class="field">
             <span class="field__label">监听地址 <em>host:port，例如 0.0.0.0:23456 或 127.0.0.1:8080</em></span>
             <input class="text-input{{if .ListenError}} is-invalid{{end}}" type="text" name="listen_addr" value="{{.ListenAddr}}" required maxlength="120" placeholder="127.0.0.1:8080" autocomplete="off" spellcheck="false">
-            <span class="muted-text">保存时先绑定新端口，成功后才写入 <code>config.json</code> 并切换；绑定失败会保留原监听并在此显示错误。</span>
+            <span class="muted-text">先绑定新端口，成功后才写入 <code>config.json</code>；失败会保留原监听。</span>
           </label>
           <div class="form-actions">
             <button class="btn btn--filled" type="submit">{{icon "refresh" "icon--sm"}}保存并立即生效</button>
           </div>
         </form>
-        <div class="form-alert form-alert--info">{{icon "info" "icon--sm"}}<span>反向代理用户：修改端口后请同步修改反代目标（如 Caddy <code>reverse_proxy 127.0.0.1:新端口</code> 或 Nginx <code>proxy_pass</code>），否则前台会无法访问。脚本直装模式请同时放行新端口防火墙。</span></div>
+        <div class="form-alert form-alert--info">{{icon "info" "icon--sm"}}<span>修改端口后请同步更新反代目标并放行防火墙。</span></div>
       </section>
 
       <section class="admin-card surface-card" aria-labelledby="sys-backup">
         <div class="admin-card__head">
           <h2 class="section-title" id="sys-backup">{{icon "database" "icon--sm"}}<span>备份与恢复</span></h2>
         </div>
-        <p class="muted-text">完整备份包含配置、数据库在线备份与全部上传文件，请将备份文件保存在服务器之外的安全位置。</p>
+        <p class="muted-text">备份包含配置、数据库与全部上传文件，请保存在服务器之外。</p>
         <div class="cmd-list">
           <div class="cmd-row"><code>jotty backup --data-dir {{.DataDir}} --out /path/to/backup.zip</code></div>
           <div class="cmd-row"><code>jotty restore --data-dir {{.DataDir}} --from /path/to/backup.zip</code><span class="muted-text">（请先停止服务）</span></div>

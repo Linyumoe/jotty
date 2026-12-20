@@ -3,7 +3,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">{{icon "group"}}<span>成员管理</span></h1>
-      <p class="page-sub">管理成员状态、密码、图片配额与头衔 / 徽标授予。站长自身不可被禁用或删除。</p>
+      <p class="page-sub">管理成员状态、密码、配额与头衔 / 徽标授予。</p>
     </div>
     <form class="admin-search" action="/admin/members" method="get" role="search">
       <span class="search__icon" aria-hidden="true">{{icon "search" "icon--sm"}}</span>
@@ -13,14 +13,14 @@
     </form>
   </header>
   {{template "flash_success" .}}
-  {{if .TempPass}}<div class="form-alert form-alert--warning" role="status" data-temp-pass>{{icon "key" "icon--sm"}}<span>已为 <strong>@{{.TempUser}}</strong> 生成一次性临时密码：<code data-temp-pass-value>{{.TempPass}}</code>。此密码仅显示一次，刷新或离开本页后不再展示；请立即转交成员，并提醒其首次登录后强制修改密码。</span></div>{{end}}
+  {{if .TempPass}}<div class="form-alert form-alert--warning" role="status" data-temp-pass>{{icon "key" "icon--sm"}}<span>已为 <strong>@{{.TempUser}}</strong> 生成一次性临时密码：<code data-temp-pass-value>{{.TempPass}}</code>（只显示一次，首次登录需改密）。</span></div>{{end}}
   {{if .NewToken}}
   <div class="form-alert form-alert--warning token-reveal" role="status" data-new-token data-token-name="{{.NewTokenName}}">
     <span class="token-reveal__icon">{{icon "key" "icon--sm"}}</span>
     <div class="token-reveal__body">
       <strong>成员 @{{.NewTokenUsername}} 的 API 令牌「{{.NewTokenName}}」只显示这一次，请立即复制保存：</strong>
       <code class="token-reveal__value" data-new-token-value>{{.NewToken}}</code>
-      <span class="muted-text">刷新或离开本页后将无法再次查看；丢失只能吊销后重新签发。</span>
+      <span class="muted-text">离开本页后无法再查看，丢失请吊销重签。</span>
     </div>
     <button type="button" class="icon-btn icon-btn--tonal" data-copy-token="{{.NewToken}}" aria-label="复制令牌" title="复制令牌">{{icon "copy"}}</button>
   </div>
@@ -125,7 +125,7 @@
   <section class="admin-card surface-card" aria-labelledby="member-token-title">
     <div class="admin-card__head">
       <h2 class="section-title" id="member-token-title">{{icon "key" "icon--sm"}}<span>为成员签发 API 令牌</span></h2>
-      <span class="muted-text">每个令牌 60 次/小时；权限只能从成员账号可用的基础作用域中勾选</span>
+      <span class="muted-text">每个令牌 60 次/小时，仅可选成员可用的作用域</span>
     </div>
     <form class="form" action="/admin/members/token" method="post" novalidate data-member-token-form>
       {{template "csrf_field" .}}
@@ -160,10 +160,10 @@
   <div class="admin-card surface-card">
     <h2 class="section-title">{{icon "info" "icon--sm"}}<span>成员管理说明</span></h2>
     <ul class="info-list">
-      <li><strong>禁用</strong>：立即吊销该成员全部会话并阻止登录，数据保留。</li>
-      <li><strong>重置密码</strong>：生成一次性随机临时密码并强制下次登录修改；仅展示一次。</li>
-      <li><strong>删除成员</strong>：二次确认后级联删除其笔记、图片文件、头像目录、表情反应、头衔 / 徽标授予记录与会话，不可恢复。</li>
-      <li><strong>头衔与徽标</strong>：仅作展示，不代表任何权限；各最多佩戴 1 枚；系统徽标「站长」仅站长持有与佩戴，不可授予他人。</li>
+      <li><strong>禁用</strong>：立即退出全部会话并禁止登录，数据保留。</li>
+      <li><strong>重置密码</strong>：生成一次性临时密码，下次登录需修改。</li>
+      <li><strong>删除成员</strong>：级联删除其笔记、图片、头像、反应、授予与会话，不可恢复。</li>
+      <li><strong>头衔与徽标</strong>：仅作展示；各最多佩戴 1 枚；系统徽标「站长」仅站长持有与佩戴。</li>
     </ul>
   </div>
 
@@ -185,7 +185,7 @@
           <label class="title-grant-row__wear"><input type="radio" name="member-wear-title" value="{{.ID}}" data-title-wear-pick><span class="title-grant-row__wear-text">设为当前佩戴</span></label>
         </div>
         {{else}}
-        <p class="muted-text">头衔库为空，请先到「头衔管理」创建头衔。</p>
+        <p class="muted-text">头衔库为空，请先创建头衔。</p>
         {{end}}
       </div>
       <div class="title-grant-none">
@@ -219,7 +219,7 @@
           <label class="title-grant-row__wear"><input type="radio" name="member-wear-badge" value="{{.ID}}" data-badge-wear-pick><span class="title-grant-row__wear-text">设为当前佩戴</span></label>
         </div>
         {{else}}
-        <p class="muted-text">徽标库为空，请先到「徽标管理」创建徽标。</p>
+        <p class="muted-text">徽标库为空，请先创建徽标。</p>
         {{end}}
       </div>
       <div class="title-grant-none">

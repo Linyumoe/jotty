@@ -3,7 +3,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">{{icon "delete"}}<span>回收站</span></h1>
-      <p class="page-sub">你删除的笔记会在这里保留 7 天，期间可以恢复或彻底删除；彻底删除会立即清理图片文件，到期后也会自动清理。</p>
+      <p class="page-sub">已删除的笔记保留 7 天，可恢复或彻底删除。</p>
     </div>
     <div class="page-head__actions">
       <a class="btn btn--tonal btn--sm" href="/settings">{{icon "settings" "icon--sm"}}账户设置</a>
@@ -11,7 +11,7 @@
     </div>
   </header>
   {{template "flash_success" .}}
-  <div class="info-strip">{{icon "info" "icon--sm"}}<span>共 {{.Total}} 条已删除笔记。这里只显示你自己的回收站；站长可在后台回收站管理其他成员的公开 / 仅登录笔记（不含他人「仅自己」）。</span></div>
+  <div class="info-strip">{{icon "info" "icon--sm"}}<span>共 {{.Total}} 条已删除笔记，仅显示你自己的回收站。</span></div>
   {{template "recycle_list" (dict "Items" .Items "RecycleAction" "/recycle/action" "CSRFToken" .CSRFToken)}}
 </div>
 {{end}}

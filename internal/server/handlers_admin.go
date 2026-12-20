@@ -232,7 +232,7 @@ func (a *App) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
 		NoteCount: len(notes),
 		Stats: []AdminStat{
 			{Label: "成员", Value: itoa(userCount), Hint: "含站长与全部注册成员", Icon: "group"},
-			{Label: "笔记", Value: itoa(len(notes)), Hint: "当前可见范围（不含他人仅自己，已排除回收站）", Icon: "article"},
+			{Label: "笔记", Value: itoa(len(notes)), Hint: "当前可见范围（不含他人仅自己可见）", Icon: "article"},
 			{Label: "图片", Value: itoa(imageCount), Hint: "全部图片（含待发布与回收站内）", Icon: "image"},
 			{Label: "回收站", Value: itoa(trashCount), Hint: "7 天内可恢复 / 彻底删除", Icon: "delete"},
 			{Label: "今日 PV", Value: itoa(todayStats.PV), Hint: "无 Cookie 页面访问量", Icon: "reaction"},

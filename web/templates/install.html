@@ -31,14 +31,14 @@
       </div>
     </div>
     <h1 class="install__headline">把零碎的念头，<br>收进自己的小站。</h1>
-    <p class="install__lead">一个安静的角落：写下、收藏、回看。所有数据都留在你自己的服务器上。</p>
+    <p class="install__lead">写下、收藏、回看，数据都留在你自己的服务器上。</p>
     <ul class="install__features">
       <li><span class="install__feature-icon">{{icon "dns"}}</span><span><strong>单二进制 Go 服务</strong><em>无运行时依赖，SQLite 单文件数据库</em></span></li>
       <li><span class="install__feature-icon">{{icon "image"}}</span><span><strong>图片本地存储</strong><em>WebP 三档变体，受控路由输出</em></span></li>
       <li><span class="install__feature-icon">{{icon "palette"}}</span><span><strong>Material Design 3</strong><em>动态取色、明暗主题与流畅动效</em></span></li>
-      <li><span class="install__feature-icon">{{icon "shield"}}</span><span><strong>权限清晰</strong><em>公开 / 仅登录 / 仅自己，404 不泄露存在性</em></span></li>
+      <li><span class="install__feature-icon">{{icon "shield"}}</span><span><strong>权限清晰</strong><em>公开 / 登录可见 / 仅自己可见，不可见一律 404</em></span></li>
     </ul>
-    <p class="install__foot">安装向导只会执行一次，完成后本页面将自动失效。</p>
+    <p class="install__foot">安装向导只执行一次，完成后本页自动失效。</p>
   </section>
 
   <section class="install__panel" aria-labelledby="install-title">
@@ -46,7 +46,7 @@
       <div class="install-card__head">
         <span class="eyebrow">{{icon "sparkle" "icon--xs"}}<span>首次使用 · 安装向导</span></span>
         <h2 class="install-card__title" id="install-title">创建你的站点</h2>
-        <p class="install-card__sub">填写站点地址与站长（owner）账号，几十秒内完成初始化。</p>
+        <p class="install-card__sub">填写站点地址与站长账号即可完成初始化。</p>
       </div>
       {{if .General}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{.General}}</span></div>{{end}}
       <form class="form" action="/install" method="post" novalidate id="install-form">
@@ -85,7 +85,7 @@
       </form>
       <div class="install-card__note">
         <span>{{icon "info" "icon--sm"}}</span>
-        <p>安装会创建 <code>data/config.json</code>、SQLite 数据库与初始 owner 账号；没有邮箱验证，请妥善保管密码。</p>
+        <p>将创建 <code>data/config.json</code>、数据库与站长账号，请妥善保管密码。</p>
       </div>
     </div>
     <p class="install__version">Jotty {{.Version}} · © {{.Year}} · 数据保存在服务器本地</p>

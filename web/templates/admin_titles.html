@@ -3,7 +3,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">{{icon "tag"}}<span>头衔管理</span></h1>
-      <p class="page-sub">维护头衔库并授予成员。头衔仅作展示，不代表任何权限。</p>
+      <p class="page-sub">管理头衔库与成员授予；头衔仅作展示，不代表权限。</p>
     </div>
     <div class="page-head__actions">
       <button type="button" class="btn btn--filled btn--sm" data-title-open="create" data-csrf="{{.CSRFToken}}"{{if ge .Used .Limit}} disabled title="已达到 50 个上限"{{end}}>{{icon "add" "icon--sm"}}新建头衔</button>
@@ -11,7 +11,7 @@
   </header>
   {{template "flash_success" .}}
 
-  <div class="info-strip">{{icon "info" "icon--sm"}}<span>名称 1–12 字符，全站上限 {{.Limit}} 个；颜色 9 选 1，图标从内置图标集选择。</span></div>
+  <div class="info-strip">{{icon "info" "icon--sm"}}<span>名称 1–12 字符，上限 {{.Limit}} 个；9 种颜色，图标可选。</span></div>
 
   <section class="admin-card surface-card" aria-labelledby="titles-list">
     <div class="admin-card__head">
@@ -30,7 +30,7 @@
           <span class="title-admin-card__stat title-admin-card__stat--muted">{{icon "calendar" "icon--xs"}}<span>创建于 {{.CreatedTxt}}</span></span>
         </div>
         <div class="title-admin-card__actions">
-          <button type="button" class="btn btn--text btn--sm" data-title-open="grant-all" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-csrf="{{$.CSRFToken}}" title="将本头衔授予全体现有用户（不改变当前佩戴）">{{icon "group" "icon--sm"}}授予全体</button>
+          <button type="button" class="btn btn--text btn--sm" data-title-open="grant-all" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-csrf="{{$.CSRFToken}}" title="授予全体现有成员（不改变佩戴）">{{icon "group" "icon--sm"}}授予全体</button>
           <button type="button" class="btn btn--text btn--sm" data-title-open="edit" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-title-color="{{.Color}}" data-title-icon="{{.Icon}}" data-csrf="{{$.CSRFToken}}">{{icon "edit" "icon--sm"}}编辑</button>
           <button type="button" class="btn btn--text btn--sm btn--danger-text" data-title-open="delete" data-title-id="{{.ID}}" data-title-name="{{.Name}}" data-csrf="{{$.CSRFToken}}">{{icon "delete" "icon--sm"}}删除</button>
         </div>
@@ -39,7 +39,7 @@
       <div class="empty-state">
         <div class="empty-state__art">{{icon "tag"}}</div>
         <h3 class="empty-state__title">头衔库还是空的</h3>
-        <p class="empty-state__text">创建第一个头衔后，就可以授予成员并在全站展示了。</p>
+        <p class="empty-state__text">创建后即可授予成员并全站展示。</p>
         <button type="button" class="btn btn--filled" data-title-open="create" data-csrf="{{.CSRFToken}}">{{icon "add" "icon--sm"}}新建头衔</button>
       </div>
       {{end}}
@@ -50,11 +50,8 @@
     <h2 class="section-title">{{icon "info" "icon--sm"}}<span>头衔规则</span></h2>
     <ul class="info-list">
       <li>展示顺序：显示名 → 头衔 → 徽标 → @用户名。</li>
-      <li>不选图标时只显示文字。</li>
-      <li>头衔仅作展示，不影响权限，也不进入 RSS 与搜索。</li>
-      <li>「授予全体」会授予当前全部成员（已持有者跳过），不改变佩戴。</li>
-      <li>删除头衔会撤销所有授予并清除佩戴。</li>
-      <li>建议避免「官方」「管理员」「站长」「客服」等可能被误认为身份的命名。</li>
+      <li>每人最多佩戴 1 枚；删除头衔会撤销全部授予并清除佩戴。</li>
+      <li>避免使用「官方」「管理员」「站长」等易混淆名称。</li>
     </ul>
   </section>
 
@@ -112,7 +109,7 @@
         <h2 class="dialog__title" id="title-delete-heading">{{icon "warning" "icon--sm"}}<span>删除头衔</span></h2>
         <button type="button" class="icon-btn icon-btn--sm" data-dialog-close aria-label="关闭">{{icon "close"}}</button>
       </header>
-      <p>确定要删除头衔 <strong data-title-delete-name></strong> 吗？所有成员的该头衔授予与佩戴状态将一并撤销。</p>
+      <p>删除头衔 <strong data-title-delete-name></strong>？所有授予与佩戴将一并撤销。</p>
       <footer class="dialog__foot">
         <button type="button" class="btn btn--text" data-dialog-close>取消</button>
         <button type="button" class="btn btn--danger" data-title-delete-confirm>{{icon "delete" "icon--sm"}}确认删除</button>

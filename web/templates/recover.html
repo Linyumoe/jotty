@@ -7,7 +7,7 @@
       <p class="auth-card__sub">仅当 config.json 中填写了 recovery_token 时可用。</p>
     </div>
     {{if .Done}}
-    <div class="form-alert form-alert--success">{{icon "check_circle" "icon--sm"}}<span>所有者密码已重置，全部旧会话已失效。请使用新密码登录，并尽快清空 config.json 中的 recovery_token。</span></div>
+    <div class="form-alert form-alert--success">{{icon "check_circle" "icon--sm"}}<span>所有者密码已重置，旧会话已全部失效。请尽快清空 config.json 中的 recovery_token。</span></div>
     <a class="btn btn--filled btn--full" href="/login">前往登录{{icon "arrow_forward" "icon--sm"}}</a>
     {{else}}
     {{if .Error}}<div class="form-alert form-alert--error form-alert--shake" role="alert">{{icon "error" "icon--sm"}}<span>{{.Error}}</span></div>{{end}}
@@ -27,7 +27,7 @@
       </label>
       <button class="btn btn--filled btn--full" type="submit">重置密码{{icon "shield" "icon--sm"}}</button>
     </form>
-    <div class="auth-card__foot"><p class="muted-text">每 IP 每小时最多尝试 5 次；重置成功后请立即从 config.json 清空 recovery_token 并重启服务。</p></div>
+    <div class="auth-card__foot"><p class="muted-text">每小时最多尝试 5 次；重置后请清空 recovery_token 并重启服务。</p></div>
     {{end}}
   </div>
 </div>

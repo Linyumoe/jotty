@@ -756,6 +756,7 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
   display: inline-flex; align-items: center; gap: 5px; height: 32px; padding: 0 10px; border-radius: var(--r-full);
   border: 1px solid transparent; background: var(--md-surface-container-high); color: var(--md-on-surface-variant);
   font-size: 12.5px; font-weight: 600; line-height: 1; font-variant-numeric: tabular-nums; position: relative;
+  overflow: hidden; -webkit-tap-highlight-color: transparent;
   transition: background-color var(--dur-standard) var(--ease-standard), color var(--dur-standard) var(--ease-standard), border-color var(--dur-standard) var(--ease-standard), transform var(--dur-micro) var(--ease-emphasized);
 }
 .reaction-pill:hover { background: var(--md-surface-container-highest); transform: translateY(-1px); }

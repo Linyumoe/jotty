@@ -140,6 +140,25 @@ function positionTagPop(editor) {
   if (shift) pop.style.left = `${shift}px`;
 }
 
+// Keep the visibility menu inside the viewport on narrow screens — the
+// picker sits at the right end of the editor bar, so a left-anchored menu
+// would spill past the right edge.
+function positionVisMenu(editor) {
+  const menu = $('[data-vis-menu]', editor);
+  const picker = $('[data-vis-picker]', editor);
+  if (!menu || !picker || menu.hidden) return;
+  menu.style.left = '';
+  // offsetWidth ignores the opening scale() transform, unlike getBoundingClientRect.
+  const width = menu.offsetWidth;
+  if (!width) return;
+  const margin = 12;
+  const base = picker.getBoundingClientRect().left;
+  const maxLeft = Math.max(margin, window.innerWidth - margin - width);
+  const desired = Math.min(Math.max(base, margin), maxLeft);
+  const shift = Math.round(desired - base);
+  if (shift) menu.style.left = `${shift}px`;
+}
+
 function setTagPopOpen(editor, open) {
   const pop = $('[data-tag-pop]', editor);
   const toggle = $('[data-tag-toggle]', editor);
@@ -1324,6 +1343,7 @@ document.addEventListener('click', (e) => {
       visMenu.hidden = !willOpen;
       visBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
       closeAllMenus(visMenu);
+      if (willOpen) positionVisMenu(editor);
       return;
     }
     const visItem = target.closest('[data-vis]');
@@ -1424,5 +1444,10 @@ window.addEventListener('resize', () => {
     if (pop.hidden) return;
     const editor = pop.closest('[data-editor]');
     if (editor) positionTagPop(editor);
+  });
+  $$('[data-vis-menu]').forEach((menu) => {
+    if (menu.hidden) return;
+    const editor = menu.closest('[data-editor]');
+    if (editor) positionVisMenu(editor);
   });
 });

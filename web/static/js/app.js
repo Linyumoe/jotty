@@ -120,7 +120,10 @@ function toast(message, type = 'info', timeout = 3200) {
 /* ==========================================================================
    Ripple effect
    ========================================================================== */
-const RIPPLE_SELECTOR = '.btn, .fab, .rail__item, .reaction-pill, .tag-filter, .segmented__item, .seed-swatch, .title-option, .tool-btn, .choice-card, .menu__item';
+// Reaction pills animate themselves (pill-pop + emoji bounce) and are too
+// small to contain an expanding ripple — on phones it spilled out as a big
+// pale blob around the pill, so they are intentionally excluded here.
+const RIPPLE_SELECTOR = '.btn, .fab, .rail__item, .tag-filter, .segmented__item, .seed-swatch, .title-option, .tool-btn, .choice-card, .menu__item';
 document.addEventListener('pointerdown', (e) => {
   if (reduceMotion() || e.button !== 0) return;
   const host = e.target.closest?.(RIPPLE_SELECTOR);

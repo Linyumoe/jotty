@@ -2871,7 +2871,8 @@ body.sidebar-open .sidebar-scrim {
 .ai-persona__avatar-edit[open] { display: flex; flex-direction: column; gap: 8px; }
 .ai-avatar-row { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; }
 .ai-avatar-form { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; min-width: 0; flex: 1 1 240px; }
-.ai-avatar-form__file { flex: 1 1 160px; min-width: 0; height: auto; padding: 7px 10px; font-size: 12.5px; }
+.ai-avatar-form__file { flex: 0 0 auto; width: 1px; height: 1px; opacity: 0; position: absolute; pointer-events: none; }
+.ai-avatar-form__name { flex: 1 1 100px; min-width: 0; font-size: 12.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ai-avatar-reset { display: inline-flex; flex: 0 0 auto; }
 .ai-avatar-reset .btn { min-height: 36px; }
 @media (max-width: 599px) {

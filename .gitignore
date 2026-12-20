@@ -6,6 +6,7 @@ dist/
 /jotty.exe
 *.test
 *.out
+coverage.txt
 
 # Runtime data — never commit configuration, database, uploads or backups
 data/

@@ -562,7 +562,7 @@ cmd_update() {
   if health_check "$port" 40; then
     rm -rf "$tmp_dir"
     ok "更新成功！当前版本：$("$BIN" version 2>/dev/null || echo unknown)"
-    info "旧版本已保留为 ${BIN}.bak；数据目录未改动，数据库迁移已在启动时自动完成。"
+    info "旧版本已保留为 ${BIN}.bak；数据目录未改动。本次表结构有变更时，需按发版说明删除 data/app.db 重建。"
     return 0
   fi
 

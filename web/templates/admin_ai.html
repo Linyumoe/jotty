@@ -124,9 +124,11 @@
         <details class="ai-persona__avatar-edit">
           <summary class="link-btn">更换头像</summary>
           <div class="ai-avatar-row">
-            <form class="ai-avatar-form" method="post" action="/admin/ai/personas/{{.P.ID}}/avatar" enctype="multipart/form-data">
+            <form class="ai-avatar-form" method="post" action="/admin/ai/personas/{{.P.ID}}/avatar" enctype="multipart/form-data" data-ai-avatar-form>
               {{template "csrf_field" $}}
-              <input class="text-input ai-avatar-form__file" type="file" name="image" accept="image/*" required aria-label="选择头像图片">
+              <input class="ai-avatar-form__file" type="file" name="image" accept="image/*" hidden data-ai-avatar-input aria-label="选择头像图片">
+              <button class="btn btn--tonal btn--sm" type="button" data-ai-avatar-pick>{{icon "upload" "icon--sm"}}选择图片</button>
+              <span class="ai-avatar-form__name muted-text" data-ai-avatar-name hidden></span>
               <button class="btn btn--tonal btn--sm" type="submit">{{icon "upload" "icon--sm"}}上传头像</button>
             </form>
             {{if .HasAvatar}}

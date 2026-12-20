@@ -1,3 +1,43 @@
+# Jotty v0.31.0（后台页签重排 + AI 头像按钮 MD 化 + 文案修正）
+
+本版是 v0.30.0 之后的 UI 优化与文案修复版本，按 0.x 语义升 minor。**无数据库结构变更、无新增接口**，可直接在 v0.30.0 的数据上升级，无需删库。
+
+## 新增 / 优化
+
+### 后台导航
+- 14 个后台页签按功能分组重排：概览 → 站点 → 外观 → 存储 → 系统 → 更新（设置类）→ 成员 → 头衔 → 徽标（用户类）→ 内容 → 回收站 → AI 角色（内容类）→ 导出 → 日志（运维类）。
+- 导航指示条跟随当前页签重新定位，切换交互与 pjax 行为不变。
+
+### AI 角色头像
+- 「更换头像」从原生文件选择框改为全站一致的 MD 风格：点「选择图片」按钮弹出系统文件选择框，选中后回显文件名，再点「上传头像」提交。
+- 上传 / 重置的 CSRF、multipart 与闪信链路完全不变；按钮为真实 `<button>`，键盘可访问。
+
+## 修复
+- `install.sh` 更新成功提示去掉过时的「数据库迁移已在启动时自动完成」（当前实现无迁移），改为提示表结构有变更时需按发版说明删 `data/app.db` 重建。
+- `.gitignore` 纳入 `coverage.txt`（覆盖率生成物，避免误提交）。
+
+## 规则与边界
+- 无数据结构变更、无权限 / 限流 / 配额变化、无新增接口；从 v0.30.0 升级不会丢数据。
+- 从 v0.29.x 或更早版本升级仍需先删 `data/app.db` 重建：v0.30.0 新增的 5 张表不会自动迁移。
+
+## 文档与测试
+- `README.md` 更新当前版本、手测清单（v0.31.0）与版本历史；`SPEC.md` 版本行与 §11 变更记录升至 v3.44；`docs/API.md` 无接口变化，未改。
+- 新增定向 Playwright 脚本 `verify_handoff_fixes_ui.py`（页签顺序、隐藏原生 input、MD 按钮触发文件选择、文件名回显、双端无横向滚动、无 pageerror）。
+
+## 验证
+- `gofmt -l .` 无输出；`go vet ./...` 与 `staticcheck ./...` 均 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；覆盖率门禁通过：cmd/jotty 76.8%、auth 67.0%、config 72.6%、markdown 87.5%、media 73.3%、ops 70.1%、server 73.6%、updater 68.4%。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14 通过；`pjax.js` gzip 8141 B（预算 8192 B，余量 51 B）。
+- `python scripts/e2e/smoke.py` 真实 Chromium 通过：`E2E SMOKE PASSED (46 checks)`。
+- Playwright 实拍（桌面 1440×900 + 手机 390）：v0.30.0 回归 `verify_v0342_ui.py` 47/47（含头像上传 / 重置全流程）；本次定向 `verify_handoff_fixes_ui.py` 11/11，均无横向滚动、无 pageerror。
+- linux/amd64 与 linux/arm64 交叉编译通过；`bash -n install.sh` 通过。
+
+## 获取 / 升级
+- 已有站点（v0.30.0）：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.31.0`，无需删库。
+- 新安装：使用 Release 资产 `install.sh`，或用对应架构二进制与 `jotty.service` 手动部署。
+
+---
+
 # Jotty v0.30.0（评论区 + AI 角色 + 后台一键更新）
 
 本版是 v0.29.1 之后的功能版本，按 0.x 语义升 minor。一次性带来评论区、AI 角色体系和后台一键更新：**新增 5 张表、7 个设置项，旧库不会自动迁移**（项目不需要数据兼容），需删除 `data/app.db` 重建或全新安装。

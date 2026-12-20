@@ -440,6 +440,28 @@ function initAdminBadges() {
 // v3.42: preset persona cards on /admin/ai prefill the create form; everything
 // stays editable before submit.
 function initAdminAI() {
+  // persona avatar: MD-style "选择图片" button opens the hidden native file
+  // input; the selected file name is echoed back so the button stays a real
+  // <button> (keyboard accessible) while the native picker is no longer shown.
+  $$('[data-ai-avatar-form]').forEach((form) => {
+    const input = $('[data-ai-avatar-input]', form);
+    const pick = $('[data-ai-avatar-pick]', form);
+    const name = $('[data-ai-avatar-name]', form);
+    if (!input || !pick) return;
+    if (bindOnce(pick, 'AIAvatarPick')) {
+      pick.addEventListener('click', () => input.click());
+    }
+    if (bindOnce(input, 'AIAvatarInput')) {
+      input.addEventListener('change', () => {
+        const file = input.files && input.files[0];
+        if (name) {
+          name.textContent = file ? file.name : '';
+          name.hidden = !file;
+        }
+      });
+    }
+  });
+
   const root = $('[data-ai-presets]');
   if (!root || !bindOnce(root, 'AIPresets')) return;
   root.addEventListener('click', (e) => {

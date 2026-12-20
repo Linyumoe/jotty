@@ -1,3 +1,61 @@
+# Jotty v0.27.1（移动端修复 + 可见性文案与全站文案精简）
+
+本版是 v0.27.0 之后的修复版本：**无新功能、无数据库迁移（仍为 v5）、无接口变更**。包含三处实机问题修复与一轮全站文案精简：手机端点击表情反应不再出现溢出的浅色方块 / 光斑；手机端编辑器「可见性」菜单不再超出屏幕；后台「回到首页」按钮与账户设置页对齐；可见性菜单三项标签精简为「公开 / 登录可见 / 仅自己可见」并去掉副标题说明，同时精简模板、前端提示、错误页、README、SPEC 与 API 文档中的冗长文案。
+
+## 修复
+
+### 手机端表情反应溢出光斑
+- 根因：`web/static/js/app.js` 的 `RIPPLE_SELECTOR` 包含 `.reaction-pill`，点击时把 `.ripple` 涟漪节点（直径约胶囊高度 ×1.15、动画放大到 2.6 倍）插入没有裁剪的小胶囊，溢出成大片淡色圆斑 / 方块。
+- 修复：`RIPPLE_SELECTOR` 移除 `.reaction-pill`（胶囊保留自身的 pill-pop 与 emoji-bounce 动效）；`.reaction-pill` 增加 `overflow: hidden` 与 `-webkit-tap-highlight-color: transparent`；普通按钮 / 菜单 / 卡片 ⋮ 等涟漪效果保持不变。
+
+### 手机端可见性菜单超出屏幕
+- 根因：`.vis-menu` 相对编辑器底栏右侧的 `.vis-picker` 左对齐定位，窄屏下向右溢出视口，且 JS 打开时未做视口钳制。
+- 修复：`web/static/js/app-editor.js` 新增 `positionVisMenu(editor)`——按 `menu.offsetWidth` 与 `[data-vis-picker]` 视口左缘计算，把菜单钳制在左右各 ≥12px 内（打开时调用，`resize` 时对所有打开的菜单重算）；桌面保持与按钮左对齐；主编辑器与行内编辑器均生效；打开动画的 `scale()` 不影响测量（使用 `offsetWidth` 而非 `getBoundingClientRect` 宽度）。
+
+### 后台「回到首页」按钮对齐
+- 后台页头改为「标题行 + 右侧操作区」两行结构（`admin-head__top`），「回到首页」按钮标记与账户设置页完全一致（`.page-head__actions` 内 tonal 小按钮），桌面与设置页右缩进、高度、垂直居中一致，手机全宽；删除旧的 `.admin-head__row` / `.admin-head__home` 样式。
+
+## 文案精简
+
+### 可见性标签
+- 编辑器可见性菜单三项统一为「公开 / 登录可见 / 仅自己可见」，**移除每项下方的副标题说明**；`VisibilityOption` 删除 `Desc` 字段，模板只渲染 `.menu__title`，`app.css` 删除不再使用的 `.menu__desc`，`app-editor.js` 的 `visMeta`、`visibilityMeta`（卡片标签 / `aria-label`）、演示笔记、后台说明与 SPEC / API 文档全部同步。
+- 编辑器底栏胶囊按钮在选中后显示新标签；卡片上「登录可见 / 仅自己可见」小标签文案同步，权限与 404 行为完全不变。
+
+### 全站去啰嗦
+- 模板（登录 / 注册 / 找回 / 安装向导 / 首页 / 回收站 / 账户设置 / 后台概览、日志、内容、回收站、徽标、头衔、成员、导出、存储、站点、外观、系统）的页头副标题、提示条、规则列表、空态与规则说明全面收紧；徽标 / 头衔规则各从 5–6 条合并为 3 条，导出页去掉重复说明与冗余提示。
+- 前端确认对话框与提示（成员管理、令牌、回收站、笔记、配额、授予全体、吊销令牌等）缩短；演示模式提示缩短；`app.go` 错误页说明、`handlers_auth.go` 注册限制、`admin_m4.go` 导出说明、`handlers_admin.go` 统计卡提示精简。
+- 首页空态区分访客与已登录：已登录显示「还没有笔记，写点什么吧。」，访客显示「登录后即可在顶部记录想法。」。
+- 侧栏搜索占位改为「搜索笔记、标签或作者」。
+- `README.md` 整体收紧（简介、功能特性、安装 / 日常管理 / 配置 / 安全提示 / 已知限制 / FAQ / 手测清单 / 版本历史），保留全部命令、配置与安全提示；`SPEC.md` 同步术语并升版。
+
+## 规则与边界
+- 权限、路由、API、数据库与导入导出格式均无变化；不可见资源仍一律 404，站长仍不能查看或删除他人「仅自己可见」笔记。
+- 本版无数据库迁移（仍为 v5），升级无需额外操作。
+
+## 文档与测试
+- `SPEC.md` 升至 **v3.36**：记录 v0.27.1 的移动端修复、后台页头对齐与 v3.35 文案精简；同步 §3.3 可见性菜单描述与 §11 变更记录。
+- README 更新当前版本、手测清单（v0.27.1）与版本历史；RELEASE_NOTES 新增本段；`docs/API.md` 术语同步；新增仓库根 `AGENTS.md` 开发规范。
+- 新增 `internal/server/mobile_ui_test.go`：静态守卫 `RIPPLE_SELECTOR` 不含 `.reaction-pill`、`.reaction-pill` 裁剪与点击高亮关闭、`positionVisMenu` 的钳制调用与 resize 重算。
+- 新增 `internal/server/copy_ui_test.go`：静态守卫 `VisibilityOptions` 三项值与标签、菜单无 `menu__desc`、占位符与文档新术语。
+- `internal/server/v0200_test.go` 更新后台页头「回到首页」的静态与页面断言。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 通过；`staticcheck ./...` 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；`scripts/check-coverage.py` 门禁通过：cmd/jotty 76.8%、auth 67.0%、config 72.6%、markdown 93.0%、media 73.3%、ops 70.1%、server 74.9%。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14 通过；`pjax.js` gzip 8135 B（预算 8192 B）。
+- `python scripts/e2e/smoke.py` 真实 Chromium 通过：`E2E SMOKE PASSED (46 checks)`。
+- Playwright 实拍复核桌面 1440×900 + 手机 390×844：手机表情胶囊不注入 `.ripple` 且裁剪、visibility 菜单四边在视口内（含 320px resize、行内编辑器）、可见性菜单三项标签为「公开 / 登录可见 / 仅自己可见」且无副标题、12 个后台页面与设置页文案 / 无横向滚动 / 无 pageerror、访客与已登录首页空态、reduced-motion；三项专项脚本分别 62/62（移动端修复）、88/88（文案精简）、27/27（后台回到首页）全部通过。
+- linux amd64 / arm64 交叉编译通过；`bash -n install.sh` 通过。
+- 真机手测见 README「服务器手测清单（v0.27.1）」。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.27.1`；本版无数据库迁移，升级前仍会自动备份，笔记 / 成员 / 头像 / 头衔 / 徽标 / 令牌保持不变。
+- 新安装：使用 Release 资产 `install.sh`（或下载对应架构二进制与 `jotty.service`）。
+
+---
+
 # Jotty v0.27.0（「站长」并入徽标库成为系统徽标 + 图标扩充）
 
 本版把站长的「站长」标识从角色固定标签改为徽标库中的**系统内置徽标**：它像普通徽标一样展示、摘下与重戴，但自动内置、仅站长持有与佩戴、不可删除 / 改名 / 授予他人（颜色与图标可在后台调整）。同时站长也严格只佩戴 1 枚徽标——佩戴自定义徽标或选择「不显示徽标」时不再显示「站长」。头衔 / 徽标共用的内置图标由 27 个扩充到 59 个（含「无图标」共 60 项）。本版新增**数据库迁移 v5**（`badges.system` 列 + 老站数据迁移），并移除 v0.26.1 的独立站长身份标识开关、`POST /settings/owner-badge` 接口与 `owner_badge_hidden` 设置 / 导出字段。

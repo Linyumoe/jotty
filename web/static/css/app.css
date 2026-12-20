@@ -1017,23 +1017,6 @@ a.heat-cell.is-selected { background: var(--md-primary); }
 .filter-bar__hint { font-size: 12px; color: var(--md-on-surface-variant); }
 .profile-notes__list { display: flex; flex-direction: column; gap: 14px; }
 
-/* ---------- Search & tags ---------- */
-.field-search { display: flex; align-items: center; gap: 8px; }
-.field-search__icon { display: inline-flex; color: var(--md-on-surface-variant); margin-left: 4px; }
-.field-search .text-input { flex: 1; border-radius: var(--r-full); }
-.tag-cloud { display: flex; flex-wrap: wrap; gap: 8px; }
-.tag-cloud--dense { gap: 6px; margin-top: 10px; }
-.tag-filter {
-  display: inline-flex; align-items: center; gap: 5px; padding: 6px 12px; border-radius: var(--r-full);
-  background: var(--md-surface-container-low); border: 1px solid color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
-  color: var(--md-on-surface-variant); font-size: 13px; font-weight: 500; text-decoration: none;
-  transition: background-color var(--dur-micro) var(--ease-standard), color var(--dur-micro) var(--ease-standard), border-color var(--dur-micro) var(--ease-standard), transform var(--dur-micro) var(--ease-emphasized);
-}
-.tag-filter:hover { background: var(--md-surface-container-high); color: var(--md-on-surface); text-decoration: none; transform: translateY(-1px); }
-.tag-filter.is-active { background: var(--md-primary-container); color: var(--md-on-primary-container); border-color: transparent; font-weight: 700; }
-.tag-filter__count { font-size: 11px; padding: 0 6px; border-radius: var(--r-full); background: color-mix(in srgb, var(--md-on-surface) 8%, transparent); }
-.search-results { display: flex; flex-direction: column; gap: 14px; }
-
 /* ---------- Auth ---------- */
 .auth-page { display: flex; justify-content: center; align-items: flex-start; padding: 18px 0 40px; }
 .auth-card { width: 100%; max-width: 452px; padding: 28px 28px 22px; border-radius: var(--r-xl); }
@@ -1584,10 +1567,6 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   .heatmap-card__head { flex-direction: column; gap: 8px; }
   .heatmap-legend { align-self: flex-end; }
 
-  .field-search { gap: 6px; }
-  .field-search .btn { padding: 6px 14px; }
-  .tag-filter { font-size: 12.5px; padding: 6px 10px; }
-
   .auth-page { padding: 6px 0 28px; }
   .auth-card { padding: 22px 18px 18px; border-radius: 24px; }
 
@@ -1654,7 +1633,7 @@ a.heat-cell.is-selected { background: var(--md-primary); }
     transition-delay: 0ms !important;
     scroll-behavior: auto !important;
   }
-  .note-card:hover, .media-tile:hover img, .tag-chip:hover, .tag-filter:hover, .fab:hover, .seed-swatch:hover, .title-option:hover, .title-admin-card:hover, .choice-card:hover { transform: none !important; }
+  .note-card:hover, .media-tile:hover img, .tag-chip:hover, .fab:hover, .seed-swatch:hover, .title-option:hover, .title-admin-card:hover, .choice-card:hover { transform: none !important; }
   ::view-transition-old(root), ::view-transition-new(root) { animation-duration: 0.01ms !important; }
   html.theme-vt::view-transition-new(root) { animation-name: vt-fade-in !important; animation-duration: 0.01ms !important; clip-path: none !important; }
   .note-card.is-entering { animation: fade-in 120ms linear both !important; }
@@ -1986,7 +1965,7 @@ button, input, select, textarea { max-width: 100%; }
 .form-alert .icon, .info-strip .icon { flex-shrink: 0; }
 
 /* v3.8: every button control centres its content as one group (icon + text). */
-.btn, .icon-btn, .link-btn, .title-option, .tag-filter, .admin-tab, .reaction-pill, .reaction-add,
+.btn, .icon-btn, .link-btn, .title-option, .admin-tab, .reaction-pill, .reaction-add,
 .search__clear, .search__submit, .tool-btn, .checkbox-box, .dialog__foot .btn,
 .member-actions .icon-btn, .page-head__actions .btn {
   display: inline-flex; align-items: center; justify-content: center; text-indent: 0;
@@ -2036,7 +2015,7 @@ button, input, select, textarea { max-width: 100%; }
    would break the "icon + text as one centred group" rule). Ripples are
    absolutely positioned overlays and stay. */
 .btn > :empty:not(.ripple), .icon-btn > :empty:not(.ripple), .link-btn > :empty:not(.ripple),
-.title-option > :empty:not(.ripple), .tag-filter > :empty:not(.ripple), .admin-tab > :empty:not(.ripple),
+.title-option > :empty:not(.ripple), .admin-tab > :empty:not(.ripple),
 .reaction-pill > :empty:not(.ripple), .menu__item > :empty:not(.ripple), .tool-btn > :empty:not(.ripple),
 .search__submit > :empty:not(.ripple), .search__clear > :empty:not(.ripple),
 .note-card__fold-btn > :empty:not(.ripple), .dialog__foot .btn > :empty:not(.ripple) { display: none; }
@@ -2084,25 +2063,6 @@ button, input, select, textarea { max-width: 100%; }
   .page-head__actions .btn { flex: 1 1 100%; width: 100%; }
   .page-head .admin-search { width: 100%; }
 }
-
-/* v3.12 #40 — home tag filter bar: single row, horizontally scrollable, never
-   wraps or overflows the document; expandable to a multi-row panel. */
-.tag-bar { display: flex; align-items: center; gap: 8px; margin: 14px 0 2px; min-width: 0; }
-.tag-bar__row {
-  display: flex; flex-wrap: nowrap; align-items: center; gap: 8px;
-  flex: 1 1 auto; min-width: 0; padding: 2px;
-  overflow-x: auto; overflow-y: hidden; scrollbar-width: none; -webkit-overflow-scrolling: touch;
-}
-.tag-bar__row::-webkit-scrollbar { display: none; }
-.tag-bar .tag-filter { flex: 0 0 auto; white-space: nowrap; }
-.tag-bar.is-expanded .tag-bar__row { flex-wrap: wrap; overflow-x: visible; }
-.tag-bar__more {
-  flex: 0 0 auto; display: inline-flex; align-items: center; justify-content: center;
-  min-height: 34px; padding: 6px 12px; border-radius: var(--r-full);
-  border: 1px solid var(--md-outline-variant); background: transparent; color: var(--md-primary);
-  font-size: 13px; font-weight: 600; cursor: pointer; text-indent: 0;
-}
-.tag-bar__more:hover { background: color-mix(in srgb, var(--md-primary) 9%, transparent); }
 
 .filter-status {
   display: flex; align-items: center; gap: 10px; flex-wrap: wrap;
@@ -2195,16 +2155,12 @@ button, input, select, textarea { max-width: 100%; }
   flex: 0 0 auto; width: 1px; height: 20px;
   background: var(--md-outline-variant); opacity: 0.7;
 }
-.home .filter-bar .tag-bar { flex: 1 1 auto; min-width: 0; margin: 0; }
-.home .filter-bar .tag-bar__row { padding: 2px 0; }
-.home .filter-bar .tag-bar__more { flex: 0 0 auto; }
 @keyframes filter-search-in { from { opacity: 0; } to { opacity: 1; } }
 
 @media (max-width: 599px) {
   .home .filter-bar { gap: 6px; }
   .search-pill { height: 34px; padding: 0 11px; }
   .search--inline { width: 160px; }
-  .home .filter-bar .tag-bar__more { padding: 6px 9px; font-size: 12px; }
 }
 @media (prefers-reduced-motion: reduce) {
   .search--inline { animation: none; }

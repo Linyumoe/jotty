@@ -25,14 +25,14 @@
           {{if index .Errors "quota_mb"}}<span class="field__error">{{index .Errors "quota_mb"}}</span>{{end}}
           <span class="muted-text">当前默认配额：{{.DefaultQuotaText}}。配额按全部图片变体字节之和计算（含待发布，不含头像）；站长账号不限空间；成员可单独覆盖或恢复默认。</span>
         </label>
-        <div class="info-strip">{{icon "info" "icon--sm"}}<span>上传前预检 + 写入后事务内复核，超出配额会被拒绝；纯文字笔记不受配额影响。</span></div>
+        <div class="info-strip">{{icon "info" "icon--sm"}}<span>超出配额的上传会被拒绝；纯文字笔记不受配额影响。</span></div>
       </section>
 
       <section class="admin-card surface-card" aria-labelledby="st-rate">
         <div class="admin-card__head">
           <h2 class="section-title" id="st-rate">{{icon "shield" "icon--sm"}}<span>媒体限流阈值</span></h2>
         </div>
-        <p class="muted-text">媒体（<code>/media/*</code>）与头像（<code>/avatar/*</code>）共用同一组按客户端 IP 计数的限流窗口，超限返回 429 与 <code>Retry-After</code>。</p>
+        <p class="muted-text">媒体与头像共用按 IP 的限流，超限返回 429。</p>
         <div class="form-row">
           <label class="field field--grow">
             <span class="field__label">每分钟请求数 <em>5–10000</em></span>

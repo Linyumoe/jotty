@@ -3,7 +3,7 @@
   <header class="page-head">
     <div class="page-head__title">
       <h1 class="page-title">{{icon "download"}}<span>全站导出与导入</span></h1>
-      <p class="page-sub">仅站长可用：将全站公开与非公开笔记、成员公开资料、头衔 / 徽标库、图片变体与头像打包为 ZIP 下载；重装或新站可上传此前导出的 ZIP 恢复数据。</p>
+      <p class="page-sub">导出全站数据为 ZIP，可在重装或新站导入恢复。</p>
     </div>
     <div class="page-head__actions">
       <button type="button" class="btn btn--filled" data-export-open>{{icon "download" "icon--sm"}}生成并下载 ZIP 导出包</button>
@@ -51,7 +51,7 @@
       </div>
       <ul class="export-tree">
         <li><code>manifest.json</code><span class="muted-text">导出时间、版本、条目计数与格式说明</span></li>
-        <li><code>notes.json</code><span class="muted-text">全部笔记内容、可见性、置顶、作者、标签、反应统计与图片映射（不含密码哈希与令牌）</span></li>
+        <li><code>notes.json</code><span class="muted-text">全部笔记内容、可见性、置顶、作者、标签、反应统计与图片映射</span></li>
         <li><code>users_public.json</code><span class="muted-text">公开资料：ID、用户名、显示名、角色、状态、头像标识、头衔与徽标佩戴 / 授予</span></li>
         <li><code>titles.json</code><span class="muted-text">完整头衔库（名称、颜色、可选图标）</span></li>
         <li><code>badges.json</code><span class="muted-text">完整徽标库（名称、颜色、可选图标）</span></li>
@@ -74,8 +74,7 @@
       <form action="/admin/export" method="post" data-export-form hidden>
         {{template "csrf_field" .}}
       </form>
-      <p class="muted-text">点击页面右上角的「生成并下载 ZIP 导出包」开始导出，二次确认后才会真正生成文件。</p>
-      <p class="muted-text">导出在服务端逐个文件流式写入系统临时 ZIP 文件后返回下载，传输完成后立即删除临时文件；文件名形如 <code>jotty-export-日期-时间.zip</code>。</p>
+      <p class="muted-text">点击右上角「生成并下载 ZIP 导出包」，二次确认后开始导出。</p>
     </section>
   </div>
 
@@ -83,21 +82,21 @@
     <div class="admin-card__head">
       <h2 class="section-title" id="import-start">{{icon "upload" "icon--sm"}}<span>导入恢复（从导出 ZIP 恢复数据）</span></h2>
     </div>
-    <p class="muted-text">重装 Jotty 或部署新站后，在「全站导出」页上传此前导出的 ZIP（支持 v0.25.0 的 v1 包与 v0.26.0 起的 v2 包），即可把笔记、图片、成员、头像、头衔 / 徽标与表情反应恢复到当前站点。</p>
-    <div class="form-alert form-alert--warning">{{icon "warning" "icon--sm"}}<span>导入会<strong>合并到当前站点</strong>：已有账号按用户名匹配并保留原密码 / 角色 / 状态；已存在的同名头衔 / 徽标、图片与完全相同的笔记会跳过，重复导入不会产生重复内容。导出包<strong>不包含密码、会话与 API 令牌</strong>，新建成员导入后需由站长在「成员管理」重置密码。</span></div>
+    <p class="muted-text">上传此前导出的 ZIP，将笔记、图片、成员、头像、头衔 / 徽标与表情反应恢复到当前站点。</p>
+    <div class="form-alert form-alert--warning">{{icon "warning" "icon--sm"}}<span>导入会<strong>合并到当前站点</strong>：账号按用户名匹配并保留原密码 / 角色；同名条目、图片与相同笔记会自动跳过。导出包<strong>不含密码、会话与 API 令牌</strong>，新建成员需重置密码。</span></div>
     <form action="/admin/import" method="post" enctype="multipart/form-data" data-import-form>
       {{template "csrf_field" .}}
       <label class="field">
         <span class="field__label">选择导出 ZIP 文件 <em>最大 {{.ImportMaxMB}} MB，仅接受 .zip</em></span>
         <input class="text-input" type="file" name="file" accept=".zip,application/zip" data-import-file required>
       </label>
-      <label class="check-row"><input type="checkbox" data-import-ack><span class="checkbox-box">{{icon "check" "icon--xs"}}</span><span>我确认要把该导出包合并导入当前站点，并了解密码 / 令牌不会被恢复</span></label>
+      <label class="check-row"><input type="checkbox" data-import-ack><span class="checkbox-box">{{icon "check" "icon--xs"}}</span><span>我确认将导出包合并导入当前站点（密码与令牌不会恢复）</span></label>
       <div class="form-actions">
         <button type="button" class="btn btn--filled" data-import-open disabled>{{icon "upload" "icon--sm"}}导入并恢复数据</button>
       </div>
     </form>
     <ul class="info-list">
-      <li>旧版 v1 导出包（v0.25.0 及更早）包含头像文件但未记录成员与头像的对应关系，导入时不会恢复自定义头像，可在导入后重新上传；v2 包可完整恢复头像。</li>
+      <li>旧版 v1 包不恢复头像，可在导入后重新上传。</li>
       <li>导入包若包含异常路径、损坏 ZIP、超大文件或非 Jotty 导出格式会被整体拒绝，不会写入任何数据。</li>
       <li>仅站长可执行，需要二次确认；所有导入操作都会记录在操作日志中。</li>
     </ul>
@@ -124,7 +123,7 @@
         <h2 class="dialog__title" id="import-confirm-heading">{{icon "warning" "icon--sm"}}<span>确认导入并合并数据？</span></h2>
         <button type="button" class="icon-btn icon-btn--sm" data-dialog-close aria-label="关闭">{{icon "close"}}</button>
       </header>
-      <p>将把 <strong data-import-filename>所选 ZIP</strong> 中的笔记、图片、成员、头像、头衔 / 徽标与表情反应合并到当前站点。已有账号与同名条目会自动匹配，新建成员需要重置密码后才能登录。导入期间请勿关闭页面。</p>
+      <p>将把 <strong data-import-filename>所选 ZIP</strong> 合并到当前站点，已有账号与同名条目自动匹配。导入期间请勿关闭页面。</p>
       <footer class="dialog__foot">
         <button type="button" class="btn btn--text" data-dialog-close>取消</button>
         <button type="button" class="btn btn--danger" data-import-confirm>{{icon "upload" "icon--sm"}}确认并开始导入</button>

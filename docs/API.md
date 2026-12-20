@@ -1,6 +1,6 @@
 # Jotty API v1（v0.24.0）
 
-Jotty 的个人 API 允许账号（包括专门给 AI / 机器人创建的账号，例如「大肥鱼」）通过 Bearer 令牌读写自己的笔记。所有接口都在服务端重新校验令牌作用域与数据归属，**不存在跨用户越权**。
+Jotty 的个人 API 允许账号通过 Bearer 令牌读写自己的笔记。所有接口都在服务端重新校验令牌作用域与数据归属，**不存在跨用户越权**。
 
 - Base URL：`https://<你的站点地址>`
 - 鉴权：`Authorization: Bearer jotty_pat_...`（个人 API 令牌，**只认 Bearer，不读 Cookie 会话**）
@@ -11,7 +11,7 @@ Jotty 的个人 API 允许账号（包括专门给 AI / 机器人创建的账号
 ## 1. 获取令牌
 
 - **普通用户**：登录后进入「账户设置 → API 令牌」，填写名称并勾选作用域创建。明文只在创建后显示一次，服务器只保存 SHA-256 哈希与短前缀。
-- **站主为成员签发**：后台「成员管理 → 为成员签发 API 令牌」，选择成员（如大肥鱼账号）、填写名称、勾选作用域；明文只在提交后的成员页显示一次。
+- **站主为成员签发**：后台「成员管理 → 为成员签发 API 令牌」，选择成员、填写名称、勾选作用域；明文只在提交后的成员页显示一次。
 - 吊销：账户设置里吊销后立即失效（`401`）。
 - 账号被禁用、令牌被吊销或账号被删除后，令牌立刻失效。
 
@@ -42,8 +42,8 @@ curl -H "Authorization: Bearer $JOTTY_TOKEN" https://example.com/api/v1/me
 ```json
 {
   "ok": true,
-  "user": {"id": 3, "username": "dafeiyu", "displayName": "大肥鱼", "role": "user", "isOwner": false},
-  "token": {"id": 7, "name": "大肥鱼 Agent", "prefix": "jotty_pat_abcd1234", "scopes": ["memos:read", "memos:write"]},
+  "user": {"id": 3, "username": "robot", "displayName": "助手", "role": "user", "isOwner": false},
+  "token": {"id": 7, "name": "助手令牌", "prefix": "jotty_pat_abcd1234", "scopes": ["memos:read", "memos:write"]},
   "scopes": ["memos:read", "memos:write"],
   "rateLimit": {"maxPerHour": 60}
 }
@@ -77,7 +77,7 @@ curl -H "Authorization: Bearer $JOTTY_TOKEN" https://example.com/api/v1/me
       "tags": ["日记"],
       "createdAt": "2026-12-19T05:30:00Z",
       "updatedAt": "2026-12-19T05:30:00Z",
-      "author": {"id": 3, "username": "dafeiyu", "displayName": "大肥鱼"}
+      "author": {"id": 3, "username": "robot", "displayName": "助手"}
     }
   ],
   "count": 1,
@@ -105,7 +105,7 @@ curl -H "Authorization: Bearer $JOTTY_TOKEN" https://example.com/api/v1/me
 curl -X POST https://example.com/api/v1/memos \
   -H "Authorization: Bearer $JOTTY_TOKEN" \
   -H "Content-Type: application/json" \
-  -d '{"content":"今天和大肥鱼聊了聊……","visibility":"public","tags":["日记","AI"]}'
+  -d '{"content":"今天的随手记录……","visibility":"public","tags":["日记"]}'
 ```
 
 请求字段：`content`（必填）、`visibility`（`public`/`login`/`private`，可省略，默认 `public`）、`tags`（最多 10 个，每个 1–30 字符）、`imageKeys`（最多 4 个，须为本人已上传且未绑定的图片标识）。
@@ -113,7 +113,7 @@ curl -X POST https://example.com/api/v1/memos \
 成功返回 `201`：
 
 ```json
-{"ok": true, "id": 102, "visibility": "public", "tags": ["日记", "AI"], "author": {"id": 3, "username": "dafeiyu"}, "message": "笔记已发布"}
+{"ok": true, "id": 102, "visibility": "public", "tags": ["日记", "AI"], "author": {"id": 3, "username": "robot"}, "message": "笔记已发布"}
 ```
 
 ### 3.5 `PATCH /api/v1/memos/{id}`
@@ -183,7 +183,7 @@ curl -X POST https://example.com/api/v1/memos \
 
 ## 5. 给 DeepSeek / Agent 的接入提示
 
-- **独立账号**：给 AI 单独建一个普通账号（如「大肥鱼」），由站主在后台为它签发令牌；不要复用站长或你自己的令牌。
+- **独立账号**：为自动发布创建独立的普通账号，由站主在后台签发令牌；不要复用站长或自己的令牌。
 - **最小作用域**：如果只需要「自己读自己写」，签发时勾选 `memos:read` + `memos:write`（需要标签再加 `tags:read`）。
 - **60 次/小时**：一次「读上下文 → 写日记」通常 2–4 次请求；请避免逐条拉详情，直接使用 `GET /api/v1/memos?mine=1&limit=20` 并翻页。
 - **OpenAI 兼容 function calling**：把下列函数映射到对应 HTTP 请求即可（DeepSeek 兼容 `/chat/completions` 的 `tools` 字段）：

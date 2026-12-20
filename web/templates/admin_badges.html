@@ -3,7 +3,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">{{icon "sparkle"}}<span>徽标管理</span></h1>
-      <p class="page-sub">维护全站徽标库并授予成员。徽标用于标识身份（例如 AI 机器人），不代表任何权限；系统内置的「站长」徽标也在库中统一管理。</p>
+      <p class="page-sub">维护徽标库并授予成员。徽标仅作展示，不代表任何权限。</p>
     </div>
     <div class="page-head__actions">
       <button type="button" class="btn btn--filled btn--sm" data-badge-open="create" data-csrf="{{.CSRFToken}}"{{if ge .Used .Limit}} disabled title="已达到 50 个上限"{{end}}>{{icon "add" "icon--sm"}}新建徽标</button>
@@ -11,7 +11,7 @@
   </header>
   {{template "flash_success" .}}
 
-  <div class="info-strip">{{icon "info" "icon--sm"}}<span>名称 1–12 字符（不能含尖括号、控制字符或零宽字符），全站上限 {{.Limit}} 个（含系统内置徽标），当前已用 {{.Used}} 个；颜色沿用头衔 9 色，图标仅可从内置图标集（{{len .Icons}} 项）选择。未选图标时全站只显示颜色文字，不渲染任何图标节点。</span></div>
+  <div class="info-strip">{{icon "info" "icon--sm"}}<span>名称 1–12 字符，全站上限 {{.Limit}} 个（含系统内置徽标）；颜色 9 选 1，图标从内置图标集（{{len .Icons}} 项）选择，未选图标只显示文字。</span></div>
 
   <section class="admin-card surface-card" aria-labelledby="badges-list">
     <div class="admin-card__head">
@@ -55,11 +55,11 @@
   <section class="admin-card surface-card">
     <h2 class="section-title">{{icon "info" "icon--sm"}}<span>徽标规则</span></h2>
     <ul class="info-list">
-      <li>展示顺序：显示名 → 头衔 → 徽标 → @用户名；每张身份 chip 有图标时才渲染图标节点。「站长」身份已并入徽标库，作为系统内置徽标以普通徽标样式展示。</li>
-      <li>系统徽标「站长」自动内置，仅站长持有、仅站长可佩戴；不可删除、改名或「授予全体」，站长可在编辑中更换它的颜色与内置图标。</li>
-      <li>头衔与徽标各最多佩戴 1 枚；站长也只能佩戴 1 枚徽标——佩戴了其他徽标时不再显示「站长」。普通成员只能从已授予列表中佩戴或摘下，站长可从全库佩戴。</li>
-      <li>「授予全体」会在二次确认后把该徽标一次性授予当前全部成员（已持有者跳过），不改变任何人的当前佩戴。</li>
-      <li>删除徽标会同时撤销所有授予并清除佩戴状态，成员不受其他影响；徽标不新增角色或数据库 kind 列，绝不参与任何权限判断，RSS 与搜索索引不包含徽标名称。</li>
+      <li>展示顺序：显示名 → 头衔 → 徽标 → @用户名。</li>
+      <li>系统徽标「站长」仅站长持有与佩戴，不可删除、改名或授予他人；站长可调整它的颜色与图标。</li>
+      <li>头衔与徽标各最多佩戴 1 枚；站长佩戴其他徽标时不显示「站长」。</li>
+      <li>「授予全体」会授予当前全部成员（已持有者跳过），不改变佩戴。</li>
+      <li>删除徽标会撤销所有授予并清除佩戴；徽标不代表任何权限，RSS 与搜索不包含徽标名称。</li>
     </ul>
   </section>
 
@@ -72,7 +72,7 @@
       </header>
       <label class="field">
         <span class="field__label">徽标名称 <em>1–12 字符</em></span>
-        <input class="text-input" type="text" maxlength="12" required placeholder="例如：AI、大肥鱼" data-badge-name-input>
+        <input class="text-input" type="text" maxlength="12" required placeholder="例如：AI、助手" data-badge-name-input>
         <span class="field__error" data-badge-name-error hidden></span>
         <span class="field__hint muted-text" data-badge-name-hint hidden>系统徽标不可改名，仅可调整颜色与内置图标。</span>
       </label>
@@ -89,7 +89,7 @@
         </div>
       </fieldset>
       <fieldset class="fieldset">
-        <legend class="field__label">内置图标 <em>可选，不选则不显示图标节点</em></legend>
+        <legend class="field__label">内置图标 <em>可选，不选只显示文字</em></legend>
         <div class="icon-choice-grid" role="radiogroup" aria-label="徽标图标">
           {{range .Icons}}
           <label class="icon-choice">

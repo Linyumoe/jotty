@@ -890,6 +890,6 @@ func TestV0260StaticGuards(t *testing.T) {
 	m5Want(t, "member_card.html", card, "管理徽标", "管理头衔")
 
 	settings := readTemplate(t, "settings.html")
-	m5Want(t, "settings.html", settings, "不显示徽标", `data-badge-id="0"`, "系统内置的「站长」徽标")
+	m5Want(t, "settings.html", settings, "不显示徽标", `data-badge-id="0"`, "每人最多 1 枚")
 	m5NotWant(t, "settings.html", settings, "data-owner-mark-toggle", "owner-mark-pref")
 }

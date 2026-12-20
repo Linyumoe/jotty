@@ -213,7 +213,7 @@ func TestV0240SettingsScopedTokensAndAdminIssue(t *testing.T) {
 
 	// Valid issue: 303, plaintext shown exactly once on /admin/members with the
 	// member's identity, stored hashed with the chosen scopes.
-	okVals := url.Values{"_csrf": {ownerCSRF}, "user_id": {int64Str(alice.ID)}, "name": {"大肥鱼 Agent"}}
+	okVals := url.Values{"_csrf": {ownerCSRF}, "user_id": {int64Str(alice.ID)}, "name": {"助手 Agent"}}
 	okVals["scope"] = []string{"memos:read", "memos:write"}
 	if code := m5PostCode(t, ownerClient, base+"/admin/members/token", okVals, "/admin/members"); code != "member_token_created" {
 		t.Fatalf("admin issue token = %q, want member_token_created", code)
@@ -228,11 +228,11 @@ func TestV0240SettingsScopedTokensAndAdminIssue(t *testing.T) {
 		t.Fatalf("issued token format = %q", issued)
 	}
 	m5Want(t, "admin members token reveal", page,
-		`data-new-token-value`, `data-copy-token="`+issued+`"`, `data-token-name="大肥鱼 Agent"`,
-		"大肥鱼 Agent", "@alice", "只显示这一次", `/admin/members/token`, `name="scope"`, `data-member-token-form`)
+		`data-new-token-value`, `data-copy-token="`+issued+`"`, `data-token-name="助手 Agent"`,
+		"助手 Agent", "@alice", "只显示这一次", `/admin/members/token`, `name="scope"`, `data-member-token-form`)
 	var issuedUser int64
 	var issuedHash, issuedScopes string
-	if err := sqlDB.QueryRow(`SELECT user_id, token_hash, scopes FROM api_tokens WHERE name = ?`, "大肥鱼 Agent").Scan(&issuedUser, &issuedHash, &issuedScopes); err != nil {
+	if err := sqlDB.QueryRow(`SELECT user_id, token_hash, scopes FROM api_tokens WHERE name = ?`, "助手 Agent").Scan(&issuedUser, &issuedHash, &issuedScopes); err != nil {
 		t.Fatalf("issued token row: %v", err)
 	}
 	if issuedUser != alice.ID {
@@ -261,7 +261,7 @@ func TestV0240SettingsScopedTokensAndAdminIssue(t *testing.T) {
 	if fmt.Sprint(j["scopes"]) != "[memos:read memos:write]" {
 		t.Errorf("issued token scopes in /me = %v", j["scopes"])
 	}
-	r, j = m5APIRequest(t, api, http.MethodPost, base+"/api/v1/memos", issued, `{"content":"大肥鱼第一条 v0240-issued"}`)
+	r, j = m5APIRequest(t, api, http.MethodPost, base+"/api/v1/memos", issued, `{"content":"助手第一条 v0240-issued"}`)
 	if r.StatusCode != http.StatusCreated || j["ok"] != true {
 		t.Errorf("issued token create = %d %v", r.StatusCode, j)
 	}
@@ -273,7 +273,7 @@ func TestV0240SettingsScopedTokensAndAdminIssue(t *testing.T) {
 
 	// Revocation immediately invalidates the issued token.
 	var issuedID int64
-	if err := sqlDB.QueryRow(`SELECT id FROM api_tokens WHERE name = ?`, "大肥鱼 Agent").Scan(&issuedID); err != nil {
+	if err := sqlDB.QueryRow(`SELECT id FROM api_tokens WHERE name = ?`, "助手 Agent").Scan(&issuedID); err != nil {
 		t.Fatal(err)
 	}
 	if err := store.RevokeAPIToken(ctx, sqlDB, issuedID, alice.ID); err != nil {

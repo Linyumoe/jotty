@@ -3,7 +3,7 @@
   <header class="page-head">
     <div>
       <h1 class="page-title">{{icon "tag"}}<span>头衔管理</span></h1>
-      <p class="page-sub">维护全站头衔库并授予成员。头衔仅作展示，不代表任何权限，请勿使用易误导的名称。</p>
+      <p class="page-sub">维护头衔库并授予成员。头衔仅作展示，不代表任何权限。</p>
     </div>
     <div class="page-head__actions">
       <button type="button" class="btn btn--filled btn--sm" data-title-open="create" data-csrf="{{.CSRFToken}}"{{if ge .Used .Limit}} disabled title="已达到 50 个上限"{{end}}>{{icon "add" "icon--sm"}}新建头衔</button>
@@ -11,7 +11,7 @@
   </header>
   {{template "flash_success" .}}
 
-  <div class="info-strip">{{icon "info" "icon--sm"}}<span>名称 1–12 字符（不能含尖括号、控制字符或零宽字符），全站上限 {{.Limit}} 个，当前已用 {{.Used}} 个；颜色从 9 种预设映射中单选，图标仅可从内置图标集选择，不接收上传或任意 CSS 值。</span></div>
+  <div class="info-strip">{{icon "info" "icon--sm"}}<span>名称 1–12 字符，全站上限 {{.Limit}} 个；颜色 9 选 1，图标从内置图标集选择。</span></div>
 
   <section class="admin-card surface-card" aria-labelledby="titles-list">
     <div class="admin-card__head">
@@ -49,11 +49,11 @@
   <section class="admin-card surface-card">
     <h2 class="section-title">{{icon "info" "icon--sm"}}<span>头衔规则</span></h2>
     <ul class="info-list">
-      <li>展示顺序：显示名 → 头衔胶囊 → 徽标胶囊 → 站长标识 → @用户名。侧栏身份条的头像行不显示头衔。</li>
-      <li>内置图标可选；不选图标时模板不输出任何图标节点，只显示颜色文字胶囊。</li>
-      <li>RSS 与搜索索引不包含头衔；头衔不影响任何权限判断。</li>
-      <li>「授予全体」会在二次确认后把该头衔一次性授予当前全部成员（已持有者跳过），不会改变任何人的当前佩戴。</li>
-      <li>删除头衔会同时撤销所有授予并清除佩戴状态，成员不受其他影响。</li>
+      <li>展示顺序：显示名 → 头衔 → 徽标 → @用户名。</li>
+      <li>不选图标时只显示文字。</li>
+      <li>头衔仅作展示，不影响权限，也不进入 RSS 与搜索。</li>
+      <li>「授予全体」会授予当前全部成员（已持有者跳过），不改变佩戴。</li>
+      <li>删除头衔会撤销所有授予并清除佩戴。</li>
       <li>建议避免「官方」「管理员」「站长」「客服」等可能被误认为身份的命名。</li>
     </ul>
   </section>
@@ -83,7 +83,7 @@
         </div>
       </fieldset>
       <fieldset class="fieldset">
-        <legend class="field__label">内置图标 <em>可选，不选则不显示图标节点</em></legend>
+        <legend class="field__label">内置图标 <em>可选，不选只显示文字</em></legend>
         <div class="icon-choice-grid" role="radiogroup" aria-label="头衔图标">
           {{range .Icons}}
           <label class="icon-choice">

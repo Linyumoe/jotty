@@ -138,7 +138,7 @@
         </label>
         <label class="field field--grow">
           <span class="field__label">令牌名称 <em>1–40 字符</em></span>
-          <input class="text-input" type="text" name="name" maxlength="40" required placeholder="例如「大肥鱼 Agent」">
+          <input class="text-input" type="text" name="name" maxlength="40" required placeholder="例如「助手 Agent」">
         </label>
       </div>
       <fieldset class="field token-scope-field">
@@ -163,7 +163,7 @@
       <li><strong>禁用</strong>：立即吊销该成员全部会话并阻止登录，数据保留。</li>
       <li><strong>重置密码</strong>：生成一次性随机临时密码并强制下次登录修改；仅展示一次。</li>
       <li><strong>删除成员</strong>：二次确认后级联删除其笔记、图片文件、头像目录、表情反应、头衔 / 徽标授予记录与会话，不可恢复。</li>
-      <li><strong>头衔与徽标</strong>：只作展示不代表任何权限；头衔库共 {{len .Titles}} 个，徽标库共 {{len .Badges}} 个（含系统内置的「站长」徽标）；各最多佩戴 1 枚。系统徽标「站长」仅站长持有、仅可佩戴于站长本人，不可授予普通成员；站长佩戴其他徽标时不再显示「站长」。</li>
+      <li><strong>头衔与徽标</strong>：仅作展示，不代表任何权限；各最多佩戴 1 枚；系统徽标「站长」仅站长持有与佩戴，不可授予他人。</li>
     </ul>
   </div>
 
@@ -174,7 +174,7 @@
         <h2 class="dialog__title" id="member-titles-title">{{icon "tag" "icon--sm"}}<span>管理头衔</span></h2>
         <button type="button" class="icon-btn icon-btn--sm" data-dialog-close aria-label="关闭">{{icon "close"}}</button>
       </header>
-      <p class="muted-text dialog__sub">为 <strong data-member-titles-name></strong> 勾选已授予的头衔；勾选「当前佩戴」决定其在全站显示的头衔。</p>
+      <p class="muted-text dialog__sub">为 <strong data-member-titles-name></strong> 勾选头衔与当前佩戴。</p>
       <div class="title-grant-list" data-title-grant-list>
         {{range .Titles}}
         <div class="title-grant-row" data-title-row data-title-id="{{.ID}}">
@@ -208,7 +208,7 @@
         <h2 class="dialog__title" id="member-badges-title">{{icon "sparkle" "icon--sm"}}<span>管理徽标</span></h2>
         <button type="button" class="icon-btn icon-btn--sm" data-dialog-close aria-label="关闭">{{icon "close"}}</button>
       </header>
-      <p class="muted-text dialog__sub">为 <strong data-member-badges-name></strong> 勾选已授予的徽标；勾选「当前佩戴」决定其在全站显示的徽标。徽标为系统内置时仅站长可持有与佩戴，且站长佩戴其他徽标时不再显示「站长」。</p>
+      <p class="muted-text dialog__sub">为 <strong data-member-badges-name></strong> 勾选徽标与当前佩戴。</p>
       <div class="title-grant-list" data-badge-grant-list>
         {{range .Badges}}
         <div class="title-grant-row" data-badge-row data-badge-id="{{.ID}}" data-badge-name="{{.Name}}" data-badge-system="{{if .System}}1{{else}}0{{end}}"{{if .System}} title="系统内置徽标：仅站长持有与佩戴，不可授予普通成员"{{end}}>

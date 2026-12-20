@@ -96,7 +96,7 @@ func TestV0270SystemBadgeBuiltInAndRendered(t *testing.T) {
 	m5Want(t, "admin badges system card", badgesPage,
 		"徽标管理", "站长", `data-badge-system="1"`, `data-badge-id="`+int64Str(sysID)+`"`,
 		"系统内置 · 不可删除 / 改名 / 授予他人", "1 / 50", `data-badge-open="edit"`,
-		"系统徽标「站长」自动内置，仅站长持有、仅站长可佩戴")
+		"系统徽标「站长」仅站长持有与佩戴")
 	m5NotWant(t, "admin badges system card", badgesPage,
 		`data-badge-open="grant-all"`, `data-badge-open="delete"`)
 
@@ -106,7 +106,7 @@ func TestV0270SystemBadgeBuiltInAndRendered(t *testing.T) {
 	m5Want(t, "owner settings badges", settings,
 		"我的徽标", `data-badge-wear`, `data-badge-id="`+int64Str(sysID)+`"`,
 		"当前佩戴：<span data-current-badge>站长</span>",
-		"站长可佩戴全库任意徽标", "系统内置的「站长」徽标")
+		"站长可佩戴全库任意徽标", "每人最多 1 枚")
 	m5NotWant(t, "owner settings badges", settings,
 		"data-owner-mark-toggle", "owner-mark-pref", "data-profile-owner-badge", "站长身份标识")
 
@@ -606,7 +606,7 @@ func TestV0270StaticGuards(t *testing.T) {
 		"系统内置 · 不可删除 / 改名 / 授予他人",
 		`field__hint muted-text" data-badge-name-hint hidden`, "系统徽标不可改名，仅可调整颜色与内置图标",
 		"data-badge-system=\"{{if .System}}1{{else}}0{{end}}\" data-csrf",
-		"系统徽标「站长」自动内置，仅站长持有、仅站长可佩戴")
+		"系统徽标「站长」仅站长持有与佩戴")
 	if strings.Count(badgesPage, "if not .System") < 2 {
 		t.Error("admin_badges.html should hide grant-all and delete buttons for the system badge")
 	}
@@ -619,7 +619,7 @@ func TestV0270StaticGuards(t *testing.T) {
 
 	settings := readTemplate(t, "settings.html")
 	m5Want(t, "settings.html", settings,
-		"我的徽标", "站长可佩戴全库任意徽标", "系统内置的「站长」徽标", "不显示徽标", `data-badge-id="0"`)
+		"我的徽标", "站长可佩戴全库任意徽标", "每人最多 1 枚", "不显示徽标", `data-badge-id="0"`)
 	m5NotWant(t, "settings.html", settings, "owner-mark-pref", "data-owner-mark-toggle", "站长身份标识")
 
 	// JS: settings toggle removed; members dialog hides/locks the system row;

@@ -631,7 +631,7 @@ function initAdminTitles() {
       const len = Array.from(name).length;
       let err = '';
       if (len < 1 || len > 12) err = '头衔名称需为 1–12 个字符';
-      else if (/[<>\u0000-\u001F\u007F]/.test(name) || zeroWidthRe.test(name)) err = '名称不能包含尖括号、控制字符或零宽字符';
+      else if (/[<>\u0000-\u001F\u007F]/.test(name) || zeroWidthRe.test(name)) err = '名称包含不支持的字符';
       if (err) {
         nameError.textContent = err;
         nameError.hidden = false;
@@ -777,7 +777,7 @@ function initAdminBadges() {
       const len = Array.from(name).length;
       let err = '';
       if (len < 1 || len > 12) err = '徽标名称需为 1–12 个字符';
-      else if (/[<>\u0000-\u001F\u007F]/.test(name) || zeroWidthRe.test(name)) err = '名称不能包含尖括号、控制字符或零宽字符';
+      else if (/[<>\u0000-\u001F\u007F]/.test(name) || zeroWidthRe.test(name)) err = '名称包含不支持的字符';
       if (err) {
         nameError.textContent = err;
         nameError.hidden = false;

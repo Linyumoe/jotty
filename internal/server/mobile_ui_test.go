@@ -50,3 +50,67 @@ func TestMobileReactionRippleAndVisMenu(t *testing.T) {
 		"if (editor) positionVisMenu(editor);",
 	)
 }
+
+// TestMobileTapHighlightCompactMenusAndCodeCopy guards the v3.37 pass:
+//   - system tap highlight is disabled globally (it painted a square around
+//     the add-reaction button); round reaction controls get a round focus ring;
+//   - the identity menu and visibility menu are narrower on phones;
+//   - code blocks shrink to their content and carry a top-right copy button.
+func TestMobileTapHighlightCompactMenusAndCodeCopy(t *testing.T) {
+	css := readStatic(t, "css/app.css")
+
+	// Global tap highlight off.
+	htmlIdx := strings.Index(css, "html {")
+	if htmlIdx < 0 {
+		t.Fatal("app.css: html rule not found")
+	}
+	htmlBlock := css[htmlIdx:]
+	if end := strings.Index(htmlBlock, "}"); end >= 0 {
+		htmlBlock = htmlBlock[:end]
+	}
+	m5Want(t, "app.css html", htmlBlock, "-webkit-tap-highlight-color: transparent")
+
+	// Add-reaction button: no highlight + round focus ring + active press.
+	addIdx := strings.Index(css, ".reaction-add {")
+	if addIdx < 0 {
+		t.Fatal("app.css: .reaction-add rule not found")
+	}
+	addBlock := css[addIdx:]
+	if end := strings.Index(addBlock, "}"); end >= 0 {
+		addBlock = addBlock[:end]
+	}
+	m5Want(t, "app.css .reaction-add", addBlock,
+		"-webkit-tap-highlight-color: transparent",
+		"border-radius: var(--r-full)",
+	)
+	m5Want(t, "app.css", css,
+		".reaction-add:active { transform: scale(0.92); }",
+		".reaction-pill:focus-visible, .reaction-add:focus-visible, .reaction-picker__item:focus-visible {",
+		"-webkit-tap-highlight-color: transparent;",
+	)
+
+	// Compact overlay widths.
+	m5Want(t, "app.css", css,
+		".avatar-menu__panel {\n  width: min(100vw - 24px, 272px);",
+		".avatar-menu__panel { width: min(252px, calc(100vw - 24px)); }",
+		"width: min(212px, calc(100vw - 32px));",
+	)
+
+	// Code blocks: shrink-to-fit wrapper + top-right copy button.
+	m5Want(t, "app.css", css,
+		".markdown-body .code-block { position: relative; width: fit-content; max-width: 100%; min-width: 44px;",
+		".markdown-body .code-block pre { margin: 0; padding: 36px 14px 10px 13px; }",
+		".markdown-body .code-block__copy {",
+		"position: absolute; top: 4px; right: 4px;",
+		".markdown-body .code-block__copy.is-copied .code-block__icon-copy { display: none; }",
+	)
+
+	js := readStatic(t, "js/app-notes.js")
+	m5Want(t, "js/app-notes.js", js,
+		"target.closest('[data-copy-code]')",
+		"block.querySelector('pre code')",
+		"codeCopyEl.classList.add('is-copied')",
+		"toast('代码已复制', 'success', 2000)",
+		"toast('复制失败，请手动选择代码复制', 'error')",
+	)
+}

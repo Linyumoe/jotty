@@ -58,6 +58,9 @@ html {
   text-size-adjust: 100%;
   scroll-behavior: smooth;
   scroll-padding-top: 84px;
+  /* v3.37: inherited site-wide — phones otherwise paint a default rectangular
+     highlight over round controls (e.g. the add-reaction button). */
+  -webkit-tap-highlight-color: transparent;
 }
 html.js { scrollbar-gutter: stable; }
 body {
@@ -659,7 +662,7 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 .vis-btn__icon { display: inline-flex; color: var(--md-primary); }
 .vis-btn__icon.is-switching { animation: icon-swap-in 260ms var(--ease-emphasized) both; }
 .vis-menu {
-  position: absolute; left: 0; bottom: calc(100% + 8px); top: auto; width: min(300px, calc(100vw - 32px)); z-index: 30;
+  position: absolute; left: 0; bottom: calc(100% + 8px); top: auto; width: min(212px, calc(100vw - 32px)); z-index: 30;
   transform-origin: bottom left; animation: menu-up-in var(--dur-micro) var(--ease-decel) both;
 }
 .vis-menu__item.is-selected .menu__check { display: inline-flex; }
@@ -768,11 +771,18 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 .reaction-add {
   display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; border-radius: var(--r-full);
   border: 1px dashed color-mix(in srgb, var(--md-outline) 60%, transparent); background: transparent; color: var(--md-on-surface-variant);
+  -webkit-tap-highlight-color: transparent;
   transition: background-color var(--dur-micro) var(--ease-standard), color var(--dur-micro) var(--ease-standard), transform var(--dur-micro) var(--ease-emphasized);
 }
 .reaction-add .icon { width: 19px; height: 19px; }
 .reaction-add:hover { background: color-mix(in srgb, var(--md-primary) 9%, transparent); color: var(--md-primary); border-color: var(--md-primary); }
+.reaction-add:active { transform: scale(0.92); }
 .reaction-add[aria-expanded="true"] { background: var(--md-secondary-container); color: var(--md-on-secondary-container); transform: rotate(45deg); }
+/* Round focus ring for the small reaction controls (the default global ring is
+   a rounded square and reads as a box around circular buttons). */
+.reaction-pill:focus-visible, .reaction-add:focus-visible, .reaction-picker__item:focus-visible {
+  outline: none; box-shadow: var(--focus-ring);
+}
 .reaction-picker {
   position: absolute; z-index: 60; display: grid; grid-template-columns: repeat(6, 38px); gap: 2px; padding: 8px;
   background: var(--md-surface-container-high); border-radius: 20px; box-shadow: var(--menu-shadow);
@@ -781,6 +791,7 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 }
 .reaction-picker__item {
   width: 38px; height: 38px; border: 0; border-radius: 12px; background: transparent; font-size: 20px; line-height: 1;
+  -webkit-tap-highlight-color: transparent;
   display: inline-flex; align-items: center; justify-content: center;
   animation: tag-pop 240ms var(--ease-emphasized) both; animation-delay: calc(var(--i, 0) * 16ms);
   transition: background-color var(--dur-micro) var(--ease-standard), transform var(--dur-micro) var(--ease-emphasized);
@@ -848,6 +859,28 @@ input:focus-visible + .checkbox-box { box-shadow: var(--focus-ring); }
 .markdown-body code { font-size: 0.88em; background: var(--md-surface-container-high); padding: 2px 6px; border-radius: 6px; }
 .markdown-body pre { margin: 0.7em 0; padding: 12px 14px; background: var(--md-surface-container-high); border-radius: 14px; overflow-x: auto; line-height: 1.55; }
 .markdown-body pre code { background: transparent; padding: 0; font-size: 13px; }
+/* v3.37: code blocks size to their content (capped by the container) and carry
+   a copy button pinned to the top-right corner. The block reserves a slim top
+   strip for the button (so code never runs underneath it), and long lines
+   scroll horizontally inside the block. */
+.markdown-body .code-block { position: relative; width: fit-content; max-width: 100%; min-width: 44px; margin: 0.7em 0; }
+.markdown-body .code-block pre { margin: 0; padding: 36px 14px 10px 13px; }
+.markdown-body .code-block pre code { display: block; }
+.markdown-body .code-block__copy {
+  position: absolute; top: 4px; right: 4px; z-index: 1; width: 28px; height: 28px;
+  display: inline-flex; align-items: center; justify-content: center; padding: 0;
+  border: 0; border-radius: 9px; background: color-mix(in srgb, var(--md-on-surface) 9%, transparent);
+  color: var(--md-on-surface-variant); cursor: pointer; -webkit-tap-highlight-color: transparent;
+  transition: background-color var(--dur-micro) var(--ease-standard), color var(--dur-micro) var(--ease-standard), transform var(--dur-micro) var(--ease-emphasized);
+}
+.markdown-body .code-block__copy:hover { background: color-mix(in srgb, var(--md-on-surface) 16%, transparent); color: var(--md-on-surface); }
+.markdown-body .code-block__copy:active { transform: scale(0.92); }
+.markdown-body .code-block__copy:focus-visible { outline: none; box-shadow: var(--focus-ring); }
+.markdown-body .code-block__copy .icon { width: 16px; height: 16px; }
+.markdown-body .code-block__copy .code-block__icon-check { display: none; }
+.markdown-body .code-block__copy.is-copied { color: var(--jotty-success-fg); background: var(--jotty-success-bg); }
+.markdown-body .code-block__copy.is-copied .code-block__icon-copy { display: none; }
+.markdown-body .code-block__copy.is-copied .code-block__icon-check { display: inline-flex; }
 .markdown-body hr { border: 0; height: 1px; background: var(--md-outline-variant); margin: 1em 0; }
 .markdown-body table { border-collapse: collapse; width: 100%; margin: 0.7em 0; font-size: 0.93em; display: block; overflow-x: auto; }
 .markdown-body th, .markdown-body td { border: 1px solid var(--md-outline-variant); padding: 7px 11px; text-align: left; }
@@ -1491,7 +1524,7 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   .topbar__register { min-height: 32px; height: 32px; padding: 4px 10px; font-size: 12.5px; }
   .avatar-chip { height: 40px; padding: 3px; gap: 0; border-color: transparent; background: transparent; }
   .avatar-chip__name, .avatar-chip__caret { display: none; }
-  .avatar-menu__panel { width: min(300px, calc(100vw - 20px)); }
+  .avatar-menu__panel { width: min(252px, calc(100vw - 24px)); }
   .icon-btn { width: 44px; height: 44px; }
   .icon-btn--sm { width: 40px; height: 40px; }
   .page-wrap { padding: 14px 12px 40px; }
@@ -1624,7 +1657,7 @@ a.heat-cell.is-selected { background: var(--md-primary); }
   body { background: #fff; color: #000; }
   .page-wrap { max-width: none; padding: 0; }
   .note-card { box-shadow: none; border: 1px solid #ccc; break-inside: avoid; transform: none !important; }
-  .note-card__actions, .note-card__fold-btn, .note-card__foot, .reaction-add { display: none !important; }
+  .note-card__actions, .note-card__fold-btn, .note-card__foot, .reaction-add, .code-block__copy { display: none !important; }
   .note-card__body.is-foldable:not(.is-expanded) .note-card__content { max-height: none !important; overflow: visible !important; -webkit-mask-image: none !important; mask-image: none !important; }
   .note-card__body.is-foldable .note-card__content { max-height: none !important; }
   a { color: #000; text-decoration: none; }
@@ -2102,9 +2135,11 @@ button, input, select, textarea { max-width: 100%; }
    of the site. v3.17 turns it into one 44px nowrap row (see end of file). */
 .home .filter-bar { display: flex; align-items: center; min-width: 0; margin: 14px 0 2px; }
 
-/* #45 — floating panels never leave the viewport (≥12px on every side). */
+/* #45 — floating panels never leave the viewport (≥12px on every side).
+   v3.37: the identity menu is a compact list, not a full sheet — 272px on
+   tablet/desktop and 252px on phones (see the mobile override below). */
 .avatar-menu__panel {
-  width: min(100vw - 24px, 320px);
+  width: min(100vw - 24px, 272px);
   max-height: calc(100dvh - 24px);
   overflow-y: auto;
   overscroll-behavior: contain;
@@ -2387,6 +2422,12 @@ body.sidebar-open .sidebar-scrim { opacity: 1; }
 .identity-row[aria-expanded="true"] .identity-row__caret { transform: rotate(180deg); }
 .identity-menu__panel { left: 12px; }
 .identity-menu__version { padding: 4px 12px 2px; font-size: 11px; color: var(--md-outline); }
+@media (max-width: 599px) {
+  /* v3.37: compact identity menu on phones — it only lists a few short rows. */
+  .avatar-menu__panel { width: min(252px, calc(100vw - 24px)); }
+  .avatar-menu__panel .avatar-menu__head { gap: 9px; padding: 8px 8px 8px; }
+  .avatar-menu__panel .menu__item { min-height: 40px; padding: 7px 9px; gap: 9px; }
+}
 
 /* Not-logged-in: login + (optional) register at the sidebar bottom. */
 .identity-auth { display: flex; align-items: center; gap: 8px; padding: 12px 16px; }

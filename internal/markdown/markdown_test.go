@@ -55,6 +55,48 @@ func TestRenderExternalLinksAreHardened(t *testing.T) {
 	}
 }
 
+// v3.37 — every fenced / indented code block is wrapped with a sizing box and
+// a top-right copy button; inline code stays untouched and code text remains
+// escaped.
+func TestRenderCodeBlocksWrapWithCopyButton(t *testing.T) {
+	out := Default().Render("```go\nfmt.Println(\"hi\")\n```\n\n    indented\n\n`inline`")
+	if got := strings.Count(out, `<div class="code-block">`); got != 2 {
+		t.Fatalf("expected 2 wrapped code blocks, got %d:\n%s", got, out)
+	}
+	for _, want := range []string{
+		`data-copy-code`,
+		`aria-label="复制代码"`,
+		`title="复制代码"`,
+		`#i-copy`,
+		`#i-check`,
+		`<pre><code class="language-go">`,
+		`<pre><code>indented` + "\n</code></pre></div>",
+	} {
+		if !strings.Contains(out, want) {
+			t.Errorf("output missing %q:\n%s", want, out)
+		}
+	}
+	if strings.Contains(out, `<div class="code-block"><button`) == false {
+		t.Errorf("copy button must sit inside the code-block wrapper:\n%s", out)
+	}
+	if !strings.Contains(out, "<code>inline</code>") {
+		t.Errorf("inline code changed:\n%s", out)
+	}
+	if strings.Count(out, `<button type="button" class="code-block__copy"`) != 2 {
+		t.Errorf("expected exactly one copy button per code block:\n%s", out)
+	}
+
+	// Code content stays escaped and a copy button never adds visible text to
+	// plain-text extraction (RSS / search / excerpts).
+	xss := Default().Render("```\n<script>alert(1)</script>\n```")
+	if strings.Contains(xss, "<script") || !strings.Contains(xss, "&lt;script&gt;") {
+		t.Errorf("code block escaping broken:\n%s", xss)
+	}
+	if strings.Contains(PlainText(xss), "复制") {
+		t.Errorf("PlainText leaked button label: %q", PlainText(xss))
+	}
+}
+
 func TestPlainTextAndTags(t *testing.T) {
 	htmlStr := Default().Render("你好 **世界** #标签")
 	plain := PlainText(htmlStr)

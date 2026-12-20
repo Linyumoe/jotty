@@ -59,6 +59,7 @@ func compact(s string) string { return strings.ReplaceAll(s, " ", "") }
 
 // SPEC v3.16 #45 — floating panels stay inside the viewport (≥12px on every
 // side) and can never be clipped or create a document-level horizontal scroll.
+// v3.37 narrows the identity menu to a compact 272px panel (252px on phones).
 func TestFloatingPanelsStayInsideViewport(t *testing.T) {
 	css := readStatic(t, "css/app.css")
 	found := false
@@ -67,12 +68,15 @@ func TestFloatingPanelsStayInsideViewport(t *testing.T) {
 			continue
 		}
 		body := compact(r.body)
-		if strings.Contains(body, "width:min(100vw-24px,320px)") {
+		if strings.Contains(body, "width:min(100vw-24px,272px)") {
 			found = true
 		}
 	}
 	if !found {
-		t.Error(".avatar-menu__panel must use width: min(100vw - 24px, 320px) (v3.16 #45)")
+		t.Error(".avatar-menu__panel must use width: min(100vw - 24px, 272px) (v3.16 #45, v3.37 compact width)")
+	}
+	if !strings.Contains(compact(css), "width:min(252px,calc(100vw-24px))") {
+		t.Error(".avatar-menu__panel must use the compact 252px width on phones (v3.37)")
 	}
 	if !strings.Contains(css, "max-height: calc(100dvh - 24px)") {
 		t.Error(".avatar-menu__panel must cap its height at calc(100dvh - 24px) (v3.16 #45)")

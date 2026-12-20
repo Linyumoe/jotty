@@ -484,6 +484,29 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  // v3.37: one-click copy for rendered code blocks (cards, details, preview).
+  const codeCopyEl = target.closest('[data-copy-code]');
+  if (codeCopyEl) {
+    const block = codeCopyEl.closest('.code-block');
+    const codeEl = block ? block.querySelector('pre code') : null;
+    const ok = codeEl ? await copyText(codeEl.textContent || '') : false;
+    if (ok) {
+      codeCopyEl.classList.add('is-copied');
+      codeCopyEl.setAttribute('aria-label', '已复制');
+      codeCopyEl.title = '已复制';
+      clearTimeout(codeCopyEl._copyTimer);
+      codeCopyEl._copyTimer = setTimeout(() => {
+        codeCopyEl.classList.remove('is-copied');
+        codeCopyEl.setAttribute('aria-label', '复制代码');
+        codeCopyEl.title = '复制代码';
+      }, 1500);
+      toast('代码已复制', 'success', 2000);
+    } else {
+      toast('复制失败，请手动选择代码复制', 'error');
+    }
+    return;
+  }
+
   const actionEl = target.closest('[data-action]');
   if (!actionEl) return;
   const action = actionEl.dataset.action;

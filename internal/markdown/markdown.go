@@ -41,7 +41,38 @@ func Default() *Renderer {
 var (
 	extLinkRe  = regexp.MustCompile(`<a href="(https?://[^"]*)"`)
 	tagStripRe = regexp.MustCompile(`<[^>]+>`)
+	// Fenced / indented code blocks emitted by goldmark as <pre><code>…</code></pre>.
+	// Matched with (?s) so multi-line blocks are wrapped as a whole.
+	codeBlockRe = regexp.MustCompile(`(?s)<pre><code([^>]*)>(.*?)</code></pre>`)
 )
+
+// codeCopyButton is injected inside every rendered code block. It lives outside
+// the sanitizer (the block is wrapped after bluemonday), so only our own static
+// markup is added; the code text itself is untouched.
+const codeCopyButton = `<button type="button" class="code-block__copy" data-copy-code aria-label="复制代码" title="复制代码">` +
+	`<svg class="icon icon--sm code-block__icon-copy" aria-hidden="true" focusable="false"><use href="#i-copy"></use></svg>` +
+	`<svg class="icon icon--sm code-block__icon-check" aria-hidden="true" focusable="false"><use href="#i-check"></use></svg>` +
+	`</button>`
+
+// wrapCodeBlocks gives every code block a sizing wrapper (shrink-to-fit width)
+// and a top-right copy button (v3.37).
+func wrapCodeBlocks(in []byte) []byte {
+	return codeBlockRe.ReplaceAllFunc(in, func(match []byte) []byte {
+		sub := codeBlockRe.FindSubmatch(match)
+		if len(sub) < 3 {
+			return match
+		}
+		var b bytes.Buffer
+		b.WriteString(`<div class="code-block">`)
+		b.WriteString(codeCopyButton)
+		b.WriteString(`<pre><code`)
+		b.Write(sub[1])
+		b.WriteString(`>`)
+		b.Write(sub[2])
+		b.WriteString(`</code></pre></div>`)
+		return b.Bytes()
+	})
+}
 
 func newRenderer() *Renderer {
 	md := goldmark.New(
@@ -77,6 +108,7 @@ func (r *Renderer) Render(src string) string {
 	out := r.pol.SanitizeBytes(buf.Bytes())
 	out = extLinkRe.ReplaceAll(out, []byte(`<a href="$1" target="_blank" rel="noopener noreferrer"`))
 	out = injectLinkLogos(out)
+	out = wrapCodeBlocks(out)
 	return string(out)
 }
 

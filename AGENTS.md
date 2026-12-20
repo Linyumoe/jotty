@@ -21,8 +21,8 @@
 
 ## 2. 技术栈与目录地图
 
-- **形态**：Go 单二进制（`cmd/jotty`），`chi v5` 路由 + `html/template` SSR（`//go:embed` 内嵌）+ 原生 JS（无构建步骤）+ MD3 CSS；SQLite 单文件（`modernc.org/sqlite`，WAL，forward-only 迁移）；Go 版本以 `go.mod` 为准（当前 `go 1.27.5`）。
-- `internal/db/`：建库与迁移（`migrations` 只向前追加，当前到 v5）；每个迁移配 `migration_vN_test.go`（用旧 schema 建库 → 跑迁移 → 断言数据与幂等）。
+- **形态**：Go 单二进制（`cmd/jotty`），`chi v5` 路由 + `html/template` SSR（`//go:embed` 内嵌）+ 原生 JS（无构建步骤）+ MD3 CSS；SQLite 单文件（`modernc.org/sqlite`，WAL；单份最终结构 DDL 直接建表，无迁移历史与旧数据兼容层）；Go 版本以 `go.mod` 为准（当前 `go 1.27.5`）。
+- `internal/db/`：打开数据库、设置 PRAGMA 并按单份最终结构 `schemaDDL` 建表（`db.go`）；`schema_test.go` 验证全新库一次建全表、已有库不被改动。不做迁移也不兼容旧库：改表结构直接改 `schemaDDL`，旧库删除 `data/app.db` 重建。
 - `internal/store/`：数据访问与不变量（事务、唯一约束、权限边界、导入合并 `ApplyImport`）；业务规则优先在 store 层强制，HTTP 层再做错误码 / 提示映射。
 - `internal/server/`：handler、视图模型（`view*.go`）、路由（`app.go` / `routes.go`）、中间件（`middleware.go`）、渲染（`render.go`）、限流、审计、闪信 `flashFor`；测试辅助集中在 `m2*` / `m4*` / `m5*` / `test_helpers_test.go` 及 `readTemplate`，行为测试按功能命名（`api_v1_test.go`、`badges_test.go`、`export_import_test.go` 等），不再新增版本号命名的守卫文件。
 - `internal/auth`、`internal/config`、`internal/media`、`internal/markdown`、`internal/ops`、`internal/demo`：认证 / 配置 / 媒体与头像变体 / Markdown 清洗 / 安装与更新 / 无库演示模式。
@@ -38,9 +38,9 @@
 
 1. **澄清**：需求含糊或存在多种合理方案时，先用简明问题确认关键决策（AskUserQuestion），不靠猜；已确认的决策写进 `SPEC.md`。
 2. **对齐 SPEC**：定位 `SPEC.md` 对应章节与验收条款；需要新增 / 修改规格时同步更新并追加 §11 变更记录（`v3.xx`）。
-3. **设计**：给出最小可行方案，明确数据迁移、store 不变量、HTTP 接口、错误码 / 闪信、审计、模板 / JS / CSS、导出导入与兼容性影响。
-4. **实现**：小步、可审查；代码风格与周围一致；新增函数 / 测试遵循现有命名（测试常以版本前缀命名，如 `TestV0270...`）。
-5. **逻辑审查**：自查边界与越权——空值 / 不存在 / 非 owner / 未授予 / 已删除 / 重复提交 / 并发 / 老数据迁移 / 导入导出往返 / 演示模式 / 移动端 360px / 深色主题 / reduced-motion。
+3. **设计**：给出最小可行方案，明确数据结构变化（直接改 `schemaDDL`，不写迁移兼容）、store 不变量、HTTP 接口、错误码 / 闪信、审计、模板 / JS / CSS、导出导入影响。
+4. **实现**：小步、可审查；代码风格与周围一致；新增函数 / 测试遵循现有命名（行为测试按功能命名，如 `TestAPIReviewFixesAuthAndQueryParams`、`TestSidebarCalendarFutureDatesDisabled`，不再使用版本号命名）。
+5. **逻辑审查**：自查边界与越权——空值 / 不存在 / 非 owner / 未授予 / 已删除 / 重复提交 / 并发 / 旧库与旧数据（不保留兼容层）/ 导入导出往返 / 演示模式 / 移动端 360px / 深色主题 / reduced-motion。
 6. **测试**：按 §5 补齐测试，先跑定向测试，再跑 §4 全量门槛。
 7. **文档**：按 §7 同步文档；发版前不写「已发布」版本记录。
 8. **汇报**：见 §9。
@@ -88,7 +88,7 @@ bash -n install.sh
 - **新功能**：
   - 数据层：新增 store 不变量要有直接测试（正常 + 拒绝路径，含 `errors.Is` 哨兵错误）。
   - HTTP 层：覆盖成功路径、未登录 / 非 owner / 未授予 / 非法参数 / 缺 CSRF / 限流 / 审计 / 错误码与页面提示。
-  - 迁移：新增 `internal/db/migration_vN_test.go`，覆盖老数据典型场景与重复启动幂等。
+  - 数据库结构：直接改 `internal/db` 的单份 `schemaDDL`，由 `schema_test.go` 断言全新库建全表、已有库不被改写；不写迁移代码，也不为新字段补旧数据兼容。
   - 模板：新增 / 修改按钮必须遵守 `buttons_test.go` 的 `TestButtonContentIsIconPlusSingleTextNode`（`.btn` 内为「可选 icon + 单一文本节点」，不得包 `<span>` 或留隐藏图标占位）；新增图标必须在 `web/templates/partials/icons.html` 定义 `<symbol id="i-…">`，空图标不得输出 icon 节点。
   - 静态守卫：重大重构（移除旧字段 / 旧接口 / 旧模板标记 / 旧 CSS 类）要加字符串级静态守卫测试，防止旧实现回流；同时检查 `manifest`、静态模板和 JS 关键分支。
 - 测试必须**确定性**、可并行、用临时目录与 `httptest`，不依赖外网、不依赖系统时间敏感断言（必要时注入时钟 / 容差）。
@@ -119,8 +119,8 @@ bash -n install.sh
 | 新功能 / 行为变化 | `SPEC.md` 对应章节 + §11 变更记录；`README.md` 功能特性；必要时 `docs/API.md` |
 | 限制 / 配额 / 限流 / 上限 | `SPEC.md` §4.2 与 §9、`README.md`「配额与限流」、相关报错文案与测试 |
 | 新增 / 修改接口或错误码 | `SPEC.md` 对应条款、`docs/API.md`（`/api/v1`）、handler 测试、`flashFor` / 错误码测试 |
-| 数据库迁移 | `internal/db/db.go` 追加迁移 + `migration_vN_test.go`；`SPEC.md` 数据模型 / 迁移说明与变更记录 |
-| 导出 / 导入格式 | `SPEC.md` §3.20 与导出说明、`README.md`「备份、恢复与更新」、往返 / 兼容 / 伪造包测试 |
+| 数据库结构 | 直接改 `internal/db/db.go` 的单份 `schemaDDL` + `schema_test.go`；`SPEC.md` 数据模型与变更记录（不写迁移；旧库删 `data/app.db` 重建） |
+| 导出 / 导入格式 | `SPEC.md` §3.20 与导出说明、`README.md`「备份、恢复与更新」、往返 / 伪造包测试（只接受 `jotty-export-v2`） |
 | 后台 / 成员管理 / 审计 | `SPEC.md` §3.10、§4.1、§4.2；`README.md` 后台管理与操作日志；审计测试 |
 | 新增内置图标 | `web/templates/partials/icons.html`、`BadgeIconOptions`（`internal/server/view.go`）及各自标签、静态守卫测试、文档中的数量说明（数量以代码为准，不凭记忆写） |
 | UI / 动效 | `jotty-motion` 技能 + `SPEC.md` 界面条款 + Playwright 双端实拍（reduced-motion、无横向滚动） |
@@ -158,11 +158,11 @@ go build -o jotty ./cmd/jotty
   --site-url http://127.0.0.1:28080 --username admin --password 'Passw0rd!234' --display-name '站长'
 ./jotty serve --data-dir ./data
 
-# 只跑某个版本测试
-go test ./internal/server -run TestV0270 -v -count=1
+# 只跑某类测试（按测试名正则）
+go test ./internal/server -run TestAPIReviewFixes -v -count=1
 
-# 只跑迁移测试
-go test ./internal/db -run TestMigrationV5 -v -count=1
+# 建表 / schema 测试
+go test ./internal/db -count=1
 
 # 查看变更
 git status --short && git diff --stat

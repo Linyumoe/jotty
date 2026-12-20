@@ -1,1 +1,1 @@
-{{define "flash_success"}}{{if .Flash}}<div class="form-alert form-alert--success" role="status">{{icon "check_circle" "icon--sm"}}<span>{{.Flash}}</span></div>{{end}}{{end}}
+{{define "flash_success"}}{{if .Flash}}<div class="form-alert form-alert--{{if eq .FlashKind "error"}}error{{else}}success{{end}}" role="{{if eq .FlashKind "error"}}alert{{else}}status{{end}}">{{if eq .FlashKind "error"}}{{icon "error" "icon--sm"}}{{else}}{{icon "check_circle" "icon--sm"}}{{end}}<span>{{.Flash}}</span></div>{{end}}{{end}}

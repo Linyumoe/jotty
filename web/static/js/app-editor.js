@@ -159,6 +159,31 @@ function positionVisMenu(editor) {
   if (shift) menu.style.left = `${shift}px`;
 }
 
+// v3.38: fixed-position popovers anchored to a toolbar button (more formats /
+// heading level). Opens above the toolbar; flips below when space is short.
+function positionToolbarMenu(menu, anchor) {
+  if (!menu || !anchor || menu.hidden) return;
+  const r = anchor.getBoundingClientRect();
+  const mw = menu.offsetWidth;
+  const mh = menu.offsetHeight;
+  if (!mw || !mh) return;
+  const margin = 12;
+  const gap = 8;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  let left = Math.min(Math.max(margin, r.left), Math.max(margin, vw - mw - margin));
+  let top = r.top - gap - mh;
+  let origin = 'bottom left';
+  if (top < margin) {
+    top = r.bottom + gap;
+    origin = 'top left';
+  }
+  top = Math.min(Math.max(margin, top), Math.max(margin, vh - mh - margin));
+  menu.style.left = `${Math.round(left)}px`;
+  menu.style.top = `${Math.round(top)}px`;
+  menu.style.transformOrigin = origin;
+}
+
 function setTagPopOpen(editor, open) {
   const pop = $('[data-tag-pop]', editor);
   const toggle = $('[data-tag-toggle]', editor);
@@ -386,6 +411,42 @@ function formatCode(ta) {
   dispatchInput(ta);
 }
 
+function formatCodeBlock(ta) {
+  const s = ta.selectionStart;
+  const e = ta.selectionEnd;
+  const selected = ta.value.slice(s, e);
+  const inner = selected || '代码';
+  const pre = s > 0 && ta.value[s - 1] !== '\n' ? '\n' : '';
+  const text = pre + '```\n' + inner + '\n```\n';
+  ta.setRangeText(text, s, e, 'end');
+  const start = s + pre.length + 4;
+  ta.setSelectionRange(start, start + inner.length);
+  ta.focus();
+  dispatchInput(ta);
+}
+
+// v3.38: heading picker — set the line(s) to plain text or H1/H2/H3 directly.
+function applyHeading(ta, level) {
+  const s = ta.selectionStart;
+  const e = ta.selectionEnd;
+  const v = ta.value;
+  let lineStart = v.lastIndexOf('\n', s - 1) + 1;
+  let lineEnd = v.indexOf('\n', e);
+  if (lineEnd === -1) lineEnd = v.length;
+  if (e > s && v[e - 1] === '\n') lineEnd = e - 1;
+  const lines = v.slice(lineStart, lineEnd).split('\n');
+  const out = lines.map((l) => {
+    const bare = l.replace(/^#{1,6}\s+/, '');
+    return level > 0 ? `${'#'.repeat(level)} ${bare}` : bare;
+  }).join('\n');
+  ta.setRangeText(out, lineStart, lineEnd, 'end');
+  ta.setSelectionRange(lineStart, lineStart + out.length);
+  ta.focus();
+  dispatchInput(ta);
+  autosizeTextarea(ta);
+  updateFormatState(ta.closest('[data-editor]'));
+}
+
 function applyFormat(editor, fmt) {
   const ta = $('[data-editor-input]', editor);
   if (!ta) return;
@@ -394,9 +455,10 @@ function applyFormat(editor, fmt) {
     case 'bold': wrapInline(ta, '**', '**', '加粗文字'); break;
     case 'italic': wrapInline(ta, '*', '*', '斜体文字'); break;
     case 'strike': wrapInline(ta, '~~', '~~', '删除线文字'); break;
-    case 'sup': wrapInline(ta, '^', '^', '上标'); break;
-    case 'sub': wrapInline(ta, '~', '~', '下标'); break;
+    case 'sup': case 'superscript': wrapInline(ta, '^', '^', '上标'); break;
+    case 'sub': case 'subscript': wrapInline(ta, '~', '~', '下标'); break;
     case 'code': formatCode(ta); break;
+    case 'codeblock': formatCodeBlock(ta); break;
     case 'link': wrapInline(ta, '[', '](https://)', '链接文字'); break;
     case 'heading': case 'quote': case 'ul': case 'ol': case 'task': prefixLines(ta, fmt); break;
     case 'hr': {
@@ -450,6 +512,21 @@ function updateFormatState(editor) {
   };
   $$('[data-fmt]', editor).forEach((btn) => {
     btn.classList.toggle('is-active', !!states[btn.dataset.fmt]);
+  });
+  const hm = line.match(/^(#{1,6})\s+/);
+  const level = hm ? hm[1].length : 0;
+  $$('[data-heading-btn]', editor).forEach((btn) => {
+    const lvl = $('[data-heading-level]', btn);
+    btn.classList.toggle('is-heading', level > 0);
+    if (lvl) { lvl.hidden = level === 0; lvl.textContent = level ? `H${level}` : ''; }
+    const label = level ? `标题（当前 H${level}）` : '标题';
+    btn.setAttribute('aria-label', label);
+    btn.title = label;
+  });
+  $$('[data-heading-pick]', editor).forEach((item) => {
+    const on = Number(item.dataset.headingPick) === level;
+    item.classList.toggle('is-active', on);
+    item.setAttribute('aria-checked', on ? 'true' : 'false');
   });
 }
 
@@ -1325,8 +1402,47 @@ document.addEventListener('click', (e) => {
     const tabBtn = target.closest('[data-editor-tab]');
     if (tabBtn) { switchEditorTab(editor, tabBtn.dataset.editorTab); return; }
 
+    // v3.38: heading level picker + mobile "more formats" popover
+    const headingBtn = target.closest('[data-heading-btn]');
+    const headingMenu = $('[data-heading-menu]', editor);
+    const tbMoreBtn = target.closest('[data-toolbar-more]');
+    const tbMoreMenu = $('[data-toolbar-more-menu]', editor);
+    if (headingBtn && headingMenu) {
+      const willOpen = headingMenu.hidden;
+      closeAllMenus(headingMenu);
+      headingMenu.hidden = !willOpen;
+      headingBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) { updateFormatState(editor); positionToolbarMenu(headingMenu, headingBtn); }
+      return;
+    }
+    const headingPick = target.closest('[data-heading-pick]');
+    if (headingPick && headingMenu && editor.contains(headingPick)) {
+      const ta = $('[data-editor-input]', editor);
+      if (ta) applyHeading(ta, Number(headingPick.dataset.headingPick) || 0);
+      headingMenu.hidden = true;
+      const hb = $('[data-heading-btn]', editor);
+      if (hb) hb.setAttribute('aria-expanded', 'false');
+      return;
+    }
+    if (tbMoreBtn && tbMoreMenu) {
+      const willOpen = tbMoreMenu.hidden;
+      closeAllMenus(tbMoreMenu);
+      tbMoreMenu.hidden = !willOpen;
+      tbMoreBtn.setAttribute('aria-expanded', willOpen ? 'true' : 'false');
+      if (willOpen) { updateFormatState(editor); positionToolbarMenu(tbMoreMenu, tbMoreBtn); }
+      return;
+    }
     const fmtBtn = target.closest('[data-fmt]');
-    if (fmtBtn) { applyFormat(editor, fmtBtn.dataset.fmt); return; }
+    if (fmtBtn) {
+      applyFormat(editor, fmtBtn.dataset.fmt);
+      const inMore = fmtBtn.closest('[data-toolbar-more-menu]');
+      if (inMore) {
+        inMore.hidden = true;
+        const mb = $('[data-toolbar-more]', editor);
+        if (mb) mb.setAttribute('aria-expanded', 'false');
+      }
+      return;
+    }
 
     // v3.21 #52: image button — local preview + demo toast (M1, max 4).
     if (target.closest('[data-editor-image]')) {
@@ -1398,6 +1514,16 @@ document.addEventListener('click', (e) => {
       const mb = $('[data-editor-more]', editor);
       if (mb) mb.setAttribute('aria-expanded', 'false');
     }
+    if (!target.closest('[data-toolbar-more-menu]') && !target.closest('[data-toolbar-more]') && tbMoreMenu && !tbMoreMenu.hidden) {
+      tbMoreMenu.hidden = true;
+      const tmb = $('[data-toolbar-more]', editor);
+      if (tmb) tmb.setAttribute('aria-expanded', 'false');
+    }
+    if (!target.closest('[data-heading-menu]') && !target.closest('[data-heading-btn]') && headingMenu && !headingMenu.hidden) {
+      headingMenu.hidden = true;
+      const hb2 = $('[data-heading-btn]', editor);
+      if (hb2) hb2.setAttribute('aria-expanded', 'false');
+    }
     return;
   }
 
@@ -1421,19 +1547,37 @@ document.addEventListener('click', (e) => {
       }
     });
   }
+  if (!target.closest('[data-toolbar-more-menu]') && !target.closest('[data-toolbar-more]')) {
+    $$('[data-toolbar-more-menu]').forEach((m) => {
+      if (!m.hidden) {
+        m.hidden = true;
+        const b = m.closest('[data-editor]')?.querySelector('[data-toolbar-more]');
+        if (b) b.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
+  if (!target.closest('[data-heading-menu]') && !target.closest('[data-heading-btn]')) {
+    $$('[data-heading-menu]').forEach((m) => {
+      if (!m.hidden) {
+        m.hidden = true;
+        const b = m.closest('[data-editor]')?.querySelector('[data-heading-btn]');
+        if (b) b.setAttribute('aria-expanded', 'false');
+      }
+    });
+  }
 });
 
 function closeAllMenus(except) {
-  $$('[data-vis-menu], [data-more-menu]').forEach((m) => {
+  $$('[data-vis-menu], [data-more-menu], [data-toolbar-more-menu], [data-heading-menu]').forEach((m) => {
     if (m === except) return;
     if (!m.hidden) {
       m.hidden = true;
       const editor = m.closest('[data-editor]');
       if (editor) {
-        const vb = $('[data-vis-btn]', editor);
-        if (vb) vb.setAttribute('aria-expanded', 'false');
-        const mb = $('[data-editor-more]', editor);
-        if (mb) mb.setAttribute('aria-expanded', 'false');
+        ['[data-vis-btn]', '[data-editor-more]', '[data-toolbar-more]', '[data-heading-btn]'].forEach((sel) => {
+          const b = $(sel, editor);
+          if (b) b.setAttribute('aria-expanded', 'false');
+        });
       }
     }
   });
@@ -1450,4 +1594,43 @@ window.addEventListener('resize', () => {
     const editor = menu.closest('[data-editor]');
     if (editor) positionVisMenu(editor);
   });
+  $$('[data-toolbar-more-menu], [data-heading-menu]').forEach((menu) => {
+    if (menu.hidden) return;
+    const editor = menu.closest('[data-editor]');
+    if (!editor) return;
+    const anchor = menu.matches('[data-heading-menu]') ? $('[data-heading-btn]', editor) : $('[data-toolbar-more]', editor);
+    if (anchor) positionToolbarMenu(menu, anchor);
+  });
+});
+
+/* v3.38: touch devices have no hover — long-press a toolbar button to see its
+   label (the "more formats" menu already shows icon + text labels). */
+let toolbarTipTimer = 0;
+let toolbarTipEl = null;
+function hideToolbarTip() {
+  clearTimeout(toolbarTipTimer);
+  toolbarTipTimer = 0;
+  if (toolbarTipEl) { toolbarTipEl.remove(); toolbarTipEl = null; }
+}
+function showToolbarTip(btn) {
+  const text = btn.getAttribute('aria-label') || btn.getAttribute('title') || '';
+  if (!text) return;
+  hideToolbarTip();
+  toolbarTipEl = el('div', { class: 'toolbar-tip', role: 'tooltip', text });
+  document.body.appendChild(toolbarTipEl);
+  const r = btn.getBoundingClientRect();
+  const tr = toolbarTipEl.getBoundingClientRect();
+  const left = Math.min(Math.max(8, r.left + r.width / 2 - tr.width / 2), window.innerWidth - tr.width - 8);
+  const top = Math.max(8, r.top - tr.height - 8);
+  toolbarTipEl.style.left = `${Math.round(left)}px`;
+  toolbarTipEl.style.top = `${Math.round(top)}px`;
+}
+document.addEventListener('touchstart', (e) => {
+  const btn = e.target instanceof Element ? e.target.closest('[data-toolbar] .tool-btn') : null;
+  if (!btn) { hideToolbarTip(); return; }
+  hideToolbarTip();
+  toolbarTipTimer = setTimeout(() => showToolbarTip(btn), 420);
+}, { passive: true });
+['touchend', 'touchcancel', 'touchmove', 'scroll'].forEach((evt) => {
+  document.addEventListener(evt, hideToolbarTip, { passive: true });
 });

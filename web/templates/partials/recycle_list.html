@@ -25,7 +25,7 @@
   </div>
   {{end}}
 </div>
-<form id="recycle-action-form" action="{{.RecycleAction}}" method="post" hidden>
+<form id="recycle-action-form" action="{{.RecycleAction}}" method="post" hidden data-pjax-form>
   {{template "csrf_field" .}}
   <input type="hidden" name="action" value="">
   <input type="hidden" name="note_id" value="">

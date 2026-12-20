@@ -112,7 +112,7 @@
   </section>
 
   <!-- 隐藏的成员动作表单：JS 填充后提交到 /admin/members/action（真实写库，303 返回并提示） -->
-  <form id="member-action-form" action="/admin/members/action" method="post" hidden>
+  <form id="member-action-form" action="/admin/members/action" method="post" hidden data-pjax-form>
     {{template "csrf_field" .}}
     <input type="hidden" name="action" value="">
     <input type="hidden" name="user_id" value="">
@@ -127,7 +127,7 @@
       <h2 class="section-title" id="member-token-title">{{icon "key" "icon--sm"}}<span>为成员签发 API 令牌</span></h2>
       <span class="muted-text">每个令牌 60 次/小时，仅可选成员可用的作用域</span>
     </div>
-    <form class="form" action="/admin/members/token" method="post" novalidate data-member-token-form>
+    <form class="form" action="/admin/members/token" method="post" novalidate data-member-token-form data-pjax-form>
       {{template "csrf_field" .}}
       <div class="form-row">
         <label class="field field--grow">

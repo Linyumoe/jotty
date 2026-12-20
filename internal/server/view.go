@@ -296,6 +296,7 @@ type PageBase struct {
 	CurrentPath string
 	DemoMode    bool
 	Flash       string
+	FlashKind   string // "success" (default) | "error"
 	AdminTab    string
 	SearchQuery string
 
@@ -968,6 +969,26 @@ type TagCount struct {
 	Count  int
 	Active bool
 	Href   string // v3.12: home filter URL for this tag
+}
+
+// setFlash sets the flash message and its kind from a query code.
+func (b *PageBase) setFlash(code string) {
+	b.Flash = flashFor(code)
+	b.FlashKind = flashKindFor(code)
+}
+
+// flashKindFor classifies a flash query code as "error" or "success".
+func flashKindFor(code string) string {
+	switch code {
+	case "title_taken", "title_limit", "title_invalid", "title_missing", "title_error", "titles_invalid",
+		"badge_taken", "badge_limit", "badge_invalid", "badge_missing", "badge_error", "badge_system", "badges_invalid",
+		"member_quota_invalid", "member_protected", "member_missing", "member_error",
+		"note_missing", "note_trash_missing",
+		"token_name_invalid", "token_scope_invalid", "token_limit", "token_missing", "token_error",
+		"export_failed", "import_missing", "import_too_large", "import_invalid", "import_failed":
+		return "error"
+	}
+	return "success"
 }
 
 // flashFor maps query codes to user-facing messages.

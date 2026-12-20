@@ -76,7 +76,7 @@ func TestV0205TemplatePartialsWired(t *testing.T) {
 		t.Fatalf("partials/csrf.html must define csrf_field with the hidden input")
 	}
 	flash := readTemplate(t, "partials/flash.html")
-	for _, want := range []string{`define "flash_success"`, `form-alert--success`, `{{.Flash}}`} {
+	for _, want := range []string{`define "flash_success"`, `form-alert--`, `FlashKind`, `{{.Flash}}`} {
 		if !strings.Contains(flash, want) {
 			t.Fatalf("partials/flash.html missing %q", want)
 		}

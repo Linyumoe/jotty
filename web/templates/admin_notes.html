@@ -27,7 +27,7 @@
     {{end}}
   </div>
 
-  <form id="admin-note-action-form" action="/admin/notes/action" method="post" hidden>
+  <form id="admin-note-action-form" action="/admin/notes/action" method="post" hidden data-pjax-form>
     {{template "csrf_field" .}}
     <input type="hidden" name="action" value="">
     <input type="hidden" name="note_id" value="">

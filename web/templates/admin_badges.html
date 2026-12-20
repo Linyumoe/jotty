@@ -124,7 +124,7 @@
     </div>
   </dialog>
 
-  <form id="badge-action-form" action="/admin/badges/action" method="post" hidden>
+  <form id="badge-action-form" action="/admin/badges/action" method="post" hidden data-pjax-form>
     {{template "csrf_field" .}}
     <input type="hidden" name="action" value="">
     <input type="hidden" name="id" value="">

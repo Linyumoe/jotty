@@ -347,7 +347,7 @@ func normalizeHostNoScheme(u string) string {
 func (a *App) buildAdminSite(r *http.Request, ok string, errs map[string]string) *AdminSitePage {
 	st := a.Settings()
 	b := a.newBase(r, "admin_site", "站点设置", "admin")
-	b.Flash = flashFor(ok)
+	b.setFlash(ok)
 	b.AdminTab = "site"
 	if errs == nil {
 		errs = map[string]string{}
@@ -505,7 +505,7 @@ var hexColorRe = regexp.MustCompile(`^#[0-9a-fA-F]{6}$`)
 func (a *App) buildAdminAppearance(r *http.Request, ok string, errs map[string]string) *AdminAppearancePage {
 	st := a.Settings()
 	b := a.newBase(r, "admin_appearance", "外观设置", "admin")
-	b.Flash = flashFor(ok)
+	b.setFlash(ok)
 	b.AdminTab = "appearance"
 	if errs == nil {
 		errs = map[string]string{}
@@ -570,7 +570,7 @@ type AdminStoragePage struct {
 func (a *App) buildAdminStorage(r *http.Request, ok string, errs map[string]string) *AdminStoragePage {
 	st := a.Settings()
 	b := a.newBase(r, "admin_storage", "存储设置", "admin")
-	b.Flash = flashFor(ok)
+	b.setFlash(ok)
 	b.AdminTab = "storage"
 	if errs == nil {
 		errs = map[string]string{}
@@ -677,7 +677,7 @@ type AdminMembersPage struct {
 func (a *App) buildAdminMembers(r *http.Request, ok, q string) *AdminMembersPage {
 	loc := a.loc
 	b := a.newBase(r, "admin_members", "成员管理", "admin")
-	b.Flash = flashFor(ok)
+	b.setFlash(ok)
 	b.AdminTab = "members"
 	st := a.Settings()
 	defaultQuota := store.SettingInt64(st, "default_user_quota_bytes", 209715200)
@@ -856,7 +856,7 @@ type AdminTitlesPage struct {
 func (a *App) buildAdminTitles(r *http.Request, ok string) *AdminTitlesPage {
 	loc := a.loc
 	b := a.newBase(r, "admin_titles", "头衔管理", "admin")
-	b.Flash = flashFor(ok)
+	b.setFlash(ok)
 	b.AdminTab = "titles"
 	var rows []TitleRow
 	if stats, err := store.ListTitlesWithStats(r.Context(), a.DB()); err == nil {
@@ -899,7 +899,7 @@ func (a *App) handleAdminTitles(w http.ResponseWriter, r *http.Request) {
 func (a *App) buildAdminBadges(r *http.Request, ok string) *AdminBadgesPage {
 	loc := a.loc
 	b := a.newBase(r, "admin_badges", "徽标管理", "admin")
-	b.Flash = flashFor(ok)
+	b.setFlash(ok)
 	b.AdminTab = "badges"
 	var rows []BadgeRow
 	if stats, err := store.ListBadgesWithStats(r.Context(), a.DB()); err == nil {
@@ -1026,7 +1026,7 @@ func (a *App) handleAdminExport(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 	page.AdminTab = "export"
-	page.Flash = flashFor(okCode)
+	page.setFlash(okCode)
 	a.render(w, r, "admin_export", http.StatusOK, page)
 }
 
@@ -1115,7 +1115,7 @@ func (a *App) buildAdminSystem(r *http.Request, ok string) *AdminSystemPage {
 		AppURL:       a.appURL(),
 	}
 	page.AdminTab = "system"
-	page.Flash = flashFor(ok)
+	page.setFlash(ok)
 	return page
 }
 

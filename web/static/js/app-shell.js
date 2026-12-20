@@ -121,6 +121,9 @@ const noteTriggerForPanel = (panel) =>
 
 function portalNoteMenus(root = document) {
   $$('[data-note-menu]', root).forEach((panel) => {
+    // v3.38: an earlier iteration may have removed this panel as the stale copy
+    // (same id as the freshly morphed card menu); skip detached nodes.
+    if (!panel.isConnected) return;
     if (panel.parentElement === document.body) return;
     // pjax DOM morph can re-insert a card's menu from the new document while a
     // previously portaled copy with the same id still sits under <body>. Drop
@@ -134,7 +137,8 @@ function portalNoteMenus(root = document) {
     const card = panel.closest('.note-card');
     if (card && card.dataset.noteId) panel.dataset.cardId = card.dataset.noteId;
     // Keep the trigger→panel link intact via aria-controls after the move.
-    const trigger = $('[data-note-more]', panel.parentElement);
+    const parent = panel.parentElement;
+    const trigger = parent ? $('[data-note-more]', parent) : null;
     if (trigger && panel.id) trigger.setAttribute('aria-controls', panel.id);
     document.body.appendChild(panel);
   });

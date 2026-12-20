@@ -398,25 +398,19 @@ type SettingsPage struct {
 func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]string, vals map[string]string) *SettingsPage {
 	viewer := viewerFromCtx(r)
 	b := a.newBase(r, "settings", "账户设置", "")
-	b.Flash = flashFor(okCode)
+	b.setFlash(okCode)
 	if errs == nil {
 		errs = map[string]string{}
 	}
 	if vals == nil {
 		vals = map[string]string{}
 	}
-	flashKind := "success"
-	switch okCode {
-	case "token_name_invalid", "token_limit", "token_missing", "token_error", "token_scope_invalid",
-		"badge_invalid", "badge_limit", "badge_missing", "badge_error", "badges_invalid":
-		flashKind = "error"
-	}
 	page := &SettingsPage{
 		PageBase:  b,
 		Errors:    errs,
 		Values:    vals,
 		Force:     r.URL.Query().Get("force") == "1",
-		FlashKind: flashKind,
+		FlashKind: b.FlashKind,
 	}
 	if viewer != nil {
 		page.QuotaBytes = viewer.QuotaBytes

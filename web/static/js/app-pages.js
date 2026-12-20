@@ -358,6 +358,23 @@ function refreshAllAvatars(url) {
 /* ==========================================================================
    Admin pages
    ========================================================================== */
+// v3.38: hidden action forms (member / title / badge / recycle / token revoke)
+// go through pjax's form mode so the page updates in place without a reload.
+function pjaxSubmitForm(form) {
+  if (!form || !window.JottyPjax || typeof window.JottyPjax.navigate !== 'function') return false;
+  const action = form.getAttribute('action') || location.href;
+  let url;
+  try { url = new URL(action, location.href); } catch (e) { return false; }
+  if (url.origin !== location.origin) return false;
+  const body = new URLSearchParams();
+  new FormData(form).forEach((v, k) => { if (typeof v === 'string') body.append(k, v); });
+  if (typeof notePjaxFormSubmit === 'function') notePjaxFormSubmit();
+  window.JottyPjax.navigate(new URL(url.pathname + url.search, location.origin), {
+    mode: 'form', method: 'POST', body: body.toString(), formEl: form, transition: { type: 'fade' },
+  });
+  return true;
+}
+
 function submitHiddenForm(formId, values) {
   const form = document.getElementById(formId);
   if (!form) return;
@@ -371,6 +388,7 @@ function submitHiddenForm(formId, values) {
     }
     input.value = v === null || v === undefined ? '' : String(v);
   }
+  if (pjaxSubmitForm(form)) return;
   form.submit();
 }
 
@@ -967,8 +985,8 @@ function initSettingsTokens() {
       setError(false);
     });
   }
-  // pjax 从令牌创建/吊销重定向回到设置页后，Flash 提示同样已在服务端渲染；
-  // 这里只负责空名称的即时校验，避免只刷新一次没有反馈。
+  // v3.38: 令牌创建/吊销表单走 pjax 表单模式，保存后由服务端片段原地更新并弹 Toast；
+  // 这里只负责空名称的即时校验，避免无效提交。
   const list = $('[data-token-list]');
   const revokeForm = document.getElementById('token-revoke-form');
   if (list && bindOnce(list, 'TokenList')) {
@@ -984,7 +1002,7 @@ function initSettingsTokens() {
       });
       if (!ok) return;
       revokeForm.action = '/settings/tokens/' + encodeURIComponent(btn.dataset.tokenRevoke) + '/revoke';
-      revokeForm.submit();
+      if (!pjaxSubmitForm(revokeForm)) revokeForm.submit();
     });
   }
   const copyBtn = $('[data-copy-token]');

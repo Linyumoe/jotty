@@ -734,6 +734,7 @@
     if (method !== 'post') return;
     if (!form.hasAttribute('data-pjax-form')) return;
     e.preventDefault();
+    form.setAttribute('data-jotty-submitting', '1');
     var fd = new FormData(form);
     if (e.submitter && e.submitter.name) fd.append(e.submitter.name, e.submitter.value || '');
     var body = new URLSearchParams();

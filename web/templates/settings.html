@@ -45,7 +45,7 @@
       </div>
     </div>
 
-    <form class="form form--inline" action="/settings/profile" method="post" novalidate>
+    <form class="form form--inline" action="/settings/profile" method="post" novalidate data-pjax-form>
       {{template "csrf_field" .}}
       <label class="field field--grow">
         <span class="field__label">显示名 <em>1–40 字符，留空则使用用户名</em></span>
@@ -59,7 +59,7 @@
   <section class="settings-card surface-card" aria-labelledby="set-username">
     <h2 class="section-title" id="set-username">{{icon "key" "icon--sm"}}<span>用户名</span></h2>
     <p class="muted-text">用于登录与主页地址 <code>/u/{{.Viewer.Username}}</code>，修改需验证当前密码。</p>
-    <form class="form" action="/settings/username" method="post" novalidate>
+    <form class="form" action="/settings/username" method="post" novalidate data-pjax-form>
       {{template "csrf_field" .}}
       <div class="form-row">
         <label class="field field--grow">
@@ -81,7 +81,7 @@
     <h2 class="section-title" id="set-password">{{icon "lock" "icon--sm"}}<span>修改密码</span></h2>
     <p class="muted-text">修改后其他设备会自动退出登录。</p>
     {{if index .Errors "password"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "password"}}</span></div>{{end}}
-    <form class="form" action="/settings/password" method="post" novalidate>
+    <form class="form" action="/settings/password" method="post" novalidate data-pjax-form>
       {{template "csrf_field" .}}
       <div class="form-row">
         <label class="field field--grow">
@@ -169,7 +169,7 @@
       <button type="button" class="icon-btn icon-btn--tonal" data-copy-token="{{.NewToken}}" aria-label="复制令牌" title="复制令牌">{{icon "copy"}}</button>
     </div>
     {{end}}
-    <form class="form form--inline" action="/settings/tokens" method="post" novalidate data-token-form>
+    <form class="form form--inline" action="/settings/tokens" method="post" novalidate data-token-form data-pjax-form>
       {{template "csrf_field" .}}
       <label class="field field--grow">
         <span class="field__label">新令牌名称 <em>1–40 字符</em></span>
@@ -211,7 +211,7 @@
     {{else}}
     <p class="muted-text">还没有创建过 API 令牌。</p>
     {{end}}
-    <form id="token-revoke-form" action="/settings/tokens/0/revoke" method="post" hidden>
+    <form id="token-revoke-form" action="/settings/tokens/0/revoke" method="post" hidden data-pjax-form>
       {{template "csrf_field" .}}
     </form>
   </section>

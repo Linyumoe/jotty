@@ -267,11 +267,138 @@ function init() {
 /* ---------- pjax integration (SPEC 3.17) ----------
    Shell-level modules above stay bound once; page-level modules re-init after
    each region swap. boot is refreshed from the new #jotty-boot payload. */
+
+/* v3.38: settings / admin form saves go through pjax too. Remember where the
+   user was so a same-page save keeps its scroll position, mark the submit
+   button busy while the request is in flight, and mirror server-rendered
+   values + shell identity back after the swap. */
+let pjaxFormState = null;
+function notePjaxFormSubmit() {
+  pjaxFormState = { path: location.pathname, scroll: window.scrollY || window.pageYOffset || 0 };
+}
+
+function restorePjaxBusy() {
+  $$('[data-jotty-busy]').forEach((b) => {
+    b.disabled = false;
+    b.classList.remove('is-busy');
+    b.removeAttribute('aria-busy');
+    b.removeAttribute('data-jotty-busy');
+  });
+  $$('[data-jotty-submitting]').forEach((f) => f.removeAttribute('data-jotty-submitting'));
+}
+
+// Registered after pjax.js, so its document submit listener has already run
+// and marked the form when the submission is really going through pjax.
+document.addEventListener('submit', (e) => {
+  const form = e.target;
+  if (!(form instanceof HTMLFormElement) || !form.hasAttribute('data-jotty-submitting')) return;
+  notePjaxFormSubmit();
+  const btn = e.submitter || form.querySelector('button[type="submit"], input[type="submit"]');
+  if (!btn) return;
+  btn.classList.add('is-busy');
+  btn.setAttribute('aria-busy', 'true');
+  btn.setAttribute('data-jotty-busy', '1');
+  btn.disabled = true;
+});
+
+// Shell-level identity area lives outside [data-pjax]; mirror display name,
+// username, avatar, title and badge from the freshly rendered document.
+function syncSidebarAvatar(cur, next) {
+  if (!cur || !next) return;
+  const cls = next.getAttribute('class') || '';
+  if (cur.getAttribute('class') !== cls) cur.setAttribute('class', cls);
+  const style = next.getAttribute('style') || '';
+  if (style) cur.setAttribute('style', style);
+  else cur.removeAttribute('style');
+  const curImg = $('.avatar__img', cur);
+  const nextImg = $('.avatar__img', next);
+  if (nextImg) {
+    if (!curImg) cur.insertBefore(nextImg.cloneNode(true), cur.firstChild);
+    else if (curImg.getAttribute('src') !== nextImg.getAttribute('src')) curImg.setAttribute('src', nextImg.getAttribute('src'));
+  } else if (curImg) curImg.remove();
+  const curInit = $('.avatar__initial', cur);
+  const nextInit = $('.avatar__initial', next);
+  if (curInit && nextInit && curInit.textContent !== nextInit.textContent) curInit.textContent = nextInit.textContent;
+}
+
+function syncSidebarFoot(doc) {
+  const cur = $('.sidebar__foot');
+  const next = doc && $('.sidebar__foot', doc);
+  if (!cur || !next) return;
+  const row = $('[data-avatar-toggle]', cur);
+  const nrow = $('[data-avatar-toggle]', next);
+  if (row && nrow) {
+    if (nrow.getAttribute('aria-label')) row.setAttribute('aria-label', nrow.getAttribute('aria-label'));
+    const nm = $('.identity-row__name', cur);
+    const nnm = $('.identity-row__name', next);
+    if (nm && nnm && nm.textContent !== nnm.textContent) nm.textContent = nnm.textContent;
+    syncSidebarAvatar($('.avatar', row), $('.avatar', nrow));
+  }
+  const panel = $('[data-avatar-panel]', cur);
+  const npanel = $('[data-avatar-panel]', next);
+  if (!panel || !npanel) return;
+  syncSidebarAvatar($('.avatar-menu__head .avatar', panel), $('.avatar-menu__head .avatar', npanel));
+  const disp = $('.avatar-menu__display', panel);
+  const ndisp = $('.avatar-menu__display', npanel);
+  if (disp && ndisp && disp.textContent !== ndisp.textContent) disp.textContent = ndisp.textContent;
+  const handle = $('.avatar-menu__handle', panel);
+  const nhandle = $('.avatar-menu__handle', npanel);
+  if (handle && nhandle && handle.textContent !== nhandle.textContent) handle.textContent = nhandle.textContent;
+  ['[data-menu-title]', '[data-menu-badge]'].forEach((sel) => {
+    const slot = $(sel, panel);
+    const nslot = $(sel, npanel);
+    if (!slot || !nslot) return;
+    if (slot.innerHTML !== nslot.innerHTML) slot.innerHTML = nslot.innerHTML;
+    slot.hidden = nslot.hidden;
+  });
+}
+
+// Form POSTs replace/keep DOM nodes through morph, which intentionally keeps
+// dirty inputs (so pjax GET navigation never wipes typing). After a form save
+// the server-rendered values must win instead — same result as a hard reload.
+function syncFormValuesFromDoc(doc) {
+  const cur = $('[data-pjax]');
+  const next = doc && $('[data-pjax]', doc);
+  if (!cur || !next) return;
+  const curForms = $$('form', cur);
+  const nextForms = $$('form', next);
+  curForms.forEach((f, i) => {
+    const nf = nextForms[i];
+    if (!nf) return;
+    // Drop hidden inputs that only existed for a previous programmatic submit
+    // (submitHiddenForm appends action payload fields); keep the server's set.
+    const nextHidden = $$('input[type="hidden"]', nf).map((n) => n.getAttribute('name'));
+    $$('input[type="hidden"]', f).forEach((el) => {
+      const n = el.getAttribute('name');
+      if (n && nextHidden.indexOf(n) === -1) el.remove();
+    });
+    const nextEls = $$('input, textarea, select', nf);
+    $$('input, textarea, select', f).forEach((el) => {
+      const name = el.getAttribute('name');
+      if (!name || el.type === 'hidden' || el.type === 'file') return;
+      const picky = el.type === 'checkbox' || el.type === 'radio';
+      const nel = nextEls.find((n) => n.getAttribute('name') === name && n.type === el.type && (!picky || n.value === el.value));
+      if (!nel) return;
+      if (picky) {
+        if (el.checked !== nel.checked) el.checked = nel.checked;
+        if (el.disabled !== nel.disabled) el.disabled = nel.disabled;
+        return;
+      }
+      if (el.tagName === 'SELECT') {
+        if (el.value !== nel.value) el.value = nel.value;
+        return;
+      }
+      if (el.value !== nel.value) el.value = nel.value;
+    });
+  });
+}
+
 document.addEventListener('jotty:pjax-before-swap', () => {
   try { closeLightbox(); } catch (e) { /* ignore */ }
   if (openReactionPicker) closeReactionPicker();
   closeNoteMenus();
   closeAllMenus();
+  if (typeof hideToolbarTip === 'function') hideToolbarTip();
   hideAllTagSuggest();
   // Navigation replaces the timeline: drop any in-flight batch request so a
   // stale response can never append to the next page's timeline.
@@ -284,7 +411,23 @@ document.addEventListener('jotty:pjax-before-swap', () => {
   if (timelineState.observer) { timelineState.observer.disconnect(); timelineState.observer = null; }
 });
 
-document.addEventListener('jotty:pjax-after', () => {
+document.addEventListener('jotty:pjax-after', (e) => {
+  const detail = (e && e.detail) || {};
+  restorePjaxBusy();
+  if (detail.mode === 'form') {
+    syncFormValuesFromDoc(detail.doc);
+    if (pjaxFormState && pjaxFormState.path === location.pathname) {
+      const y = pjaxFormState.scroll;
+      try { window.scrollTo(0, y); } catch (err) { /* ignore */ }
+      try { history.replaceState(Object.assign({}, history.state || {}, { __pjaxScroll: y }), '', location.href); } catch (err) { /* ignore */ }
+    }
+    pjaxFormState = null;
+    if (detail.doc && !detail.doc.querySelector('.form-alert--success')) {
+      const errEl = detail.doc.querySelector('.form-alert--error, .field__error');
+      const msg = errEl ? (errEl.textContent || '').replace(/\s+/g, ' ').trim() : '';
+      if (msg) toast(msg, 'error');
+    }
+  }
   // A pjax-swapped page must not leave the mobile drawer covering it.
   closeSidebarDrawer();
   try {
@@ -319,6 +462,7 @@ document.addEventListener('jotty:pjax-after', () => {
       }
     }
   } catch (e) { /* ignore */ }
+  syncSidebarFoot(detail.doc);
   initEditors();
   initReactions();
   initCompose();

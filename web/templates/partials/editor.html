@@ -33,22 +33,41 @@
     <div class="toolbar" role="toolbar" aria-label="格式工具栏" data-toolbar>
       <button type="button" class="tool-btn" data-fmt="bold" aria-label="加粗" title="加粗 (Ctrl+B)">{{icon "format_bold"}}</button>
       <button type="button" class="tool-btn" data-fmt="italic" aria-label="斜体" title="斜体 (Ctrl+I)">{{icon "format_italic"}}</button>
-      <button type="button" class="tool-btn" data-fmt="strike" aria-label="删除线" title="删除线">{{icon "format_strikethrough"}}</button>
+      <button type="button" class="tool-btn tool-btn--sec" data-fmt="strike" aria-label="删除线" title="删除线">{{icon "format_strikethrough"}}</button>
       <span class="toolbar__sep" aria-hidden="true"></span>
-      <button type="button" class="tool-btn" data-fmt="heading" aria-label="标题" title="标题（H2 → H3 → 取消）">{{icon "title"}}</button>
-      <button type="button" class="tool-btn" data-fmt="superscript" aria-label="上标" title="上标">{{icon "superscript"}}</button>
-      <button type="button" class="tool-btn" data-fmt="subscript" aria-label="下标" title="下标">{{icon "subscript"}}</button>
+      <button type="button" class="tool-btn tool-btn--heading" data-fmt="heading" data-heading-btn aria-haspopup="menu" aria-expanded="false" aria-label="标题" title="标题">{{icon "title"}}<span class="tool-btn__level" data-heading-level hidden></span></button>
+      <button type="button" class="tool-btn tool-btn--sec" data-fmt="sup" aria-label="上标" title="上标">{{icon "superscript"}}</button>
+      <button type="button" class="tool-btn tool-btn--sec" data-fmt="sub" aria-label="下标" title="下标">{{icon "subscript"}}</button>
       <span class="toolbar__sep" aria-hidden="true"></span>
       <button type="button" class="tool-btn" data-fmt="quote" aria-label="引用" title="引用">{{icon "format_quote"}}</button>
-      <button type="button" class="tool-btn" data-fmt="code" aria-label="代码" title="代码">{{icon "code"}}</button>
-      <button type="button" class="tool-btn" data-fmt="link" aria-label="链接" title="链接">{{icon "link"}}</button>
-      <span class="toolbar__sep" aria-hidden="true"></span>
-      <button type="button" class="tool-btn" data-fmt="ul" aria-label="无序列表" title="无序列表">{{icon "format_list_bulleted"}}</button>
-      <button type="button" class="tool-btn" data-fmt="ol" aria-label="有序列表" title="有序列表">{{icon "format_list_numbered"}}</button>
-      <button type="button" class="tool-btn" data-fmt="task" aria-label="任务清单" title="任务清单">{{icon "checklist"}}</button>
-      <span class="toolbar__sep" aria-hidden="true"></span>
-      <button type="button" class="tool-btn" data-fmt="hr" aria-label="分割线" title="分割线">{{icon "horizontal_rule"}}</button>
-      <button type="button" class="tool-btn" data-fmt="table" aria-label="表格" title="表格">{{icon "table"}}</button>
+      <button type="button" class="tool-btn" data-fmt="code" aria-label="行内代码" title="行内代码">{{icon "code"}}</button>
+      <button type="button" class="tool-btn" data-fmt="codeblock" aria-label="代码块" title="代码块">{{icon "code_blocks"}}</button>
+      <button type="button" class="tool-btn tool-btn--sec" data-fmt="link" aria-label="链接" title="链接">{{icon "link"}}</button>
+      <span class="toolbar__sep toolbar__sep--sec" aria-hidden="true"></span>
+      <button type="button" class="tool-btn tool-btn--sec" data-fmt="ul" aria-label="无序列表" title="无序列表">{{icon "format_list_bulleted"}}</button>
+      <button type="button" class="tool-btn tool-btn--sec" data-fmt="ol" aria-label="有序列表" title="有序列表">{{icon "format_list_numbered"}}</button>
+      <button type="button" class="tool-btn tool-btn--sec" data-fmt="task" aria-label="任务清单" title="任务清单">{{icon "checklist"}}</button>
+      <span class="toolbar__sep toolbar__sep--sec" aria-hidden="true"></span>
+      <button type="button" class="tool-btn tool-btn--sec" data-fmt="hr" aria-label="分割线" title="分割线">{{icon "horizontal_rule"}}</button>
+      <button type="button" class="tool-btn tool-btn--sec" data-fmt="table" aria-label="表格" title="表格">{{icon "table"}}</button>
+      <button type="button" class="tool-btn toolbar__more-btn" data-toolbar-more aria-haspopup="menu" aria-expanded="false" aria-label="更多格式" title="更多格式">{{icon "more_horiz"}}</button>
+    </div>
+    <div class="menu toolbar-more" data-toolbar-more-menu role="menu" aria-label="更多格式" hidden>
+      <button type="button" class="menu__item toolbar-more__item" data-fmt="strike" role="menuitem">{{icon "format_strikethrough" "icon--sm"}}<span class="menu__title">删除线</span></button>
+      <button type="button" class="menu__item toolbar-more__item" data-fmt="sup" role="menuitem">{{icon "superscript" "icon--sm"}}<span class="menu__title">上标</span></button>
+      <button type="button" class="menu__item toolbar-more__item" data-fmt="sub" role="menuitem">{{icon "subscript" "icon--sm"}}<span class="menu__title">下标</span></button>
+      <button type="button" class="menu__item toolbar-more__item" data-fmt="link" role="menuitem">{{icon "link" "icon--sm"}}<span class="menu__title">链接</span></button>
+      <button type="button" class="menu__item toolbar-more__item" data-fmt="ul" role="menuitem">{{icon "format_list_bulleted" "icon--sm"}}<span class="menu__title">无序列表</span></button>
+      <button type="button" class="menu__item toolbar-more__item" data-fmt="ol" role="menuitem">{{icon "format_list_numbered" "icon--sm"}}<span class="menu__title">有序列表</span></button>
+      <button type="button" class="menu__item toolbar-more__item" data-fmt="task" role="menuitem">{{icon "checklist" "icon--sm"}}<span class="menu__title">任务清单</span></button>
+      <button type="button" class="menu__item toolbar-more__item" data-fmt="hr" role="menuitem">{{icon "horizontal_rule" "icon--sm"}}<span class="menu__title">分割线</span></button>
+      <button type="button" class="menu__item toolbar-more__item" data-fmt="table" role="menuitem">{{icon "table" "icon--sm"}}<span class="menu__title">表格</span></button>
+    </div>
+    <div class="menu heading-menu" data-heading-menu role="menu" aria-label="标题级别" hidden>
+      <button type="button" class="menu__item heading-menu__item" data-heading-pick="0" role="menuitemradio" aria-checked="false"><span class="menu__title">正文</span></button>
+      <button type="button" class="menu__item heading-menu__item" data-heading-pick="1" role="menuitemradio" aria-checked="false"><span class="menu__title heading-menu__h1">标题 1</span></button>
+      <button type="button" class="menu__item heading-menu__item" data-heading-pick="2" role="menuitemradio" aria-checked="false"><span class="menu__title heading-menu__h2">标题 2</span></button>
+      <button type="button" class="menu__item heading-menu__item" data-heading-pick="3" role="menuitemradio" aria-checked="false"><span class="menu__title heading-menu__h3">标题 3</span></button>
     </div>
     {{/* v3.22 #48/#53: full-width bottom row. Left = image button (icon +
          optional 图片 text); right = 可见性 → 发布 pinned to the right edge,

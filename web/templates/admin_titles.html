@@ -117,7 +117,7 @@
     </div>
   </dialog>
 
-  <form id="title-action-form" action="/admin/titles/action" method="post" hidden>
+  <form id="title-action-form" action="/admin/titles/action" method="post" hidden data-pjax-form>
     {{template "csrf_field" .}}
     <input type="hidden" name="action" value="">
     <input type="hidden" name="id" value="">

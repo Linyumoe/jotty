@@ -404,10 +404,10 @@ cmd_install() {
   run_group="$(id -gn "$RUN_USER" 2>/dev/null || echo "$RUN_USER")"
   RUN_GROUP="$run_group"
 
-  # 目录与权限
+  # 目录与权限（v3.43：程序目录对服务用户组可写，供后台一键更新原子替换二进制）
   mkdir -p "$APP_DIR" "$DATA_DIR" "$BACKUP_DIR"
-  chmod 0755 "$APP_DIR"
-  chown root:root "$APP_DIR"
+  chmod 0775 "$APP_DIR"
+  chown root:"${RUN_GROUP}" "$APP_DIR"
   chown -R "${RUN_USER}:${RUN_GROUP}" "$DATA_DIR"
   chmod 0700 "$DATA_DIR" "$BACKUP_DIR"
   chown root:root "$BACKUP_DIR"
@@ -495,6 +495,11 @@ cmd_update() {
     err "尚未安装 Jotty，请先执行安装。"
     return 1
   fi
+  # v3.43: 让后台「一键更新」可以在服务用户身份下原子替换二进制。
+  local run_group
+  run_group="$(id -gn "$RUN_USER" 2>/dev/null || echo "$RUN_GROUP")"
+  chown root:"${run_group}" "$APP_DIR" 2>/dev/null || true
+  chmod 0775 "$APP_DIR" 2>/dev/null || true
   local arch
   if ! arch="$(detect_arch)"; then
     err "不支持的 CPU 架构：$(uname -m 2>/dev/null || echo unknown)。"

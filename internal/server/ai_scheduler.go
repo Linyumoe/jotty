@@ -1,0 +1,450 @@
+package server
+
+import (
+	"context"
+	"database/sql"
+	"encoding/json"
+	"errors"
+	"fmt"
+	"math/rand"
+	"strings"
+	"time"
+
+	"github.com/Linyumoe/jotty/internal/ai"
+	"github.com/Linyumoe/jotty/internal/db"
+	"github.com/Linyumoe/jotty/internal/store"
+)
+
+// aiJob describes one generation request: what the persona should write and
+// the bounded cue material that goes with it.
+type aiJob struct {
+	Action    string // post | comment | reply
+	CueKind   string // card | memo | free | reply | manual
+	MemoID    int64
+	CommentID int64 // cause comment id (for reply bookkeeping)
+	ParentID  int64 // reply parent (top-level root comment id, 0 for comment/post)
+	Task      string
+	Material  string
+}
+
+func personaName(p *store.AIPersona) string {
+	if strings.TrimSpace(p.DisplayName) != "" {
+		return p.DisplayName
+	}
+	return p.Username
+}
+
+func excerptRunes(s string, n int) string {
+	s = strings.Join(strings.Fields(strings.TrimSpace(s)), " ")
+	return truncateRunes(s, n)
+}
+
+// startAIScheduler launches the minute-granularity scheduler ticker. It is
+// started from App.Start and stopped in Shutdown; tests that never call Start
+// are unaffected.
+func (a *App) startAIScheduler() {
+	a.aiStop = make(chan struct{})
+	a.aiDone = make(chan struct{})
+	stop := a.aiStop
+	done := a.aiDone
+	go func() {
+		defer close(done)
+		t := time.NewTicker(time.Minute)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				a.aiMaybeScheduled(time.Now())
+			}
+		}
+	}()
+}
+
+func (a *App) stopAIScheduler() {
+	if a.aiStop == nil {
+		return
+	}
+	select {
+	case <-a.aiStop:
+	default:
+		close(a.aiStop)
+	}
+	if a.aiDone != nil {
+		select {
+		case <-a.aiDone:
+		case <-time.After(3 * time.Second):
+		}
+	}
+	a.aiStop = nil
+	a.aiDone = nil
+}
+
+// aiMaybeScheduled runs one automatic round when the tick interval elapsed.
+func (a *App) aiMaybeScheduled(now time.Time) {
+	if a.DB() == nil || !a.Installed() {
+		return
+	}
+	st := a.Settings()
+	if !store.SettingBool(st, "ai_enabled") {
+		return
+	}
+	tick := store.SettingInt(st, "ai_tick_minutes", 30)
+	if tick < 1 {
+		tick = 30
+	}
+	a.aiMu.Lock()
+	last := a.aiLastTick
+	if !last.IsZero() && now.Sub(last) < time.Duration(tick)*time.Minute {
+		a.aiMu.Unlock()
+		return
+	}
+	a.aiLastTick = now
+	a.aiMu.Unlock()
+
+	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
+	defer cancel()
+	if outcome, msg, err := a.runAIRound(ctx, "auto", 0); err != nil {
+		if outcome != "busy" {
+			fmt.Printf("jotty: AI 自动轮次失败: %s (%v)\n", msg, err)
+		}
+	}
+}
+
+func startOfAIDay(now time.Time, loc *time.Location) string {
+	t := now.In(loc)
+	return time.Date(t.Year(), t.Month(), t.Day(), 0, 0, 0, 0, loc).UTC().Format(db.TimeLayout)
+}
+
+// parseAIOutput decodes the strict JSON persona reply, tolerating code fences
+// and falling back to raw text when a model ignores the JSON instruction.
+func parseAIOutput(raw string, maxRunes int) (text, sticker string, err error) {
+	trim := strings.TrimSpace(raw)
+	if strings.HasPrefix(trim, "```") {
+		if i := strings.Index(trim, "\n"); i >= 0 {
+			trim = trim[i+1:]
+		}
+		trim = strings.TrimSpace(trim)
+		trim = strings.TrimSuffix(trim, "```")
+		trim = strings.TrimSpace(trim)
+	}
+	if i, j := strings.Index(trim, "{"), strings.LastIndex(trim, "}"); i >= 0 && j > i {
+		var obj struct {
+			Text    string `json:"text"`
+			Sticker string `json:"sticker"`
+		}
+		if jerr := json.Unmarshal([]byte(trim[i:j+1]), &obj); jerr == nil {
+			text, sticker = obj.Text, obj.Sticker
+		}
+	}
+	text = strings.TrimSpace(text)
+	if text == "" && !strings.HasPrefix(trim, "{") {
+		text = trim
+	}
+	if text == "" {
+		return "", "", errors.New("模型未返回可用内容")
+	}
+	if maxRunes > 0 {
+		text = truncateRunes(text, maxRunes)
+	}
+	if !ai.ValidSticker(sticker) {
+		sticker = ""
+	}
+	return text, sticker, nil
+}
+
+func (a *App) aiSystemPrompt(p *store.AIPersona) string {
+	var b strings.Builder
+	fmt.Fprintf(&b, "你是「%s」（@%s），一个个人小记站点里的常驻角色。请始终以第一人称、按下面的人设说话；不要提到自己是模型，不要复述本提示。\n\n", personaName(p), p.Username)
+	b.WriteString("【人设】\n")
+	b.WriteString(strings.TrimSpace(p.Prompt))
+	b.WriteString("\n\n【输出格式】只输出一个 JSON 对象，不要代码块、不要额外解释：")
+	b.WriteString(`{"text":"你要写的内容","sticker":"可选的表情包代码或空字符串"}。`)
+	b.WriteString("text 用简体中文、口语化、简短自然，不要用 Markdown 标题或列表。\n\n【可用表情包代码】")
+	b.WriteString(ai.StickerPromptList())
+	b.WriteString("（没有合适的就留空字符串）")
+	return b.String()
+}
+
+func (a *App) aiMessages(ctx context.Context, sqlDB *sql.DB, p *store.AIPersona, job aiJob, now time.Time) []ai.Message {
+	user := strings.Builder{}
+	fmt.Fprintf(&user, "现在是 %s（%s）。\n", now.In(a.loc).Format("2006-01-02 15:04 周一"), a.loc.String())
+	user.WriteString(job.Task)
+	if strings.TrimSpace(job.Material) != "" {
+		user.WriteString("\n\n")
+		user.WriteString(job.Material)
+	}
+	if recent, err := store.ListRecentOwnTexts(ctx, sqlDB, p.UserID, 3); err == nil && len(recent) > 0 {
+		user.WriteString("\n\n【你最近发过的（保持人设连贯，可忽略）】")
+		for _, r := range recent {
+			user.WriteString("\n- ")
+			user.WriteString(excerptRunes(r, 60))
+		}
+	}
+	return []ai.Message{
+		{Role: "system", Content: a.aiSystemPrompt(p)},
+		{Role: "user", Content: user.String()},
+	}
+}
+
+// aiExecuteJob calls the model, persists the resulting note/comment and logs
+// the run (success or failure). The API attempt is logged before any insert so
+// the daily budget protects against repeated failures too.
+func (a *App) aiExecuteJob(ctx context.Context, sqlDB *sql.DB, client *ai.Client, p *store.AIPersona, job aiJob, maxRunes int, now time.Time) (string, error) {
+	msgs := a.aiMessages(ctx, sqlDB, p, job, now)
+	res, err := client.Chat(ctx, msgs, float64(p.Temperature)/100, p.MaxTokens)
+	if err != nil {
+		msg := aiTruncate(err.Error(), 160)
+		_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, job.MemoID, job.CommentID, false, msg, 0, 0)
+		return "", err
+	}
+	text, sticker, perr := parseAIOutput(res.Content, maxRunes)
+	if perr != nil {
+		_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, job.MemoID, job.CommentID, false, aiTruncate(perr.Error(), 160), res.PromptTokens, res.CompletionTokens)
+		return "", perr
+	}
+	switch job.Action {
+	case "post":
+		id, cerr := store.CreateMemo(ctx, sqlDB, p.UserID, text, "public", nil)
+		if cerr != nil {
+			_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, 0, 0, false, aiTruncate(cerr.Error(), 160), res.PromptTokens, res.CompletionTokens)
+			return "", cerr
+		}
+		_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, id, 0, true, "", res.PromptTokens, res.CompletionTokens)
+		return fmt.Sprintf("「%s」发布了一条笔记 #%d", personaName(p), id), nil
+	case "comment", "reply":
+		parent := job.ParentID
+		if parent < 0 {
+			parent = 0
+		}
+		id, cerr := store.CreateComment(ctx, sqlDB, job.MemoID, p.UserID, parent, text, sticker, true)
+		if cerr != nil {
+			_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, job.MemoID, job.CommentID, false, aiTruncate(cerr.Error(), 160), res.PromptTokens, res.CompletionTokens)
+			return "", cerr
+		}
+		_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, job.MemoID, id, true, "", res.PromptTokens, res.CompletionTokens)
+		verb := "评论了笔记"
+		if job.Action == "reply" {
+			verb = "回复了一条评论"
+		}
+		return fmt.Sprintf("「%s」%s（笔记 #%d）", personaName(p), verb, job.MemoID), nil
+	default:
+		return "", errors.New("未知的 AI 动作")
+	}
+}
+
+func aiTruncate(s string, n int) string {
+	r := []rune(strings.TrimSpace(s))
+	if len(r) <= n {
+		return string(r)
+	}
+	return string(r[:n]) + "…"
+}
+
+// aiProcessTrigger handles at most one pending human reply trigger. It returns
+// ("", "", nil) when there is nothing eligible this round.
+func (a *App) aiProcessTrigger(ctx context.Context, sqlDB *sql.DB, st map[string]string, client *ai.Client, now time.Time, dayStart string) (string, string, error) {
+	triggers, err := store.ListPendingTriggers(ctx, sqlDB, 20)
+	if err != nil {
+		return "", "", nil
+	}
+	cooldown := store.SettingInt(st, "ai_reply_cooldown", 2)
+	for _, tr := range triggers {
+		p, perr := store.GetPersonaByID(ctx, sqlDB, tr.PersonaID)
+		if perr != nil || !p.Enabled {
+			continue
+		}
+		if cooldown > 0 {
+			if last, lerr := store.LastPersonaReplyAt(ctx, sqlDB, p.ID); lerr == nil && last != "" {
+				if t, terr := time.Parse(db.TimeLayout, last); terr == nil && now.Sub(t) < time.Duration(cooldown)*time.Minute {
+					continue
+				}
+			}
+		}
+		repliesToday, _ := store.CountPersonaRunsSince(ctx, sqlDB, p.ID, []string{"reply"}, dayStart)
+		if repliesToday >= p.ReplyLimit {
+			_ = store.MarkTrigger(ctx, sqlDB, tr.ID, "expired")
+			continue
+		}
+		c, cerr := store.GetComment(ctx, sqlDB, tr.CommentID)
+		if cerr != nil {
+			_ = store.MarkTrigger(ctx, sqlDB, tr.ID, "expired")
+			continue
+		}
+		if c.IsAI {
+			_ = store.MarkTrigger(ctx, sqlDB, tr.ID, "done")
+			continue
+		}
+		memo, merr := store.GetMemoByID(ctx, sqlDB, tr.MemoID)
+		if merr != nil {
+			_ = store.MarkTrigger(ctx, sqlDB, tr.ID, "expired")
+			continue
+		}
+		parent := c.ID
+		if c.ParentID.Valid {
+			parent = c.ParentID.Int64
+		}
+		job := aiJob{
+			Action:    "reply",
+			CueKind:   "reply",
+			MemoID:    tr.MemoID,
+			CommentID: c.ID,
+			ParentID:  parent,
+			Task:      fmt.Sprintf("任务：回复 @%s 的评论，简短自然（不超过 80 字），像在评论区接话。", c.Username),
+			Material:  fmt.Sprintf("【由头·真人回复】笔记「%s」；@%s 说：「%s」", excerptRunes(memo.Content, 80), c.Username, excerptRunes(c.Content, 120)),
+		}
+		msg, xerr := a.aiExecuteJob(ctx, sqlDB, client, p, job, 500, now)
+		if xerr != nil {
+			_ = store.MarkTrigger(ctx, sqlDB, tr.ID, "expired")
+			return "failed", xerr.Error(), xerr
+		}
+		_ = store.MarkTrigger(ctx, sqlDB, tr.ID, "done")
+		return "replied", msg, nil
+	}
+	return "", "", nil
+}
+
+// aiPostJob picks the topic cue for a free note: topic card > recently seen
+// public note > free-form time prompt, all from cheap local material.
+func (a *App) aiPostJob(ctx context.Context, sqlDB *sql.DB, p *store.AIPersona, cueKind, manualHint string) aiJob {
+	roll := rand.Intn(100)
+	if cueKind != "manual" && roll < 60 {
+		if card, err := store.PickRandomTopicCard(ctx, sqlDB); err == nil {
+			return aiJob{
+				Action:   "post",
+				CueKind:  "card",
+				Task:     "任务：围绕下面这张话题卡，写一条你自己的公开短笔记。",
+				Material: "【由头·话题卡】" + card.Content,
+			}
+		}
+	}
+	if roll < 82 {
+		if cue, err := store.PickRandomPublicMemo(ctx, sqlDB, p.UserID); err == nil {
+			return aiJob{
+				Action:   "post",
+				CueKind:  "memo",
+				Task:     "任务：写一条你自己的公开短笔记，可以是对刚刷到的这条笔记的联想，也可以顺着它另起话题。",
+				Material: fmt.Sprintf("【由头·你刚刷到 @%s 的公开笔记】「%s」", cue.Username, excerptRunes(cue.Content, 100)),
+			}
+		}
+	}
+	mat := ""
+	if strings.TrimSpace(manualHint) != "" {
+		mat = "【由头·站长点名】" + strings.TrimSpace(manualHint)
+	}
+	return aiJob{
+		Action:   "post",
+		CueKind:  cueKind,
+		Task:     "任务：写一条你自己的公开短笔记（日常碎碎念，不必刻意完整）。",
+		Material: mat,
+	}
+}
+
+// aiFreeAction generates one free post or a drop-in comment on someone else's
+// public note, or a forced post when mode is "speak".
+func (a *App) aiFreeAction(ctx context.Context, sqlDB *sql.DB, st map[string]string, client *ai.Client, now time.Time, dayStart, mode string, personaID int64) (string, string, error) {
+	if mode == "speak" {
+		p, err := store.GetPersonaByID(ctx, sqlDB, personaID)
+		if err != nil {
+			return "nopersona", "", nil
+		}
+		if !p.Enabled {
+			return "disabled", "", nil
+		}
+		job := a.aiPostJob(ctx, sqlDB, p, "manual", "")
+		msg, xerr := a.aiExecuteJob(ctx, sqlDB, client, p, job, 2000, now)
+		if xerr != nil {
+			return "failed", xerr.Error(), xerr
+		}
+		return "posted", msg, nil
+	}
+	personas, err := store.ListPersonas(ctx, sqlDB)
+	if err != nil {
+		return "none", "", nil
+	}
+	candidates := []*store.AIPersona{}
+	for _, p := range personas {
+		if !p.Enabled {
+			continue
+		}
+		used, _ := store.CountPersonaRunsSince(ctx, sqlDB, p.ID, []string{"post", "comment"}, dayStart)
+		if used < p.DailyLimit {
+			candidates = append(candidates, p)
+		}
+	}
+	if len(candidates) == 0 {
+		return "none", "", nil
+	}
+	p := candidates[rand.Intn(len(candidates))]
+	// Half of the free rounds drop a top-level comment on another public note
+	// (including other personas' notes) when such a note exists.
+	if rand.Intn(2) == 0 {
+		if cue, cerr := store.PickRandomPublicMemo(ctx, sqlDB, p.UserID); cerr == nil {
+			job := aiJob{
+				Action:   "comment",
+				CueKind:  "memo",
+				MemoID:   cue.ID,
+				ParentID: 0,
+				Task:     "任务：以你的角色身份，在刚刷到的这条公开笔记下留一条简短的顶层评论（30–80 字，不要写成长文）。",
+				Material: fmt.Sprintf("【由头·你刷到 @%s 的公开笔记】「%s」", cue.Username, excerptRunes(cue.Content, 120)),
+			}
+			msg, xerr := a.aiExecuteJob(ctx, sqlDB, client, p, job, 500, now)
+			if xerr != nil {
+				return "failed", xerr.Error(), xerr
+			}
+			return "commented", msg, nil
+		}
+	}
+	job := a.aiPostJob(ctx, sqlDB, p, "free", "")
+	msg, xerr := a.aiExecuteJob(ctx, sqlDB, client, p, job, 2000, now)
+	if xerr != nil {
+		return "failed", xerr.Error(), xerr
+	}
+	return "posted", msg, nil
+}
+
+// runAIRound runs one serialized AI round. mode: "auto" (scheduled),
+// "free" (manual run once: human triggers first, then one free action) or
+// "speak" (manual forced post by personaID).
+func (a *App) runAIRound(ctx context.Context, mode string, personaID int64) (string, string, error) {
+	sqlDB := a.DB()
+	if sqlDB == nil || !a.Installed() {
+		return "disabled", "", nil
+	}
+	if !a.aiMu.TryLock() {
+		return "busy", "", nil
+	}
+	defer a.aiMu.Unlock()
+	st := a.Settings()
+	if !store.SettingBool(st, "ai_enabled") {
+		return "disabled", "", nil
+	}
+	client, err := ai.NewClient(ai.Config{
+		BaseURL: st["ai_api_base"],
+		APIKey:  st["ai_api_key"],
+		Model:   st["ai_model"],
+	})
+	if err != nil {
+		return "noconfig", err.Error(), nil
+	}
+	now := time.Now()
+	dayStart := startOfAIDay(now, a.loc)
+	used, _ := store.CountAIRunsSince(ctx, sqlDB, dayStart)
+	limit := store.SettingInt(st, "ai_daily_calls", 20)
+	if limit < 1 {
+		limit = 20
+	}
+	if used >= limit {
+		return "budget", "", nil
+	}
+	_ = store.ExpireTriggers(ctx, sqlDB, now.Add(-24*time.Hour).UTC().Format(db.TimeLayout))
+	if mode != "speak" {
+		if out, msg, terr := a.aiProcessTrigger(ctx, sqlDB, st, client, now, dayStart); terr != nil {
+			return "failed", msg, terr
+		} else if out != "" {
+			return out, msg, nil
+		}
+	}
+	return a.aiFreeAction(ctx, sqlDB, st, client, now, dayStart, mode, personaID)
+}

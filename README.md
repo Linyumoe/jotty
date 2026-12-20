@@ -2,7 +2,7 @@
 
 Jotty 是一个可自托管的碎片笔记站：Go 单二进制、内嵌 SQLite（纯 Go，WAL，无 cgo）、服务端渲染 + 原生 JS 的 Material Design 3 界面，支持动态取色与浅色 / 深色主题。
 
-> 当前版本：**v0.29.1** ｜ [更新记录](RELEASE_NOTES.md) ｜ [产品规范](SPEC.md) ｜ [API 文档](docs/API.md) ｜ [开发规范](AGENTS.md)
+> 当前版本：**v0.30.0** ｜ [更新记录](RELEASE_NOTES.md) ｜ [产品规范](SPEC.md) ｜ [API 文档](docs/API.md) ｜ [开发规范](AGENTS.md)
 
 ## 目录
 
@@ -14,7 +14,7 @@ Jotty 是一个可自托管的碎片笔记站：Go 单二进制、内嵌 SQLite�
 - [开发与测试](#开发与测试)
 - [已知限制](#已知限制)
 - [常见问题](#常见问题)
-- [服务器手测清单（v0.29.1）](#服务器手测清单v0291上线前逐项确认)
+- [服务器手测清单（v0.30.0）](#服务器手测清单v0300上线前逐项确认)
 
 ---
 
@@ -26,6 +26,9 @@ Jotty 是一个可自托管的碎片笔记站：Go 单二进制、内嵌 SQLite�
 - **外链品牌 Logo**：识别 27 个常见站点并在链接前显示品牌图标；RSS 与搜索保持纯文本，不联网抓取。
 - **图片与头像**：选图 / 粘贴 / 拖拽上传，WebP 三档 + GIF + 主色占位；灯箱看大图；自定义头像全站即时更新。
 - **表情反应**：白名单 emoji，访客与登录用户均可反应；失败自动回滚。
+- **评论区（v3.42）**：笔记详情页可评论，只限登录账号可评；1–500 字符、最多 1 层回复；可选 8 个内置表情包；AI 角色评论带「AI」标签；站长可删任意评论、成员可删自己的。
+- **AI 角色（v3.42）**：后台「AI 角色」页共享一套 OpenAI 兼容模型配置；角色绑定普通账号，可设人设 / 温度 / 每日主动发言与真人回复上限；支持定时轮班、手动「立即运行一轮」与单角色「发言一次」；真人互动优先回复，AI 评论不触发 AI；带话题卡池与每日总调用上限（含失败请求）；内置 3 张预设人格卡（大肥鱼 / 小克 / 龙娘）可一键填表，角色支持自定义头像上传与恢复默认。
+- **后台一键更新（v3.43）**：后台「更新」页展示当前版本与最新 GitHub Release，可「检查更新」和「一键更新到最新版」：自动下载匹配平台的二进制、校验 SHA256SUMS、替换并重启服务（旧版本保留为 `jotty.bak`）。仅 owner 可用，且仅支持 Linux / macOS 服务端（Windows 与开发版本禁用按钮并说明原因）。官方安装脚本已将 `/opt/jotty` 设为 `root:jotty 0775`；已装机用户需用新版 `install.sh update` 更新一次，或按页面提示执行 `sudo chown root:jotty /opt/jotty && sudo chmod 775 /opt/jotty` 修复目录写权限，之后后台按钮才能替换程序文件。
 - **详情、主页与 RSS**：永久链接、用户主页与近 12 个月热力图、Atom RSS（仅公开笔记）。
 - **回收站**：删除后保留 7 天，可恢复或彻底删除；作者在 `/recycle`，站长在 `/admin/recycle`。
 - **后台管理**：成员、头衔库、徽标库、内容、回收站、导入导出、日志与站点 / 外观 / 存储设置（仅站长）。
@@ -289,15 +292,18 @@ jotty.service          systemd 单元示例
 
 ---
 
-## 服务器手测清单（v0.29.1，上线前逐项确认）
+## 服务器手测清单（v0.30.0，上线前逐项确认）
 
-1. **升级与回归**：`sudo jotty` 选 2 更新到 `v0.29.1`，备份 / 健康检查 / 回滚正常；自 v0.29.0 起不再自动迁移旧库结构（旧库请删除 `data/app.db` 重建）。
-2. **侧栏月历未来日期**：当前月里今天之后的日期置灰、不可点、不是链接（`aria-disabled="true"`）；「下个月」箭头在目标月属于未来时置灰不可点（无链接）；点「上个月」回到过去月份后「下个月」恢复可点，并能返回当前月；手机抽屉内一致。
-3. **API 鉴权 401 文案**：用 `curl` 测 `/api/v1/me`——不带 `Authorization` 头返回「缺少 Authorization: Bearer 令牌」；带 `Authorization: Basic x` 返回「Authorization 头格式应为 Bearer <令牌>」；带 `Authorization: Bearer 乱写` 返回「令牌无效或已吊销」；三者均带 `WWW-Authenticate: Bearer realm="jotty"`。
-4. **API 列表参数校验**：`/api/v1/memos?tag=`、`?tag=%23`、`?tag=` 31 个字符返回 `400 invalid_tag`；`?mine=yes`、`?mine=2` 返回 `400 invalid_mine`；`?mine=0` / `?mine=false` 不过滤，`?mine=1` 只看自己。
-5. **boot 标志**：已安装站点查看页面源码 `#jotty-boot` JSON 中 `"demo":false`（仅未安装预览为 `true`）。
-6. **登录 `next` 防跳转**：访问 `/login?next=https://evil.example` 或 `/login?next=//evil.example` 登录后只回站内首页；`/login?next=/settings` 登录后回 `/settings`（已登录访问同样规则）。
-7. **回归**：发布 / 编辑 / 删除笔记、回收站、表情反应、登录 / 注册 / 登出、账户设置与后台无刷新保存、`/api/v1`、RSS、`prefers-reduced-motion`、手机 360px 无横向滚动均正常；控制台无静态资源 404、无 pageerror。
+1. **升级与回归**：`sudo jotty` 选 2 更新到 `v0.30.0`，备份 / 健康检查 / 回滚正常；本版新增 5 张表（`comments` / `ai_personas` / `ai_topic_cards` / `ai_triggers` / `ai_runs`），旧 `data/app.db` 不会自动迁移，**建议先删库重建或全新安装**（项目不需要数据兼容）；升级后后台「更新」页可看到当前版本为 `v0.30.0`。
+2. **评论区**：登录后打开笔记详情可发表评论与单层回复，访客只看到登录提示；选内置表情包后评论正常显示；AI 角色评论带「AI」标签；站长可删任意评论、成员只能删自己的；空评论 / 超 500 字 / 非法表情 / 二级回复均被拒绝。
+3. **AI 角色**：后台「AI 角色」页填 OpenAI 兼容接口 / API Key / 模型；API Key 保存后不回显、留空保持、勾选清除；3 张预设卡点击可填表；创建角色可用自定义头像并在笔记 / 评论同步显示；「发言一次」「立即运行一轮」能按配置调用模型并在调用记录显示成功 / 失败与 tokens；每日总上限、冷却与回复上限生效。
+4. **一键更新**：后台「更新」页能检查到最新 Release（若发布新版本）；点「一键更新」后页面显示「正在重启服务」并自动跳回，服务恢复后当前版本变为新版本；旧二进制保留为 `/opt/jotty/jotty.bak`；若曾使用旧安装脚本，先执行一次新版 `sudo jotty update` 或按页面提示 `sudo chown root:jotty /opt/jotty && sudo chmod 775 /opt/jotty`，否则按钮会提示目录不可写。
+5. **侧栏月历未来日期**：当前月里今天之后的日期置灰、不可点、不是链接（`aria-disabled="true"`）；「下个月」箭头在目标月属于未来时置灰不可点（无链接）；点「上个月」回到过去月份后「下个月」恢复可点，并能返回当前月；手机抽屉内一致。
+6. **API 鉴权 401 文案**：用 `curl` 测 `/api/v1/me`——不带 `Authorization` 头返回「缺少 Authorization: Bearer 令牌」；带 `Authorization: Basic x` 返回「Authorization 头格式应为 Bearer <令牌>」；带 `Authorization: Bearer 乱写` 返回「令牌无效或已吊销」；三者均带 `WWW-Authenticate: Bearer realm="jotty"`。
+7. **API 列表参数校验**：`/api/v1/memos?tag=`、`?tag=%23`、`?tag=` 31 个字符返回 `400 invalid_tag`；`?mine=yes`、`?mine=2` 返回 `400 invalid_mine`；`?mine=0` / `?mine=false` 不过滤，`?mine=1` 只看自己。
+8. **boot 标志**：已安装站点查看页面源码 `#jotty-boot` JSON 中 `"demo":false`（仅未安装预览为 `true`）。
+9. **登录 `next` 防跳转**：访问 `/login?next=https://evil.example` 或 `/login?next=//evil.example` 登录后只回站内首页；`/login?next=/settings` 登录后回 `/settings`（已登录访问同样规则）。
+10. **回归**：发布 / 编辑 / 删除笔记、回收站、表情反应、登录 / 注册 / 登出、账户设置与后台无刷新保存、`/api/v1`、RSS、`prefers-reduced-motion`、手机 360px 无横向滚动均正常；控制台无静态资源 404、无 pageerror。
 
 ---
 
@@ -305,6 +311,7 @@ jotty.service          systemd 单元示例
 
 每个版本的详细改动与验证数据见 [RELEASE_NOTES.md](RELEASE_NOTES.md)。
 
+- **v0.30.0**：新增评论区（只限登录、单层回复、8 个内置表情包、AI 标签、站长可删任意）与「AI 角色」后台页（共享 OpenAI 兼容配置、3 张预设人格卡、自定义头像、定时轮班与手动触发、真人互动优先、防 AI 互回循环、每日调用上限）；新增后台「更新」页，可检查 GitHub Release 并一键下载 / 校验 / 替换 / 自动重启（仅 Linux / macOS 服务端，旧机需一次性目录权限调整）。
 - **v0.29.1**：审查问题修复：API 401 区分「缺少 Authorization / 非 Bearer 格式 / 令牌无效或已吊销」三种提示文案；`GET /api/v1/memos` 的 `tag=` 空值与非法 `mine` 值返回 400（`invalid_tag` / `invalid_mine`）；侧栏月历未来日期置灰不可点、下月箭头未来时禁用；已安装站点 boot JSON `demo` 改为 `false`；登录 `next` 拒绝控制字符与反斜杠。
 - **v0.29.0**：代码块升级为「顶栏（语言标签 + 右上角复制按钮）+ 代码区」，新增内置轻量语法高亮（JS/TS/Go/Python/Bash/JSON/HTML/CSS/SQL/YAML/Diff/C 系/Rust/Ruby/Lua/INI，浅色 / 深色两套配色，未知语言仅转义）；移除全部数据兼容层（数据库取消迁移历史压成单份 `schemaDDL`、导入只接受 `jotty-export-v2`、标签只解析 JSON、令牌作用域去掉列默认值）；清理死样式与死代码；收敛 23 个版本守卫测试，拆分 Go 与前端大文件。
 - **v0.28.0**：账户设置与后台操作无刷新保存（显示名 / 用户名 / 密码 / 令牌、头衔、徽标、成员、笔记、回收站），壳层身份区与页脚即时同步；编辑器新增「代码块」按钮，标题按钮显示当前级别并可直选 正文 / H1–H3；手机工具栏低频按钮收进「更多」菜单，长按按钮显示名称提示；后台错误提示改为红色 alert 样式。

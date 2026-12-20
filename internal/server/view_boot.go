@@ -63,7 +63,9 @@ func flashKindFor(code string) string {
 		"member_quota_invalid", "member_protected", "member_missing", "member_error",
 		"note_missing", "note_trash_missing",
 		"token_name_invalid", "token_scope_invalid", "token_limit", "token_missing", "token_error",
-		"export_failed", "import_missing", "import_too_large", "import_invalid", "import_failed":
+		"export_failed", "import_missing", "import_too_large", "import_invalid", "import_failed",
+		"ai_failed", "ai_disabled", "ai_noconfig", "ai_budget", "ai_busy", "ai_noone",
+		"ai_avatar_bad", "ai_avatar_failed":
 		return "error"
 	}
 	return "success"
@@ -78,6 +80,46 @@ func flashFor(code string) string {
 		return "外观设置已保存"
 	case "storage_saved":
 		return "存储设置已保存"
+	case "ai_saved":
+		return "AI 设置已保存"
+	case "update_checked":
+		return "已检查更新"
+	case "update_done":
+		return "更新完成，服务已重启并运行新版本"
+	case "update_latest":
+		return "当前已是最新版本，无需更新"
+	case "ai_persona_created":
+		return "AI 角色已创建（已自动生成不可登录的随机密码，可在成员管理中重置）"
+	case "ai_persona_saved":
+		return "AI 角色已保存"
+	case "ai_persona_deleted":
+		return "已解除 AI 角色绑定，账号与历史笔记保留"
+	case "ai_card_added":
+		return "话题卡已添加"
+	case "ai_card_deleted":
+		return "话题卡已删除"
+	case "ai_ran":
+		return "AI 已执行一次，详见下方调用记录"
+	case "ai_failed":
+		return "AI 调用失败，请查看下方调用记录中的错误"
+	case "ai_disabled":
+		return "AI 总开关未开启，或角色未启用"
+	case "ai_noconfig":
+		return "模型接口未配置完整，请先填写接口地址、API Key 与模型名称"
+	case "ai_budget":
+		return "今日 AI 调用已达上限"
+	case "ai_busy":
+		return "AI 正在生成中，请稍后再试"
+	case "ai_noone":
+		return "没有可发言的角色（未启用或已达今日配额）"
+	case "ai_avatar_saved":
+		return "角色头像已更新"
+	case "ai_avatar_reset":
+		return "已恢复默认头像"
+	case "ai_avatar_bad":
+		return "头像读取失败：请选择 5MB 以内的图片"
+	case "ai_avatar_failed":
+		return "头像保存失败，请稍后重试"
 	case "display_name":
 		return "显示名已更新"
 	case "username":

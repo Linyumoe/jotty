@@ -33,7 +33,7 @@ var pageTemplates = []string{
 	"home", "detail", "profile", "login", "register", "recover",
 	"settings", "install", "error",
 	"admin_dashboard", "admin_site", "admin_appearance", "admin_storage", "admin_members",
-	"admin_titles", "admin_badges", "admin_notes", "admin_recycle", "admin_export", "admin_logs", "admin_system",
+	"admin_titles", "admin_badges", "admin_notes", "admin_recycle", "admin_export", "admin_logs", "admin_system", "admin_update", "admin_ai",
 	"recycle", "timeline_batch",
 }
 

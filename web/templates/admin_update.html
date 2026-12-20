@@ -1,0 +1,115 @@
+{{define "page"}}
+<div class="admin-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">{{icon "refresh"}}<span>更新</span></h1>
+      <p class="page-sub">检查并安装来自 GitHub Release 的新版本，无需登录服务器。</p>
+    </div>
+  </header>
+  {{if .Restarting}}
+  <div class="success-panel surface-card" role="status" data-update-restarting data-target-version="{{.TargetVersion}}">
+    <div class="success-panel__icon">{{icon "check_circle"}}</div>
+    <div class="success-panel__body">
+      <h2 class="success-panel__title">新版本 {{.TargetVersion}} 已下载并校验，正在重启服务…</h2>
+      <p class="success-panel__text">页面会自动刷新，通常只需要几秒钟。若长时间没有反应，请手动刷新。</p>
+      <p class="update-actions"><a class="btn btn--tonal btn--sm" href="/admin/update?ok=update_done">{{icon "refresh" "icon--sm"}}立即刷新</a></p>
+    </div>
+  </div>
+  <script nonce="{{.Nonce}}">
+  (function () {
+    var tries = 0;
+    function retry() {
+      tries += 1;
+      if (tries < 30) { setTimeout(ping, 800); }
+    }
+    function ping() {
+      fetch("/__health", { cache: "no-store" }).then(function (r) {
+        if (r.ok) {
+          window.location.href = "/admin/update?ok=update_done";
+        } else {
+          retry();
+        }
+      }).catch(retry);
+    }
+    setTimeout(ping, 800);
+  })();
+  </script>
+  {{else}}
+  {{template "flash_success" .}}
+  {{if .UpdateError}}
+  <div class="form-alert form-alert--error" role="alert" data-update-error>{{icon "error" "icon--sm"}}<span>{{.UpdateError}}</span></div>
+  {{end}}
+  <div class="admin-cols">
+    <section class="admin-card surface-card" aria-labelledby="update-now">
+      <div class="admin-card__head">
+        <h2 class="section-title" id="update-now">{{icon "info" "icon--sm"}}<span>版本信息</span></h2>
+      </div>
+      <dl class="kv-list">
+        <div class="kv-row"><dt>当前版本</dt><dd><code>{{.Version}}</code>{{if not .IsRelease}}<span class="muted-text">（开发版本，不支持一键更新）</span>{{end}}</dd></div>
+        <div class="kv-row"><dt>最新版本</dt><dd>{{if .LatestVersion}}<code>{{.LatestVersion}}</code>{{else if .CheckError}}<span class="muted-text">检查失败</span>{{else}}<span class="muted-text">—</span>{{end}}</dd></div>
+        <div class="kv-row"><dt>发布时间</dt><dd>{{if .PublishedText}}{{.PublishedText}}{{else}}—{{end}}</dd></div>
+        <div class="kv-row"><dt>运行平台</dt><dd><code>{{.OSArch}}</code></dd></div>
+        {{if .ExePath}}<div class="kv-row"><dt>程序文件</dt><dd><code>{{.ExePath}}</code></dd></div>{{end}}
+      </dl>
+      {{if .CheckError}}
+      <div class="form-alert form-alert--error" role="alert" data-update-check-error>{{icon "error" "icon--sm"}}<span>检查更新失败：{{.CheckError}}</span></div>
+      {{end}}
+      {{if .WritableHint}}
+      <div class="form-alert form-alert--warning" role="alert" data-update-perm>{{icon "warning" "icon--sm"}}<span>{{.WritableHint}}</span></div>
+      {{end}}
+      {{if not .IsRelease}}
+      <div class="form-alert form-alert--info">{{icon "info" "icon--sm"}}<span>当前不是正式 Release 构建（如 dev 或 ci-*），不提供后台一键更新。请使用官方 Release 二进制。</span></div>
+      {{end}}
+      {{if .IsRelease}}
+      <div class="update-actions">
+        <form method="post" action="/admin/update/check" data-update-check>
+          {{template "csrf_field" .}}
+          <button class="btn btn--tonal" type="submit">{{icon "refresh" "icon--sm"}}检查更新</button>
+        </form>
+        {{if .HasUpdate}}
+        <form method="post" action="/admin/update/apply" data-update-apply>
+          {{template "csrf_field" .}}
+          <button class="btn btn--filled" type="submit"{{if not .CanApply}} disabled{{end}}>{{icon "download" "icon--sm"}}一键更新到 {{.LatestVersion}}</button>
+        </form>
+        {{end}}
+      </div>
+      {{end}}
+      {{if and .IsRelease (not .PlatformOK)}}
+      <div class="form-alert form-alert--warning" role="alert" data-update-platform>{{icon "warning" "icon--sm"}}<span>当前平台（{{.OSArch}}）不支持进程内自动重启，一键更新仅在 Linux / macOS 服务端可用；Windows 请手动替换程序文件。</span></div>
+      {{end}}
+    </section>
+
+    <div class="admin-stack">
+      {{if .IsRelease}}
+        {{if .HasUpdate}}
+        <section class="admin-card surface-card" aria-labelledby="update-notes">
+          <div class="admin-card__head">
+            <h2 class="section-title" id="update-notes">{{icon "rocket" "icon--sm"}}<span>发现新版本 {{.LatestVersion}}</span></h2>
+          </div>
+          {{if .LatestURL}}<p class="muted-text">发布页：<a href="{{.LatestURL}}" target="_blank" rel="noopener noreferrer">{{.LatestURL}}</a></p>{{end}}
+          {{if .Notes}}<pre class="update-notes">{{.Notes}}</pre>{{else}}<p class="muted-text">该版本没有填写更新说明。</p>{{end}}
+        </section>
+        {{else if .LatestVersion}}
+        <section class="admin-card surface-card">
+          <div class="admin-card__head">
+            <h2 class="section-title">{{icon "check_circle" "icon--sm"}}<span>已是最新版本</span></h2>
+          </div>
+          <p class="muted-text">当前版本 {{.Version}} 与最新 Release {{.LatestVersion}} 一致，无需更新。</p>
+        </section>
+        {{end}}
+      {{end}}
+      <section class="admin-card surface-card" aria-labelledby="update-help">
+        <div class="admin-card__head">
+          <h2 class="section-title" id="update-help">{{icon "shield" "icon--sm"}}<span>更新说明</span></h2>
+        </div>
+        <ul class="info-list">
+          <li>从官方 GitHub Release 下载与当前平台匹配的二进制，并按 SHA256SUMS 校验。</li>
+          <li>替换后自动重启服务，通常只需几秒；旧版本保留为 <code>jotty.bak</code>。</li>
+          <li>数据目录不会改动；若新版本涉及不兼容的数据结构变化，请在更新前自行备份 <code>data</code> 目录。</li>
+        </ul>
+      </section>
+    </div>
+  </div>
+  {{end}}
+</div>
+{{end}}

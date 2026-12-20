@@ -263,9 +263,16 @@ func (a *App) validateCSRF(w http.ResponseWriter, r *http.Request) bool {
 	// import endpoint, parse the multipart body (bounded) so the hidden _csrf
 	// field is honoured even without JavaScript; the handler reuses r.MultipartForm.
 	if r.MultipartForm == nil && strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
-		if u := userFromCtx(r); u != nil && u.IsOwner() && r.URL.Path == "/admin/import" {
-			r.Body = http.MaxBytesReader(w, r.Body, maxImportUploadBytes)
-			_ = r.ParseMultipartForm(importParseMemory)
+		if u := userFromCtx(r); u != nil && u.IsOwner() {
+			if r.URL.Path == "/admin/import" {
+				r.Body = http.MaxBytesReader(w, r.Body, maxImportUploadBytes)
+				_ = r.ParseMultipartForm(importParseMemory)
+			} else if strings.HasPrefix(r.URL.Path, "/admin/ai/") {
+				// v3.42: persona avatar upload (max 5MB image) carries _csrf in
+				// the multipart body as well as the X-CSRF-Token header.
+				r.Body = http.MaxBytesReader(w, r.Body, 8<<20)
+				_ = r.ParseMultipartForm(8 << 20)
+			}
 		}
 	}
 	got := r.Header.Get("X-CSRF-Token")

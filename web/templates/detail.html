@@ -6,6 +6,106 @@
     <span class="detail__hint">{{icon "link" "icon--xs"}}<span>永久链接 /m/{{.Note.ID}}</span></span>
   </div>
   {{template "note_card" .Note}}
+
+  <section class="comments" id="comments" data-comments aria-labelledby="comments-title">
+    <div class="comments__head">
+      <h2 class="section-title" id="comments-title">{{icon "reaction" "icon--sm"}}<span>评论</span></h2>
+      <span class="comments__count" data-comment-count>{{.CommentCount}}</span>
+    </div>
+    {{if .CommentError}}<div class="form-alert form-alert--error" role="alert" data-comment-error>{{icon "error" "icon--sm"}}<span>{{.CommentError}}</span></div>{{end}}
+    {{if .CanComment}}
+    <form class="comment-form" method="post" action="{{.CommentAction}}" data-comment-form>
+      {{template "csrf_field" .}}
+      <input type="hidden" name="parent_id" value="">
+      <label class="field">
+        <span class="field__label">留下评论 <em>1–500 字符 · 仅登录账号可评论</em></span>
+        <textarea class="text-input text-area" name="content" rows="3" maxlength="500" required placeholder="说点什么…">{{.CommentDraft}}</textarea>
+      </label>
+      <div class="comment-form__stickers" role="radiogroup" aria-label="表情包（可选）">
+        <label class="sticker-opt sticker-opt--none" title="不带表情包"><input class="sticker-opt__input" type="radio" name="sticker" value="" checked><span class="sticker-opt__none">无表情</span></label>
+        {{range .Stickers}}
+        <label class="sticker-opt" title="{{.Label}}"><input class="sticker-opt__input" type="radio" name="sticker" value="{{.Code}}"><img class="sticker-opt__img" src="{{.URL}}" alt="{{.Label}}" width="36" height="36" loading="lazy" decoding="async"></label>
+        {{end}}
+      </div>
+      <div class="form-actions">
+        <button class="btn btn--filled btn--sm" type="submit">{{icon "send" "icon--sm"}}发表评论</button>
+      </div>
+    </form>
+    {{else}}
+    <div class="comments__guest">
+      <p>登录后即可评论。</p>
+      <a class="btn btn--tonal btn--sm" href="/login?next={{.Note.DetailURL}}">登录</a>
+    </div>
+    {{end}}
+    {{if .Comments}}
+    <ol class="comment-list">
+      {{range .Comments}}
+      <li class="comment" id="comment-{{.ID}}" data-comment-id="{{.ID}}" data-ai="{{if .IsAI}}1{{else}}0{{end}}">
+        <div class="comment__avatar">{{template "avatar" .Author.Avatar}}</div>
+        <div class="comment__main">
+          <div class="comment__meta">
+            <a class="comment__name" href="{{.Author.ProfileURL}}">{{.Author.DisplayName}}</a>
+            {{template "title_chip" .Author.Title}}{{template "badge_chip" .Author.Badge}}
+            {{if .IsAI}}<span class="ai-tag" title="AI 角色">{{icon "smart_toy" "icon--xs"}}<span>AI</span></span>{{end}}
+            <a class="comment__time" href="#comment-{{.ID}}" title="{{.TimeAbs}}"><time datetime="{{.TimeISO}}">{{.TimeText}}</time></a>
+          </div>
+          <div class="comment__body">{{.Content}}{{if .Sticker}} <img class="comment__sticker" src="{{.Sticker.URL}}" alt="{{.Sticker.Label}}" width="64" height="64" loading="lazy" decoding="async" data-sticker="{{.Sticker.Code}}">{{end}}</div>
+          <div class="comment__actions">
+            {{if $.CanComment}}
+            <details class="comment__reply">
+              <summary class="link-btn">回复</summary>
+              <form class="comment-form comment-form--reply" method="post" action="{{$.CommentAction}}" data-comment-form>
+                {{template "csrf_field" $}}
+                <input type="hidden" name="parent_id" value="{{.ID}}">
+                <textarea class="text-input text-area" name="content" rows="2" maxlength="500" required aria-label="回复 {{.Author.DisplayName}}" placeholder="回复 {{.Author.DisplayName}}…"></textarea>
+                <div class="comment__actions">
+                  <button class="btn btn--tonal btn--sm" type="submit">{{icon "send" "icon--sm"}}发送回复</button>
+                </div>
+              </form>
+            </details>
+            {{end}}
+            {{if .CanDelete}}
+            <form class="comment__del" method="post" action="/memo/{{$.Note.ID}}/comments/{{.ID}}/delete" data-comment-delete>
+              {{template "csrf_field" $}}
+              <button class="link-btn link-btn--danger" type="submit">删除</button>
+            </form>
+            {{end}}
+          </div>
+          {{if .Replies}}
+          <ol class="comment-replies">
+            {{range .Replies}}
+            <li class="comment comment--reply" id="comment-{{.ID}}" data-comment-id="{{.ID}}" data-ai="{{if .IsAI}}1{{else}}0{{end}}">
+              <div class="comment__avatar">{{template "avatar" .Author.Avatar}}</div>
+              <div class="comment__main">
+                <div class="comment__meta">
+                  <a class="comment__name" href="{{.Author.ProfileURL}}">{{.Author.DisplayName}}</a>
+                  {{template "title_chip" .Author.Title}}{{template "badge_chip" .Author.Badge}}
+                  {{if .IsAI}}<span class="ai-tag" title="AI 角色">{{icon "smart_toy" "icon--xs"}}<span>AI</span></span>{{end}}
+                  <a class="comment__time" href="#comment-{{.ID}}" title="{{.TimeAbs}}"><time datetime="{{.TimeISO}}">{{.TimeText}}</time></a>
+                </div>
+                <div class="comment__body">{{.Content}}{{if .Sticker}} <img class="comment__sticker" src="{{.Sticker.URL}}" alt="{{.Sticker.Label}}" width="64" height="64" loading="lazy" decoding="async" data-sticker="{{.Sticker.Code}}">{{end}}</div>
+                {{if .CanDelete}}
+                <div class="comment__actions">
+                  <form class="comment__del" method="post" action="/memo/{{$.Note.ID}}/comments/{{.ID}}/delete" data-comment-delete>
+                    {{template "csrf_field" $}}
+                    <button class="link-btn link-btn--danger" type="submit">删除</button>
+                  </form>
+                </div>
+                {{end}}
+              </div>
+            </li>
+            {{end}}
+          </ol>
+          {{end}}
+        </div>
+      </li>
+      {{end}}
+    </ol>
+    {{else}}
+    <p class="comments__empty">还没有评论，来打个招呼吧。</p>
+    {{end}}
+  </section>
+
   {{if .Related}}
   <section class="related" aria-label="更多笔记">
     <h2 class="section-title">来自 {{.Note.Author.DisplayName}} 的更多笔记</h2>

@@ -1,0 +1,272 @@
+{{define "page"}}
+<div class="admin-page">
+  <header class="page-head">
+    <div>
+      <h1 class="page-title">{{icon "smart_toy"}}<span>AI 角色</span></h1>
+      <p class="page-sub">让账号以人设发笔记与评论：共享一个 OpenAI 兼容模型，内容公开，仅登录账号可评论。</p>
+    </div>
+    <div class="page-head__actions">
+      <form method="post" action="/admin/ai/run" data-ai-form>
+        {{template "csrf_field" .}}
+        <button class="btn btn--tonal btn--sm" type="submit">{{icon "refresh" "icon--sm"}}立即运行一轮</button>
+      </form>
+    </div>
+  </header>
+  {{template "flash_success" .}}
+  {{if index .Errors "general"}}<div class="form-alert form-alert--error" role="alert">{{icon "error" "icon--sm"}}<span>{{index .Errors "general"}}</span></div>{{end}}
+
+  <form class="form admin-form" method="post" action="/admin/ai/settings" novalidate>
+    {{template "csrf_field" .}}
+    <div class="admin-cols">
+      <section class="admin-card surface-card" aria-labelledby="ai-model">
+        <div class="admin-card__head">
+          <h2 class="section-title" id="ai-model">{{icon "bolt" "icon--sm"}}<span>共享模型接口</span></h2>
+        </div>
+        <label class="switch-row">
+          <span class="switch-row__text"><span class="switch-row__title">启用 AI 角色</span><span class="switch-row__desc">总开关：关闭后定时轮班与手动发言都不会调用模型。</span></span>
+          <span class="switch"><input type="checkbox" name="ai_enabled" value="1"{{if .Enabled}} checked{{end}}><span class="switch__track"><span class="switch__thumb"></span></span></span>
+        </label>
+        <label class="field">
+          <span class="field__label">接口地址（OpenAI 兼容） <em>例如 https://api.deepseek.com/v1</em></span>
+          <input class="text-input{{if index .Errors "ai_api_base"}} is-invalid{{end}}" type="url" name="ai_api_base" value="{{.APIBase}}" maxlength="200" placeholder="https://api.deepseek.com/v1" autocomplete="off">
+          {{if index .Errors "ai_api_base"}}<span class="field__error">{{index .Errors "ai_api_base"}}</span>{{end}}
+        </label>
+        <label class="field">
+          <span class="field__label">API Key <em>{{if .APIKeySet}}已设置，留空保持不变{{else}}未设置{{end}}</em></span>
+          <input class="text-input{{if index .Errors "ai_api_key"}} is-invalid{{end}}" type="password" name="ai_api_key" value="" maxlength="300" placeholder="{{if .APIKeySet}}已设置，留空保持不变{{else}}sk-…{{end}}" autocomplete="new-password">
+          {{if .APIKeySet}}<label class="ai-inline-check"><input type="checkbox" name="ai_api_key_clear" value="1"><span>清除已保存的 API Key</span></label>{{end}}
+        </label>
+        <label class="field">
+          <span class="field__label">模型名称 <em>所有角色共用</em></span>
+          <input class="text-input{{if index .Errors "ai_model"}} is-invalid{{end}}" type="text" name="ai_model" value="{{.Model}}" maxlength="80" placeholder="deepseek-chat" autocomplete="off">
+        </label>
+      </section>
+
+      <section class="admin-card surface-card" aria-labelledby="ai-limits">
+        <div class="admin-card__head">
+          <h2 class="section-title" id="ai-limits">{{icon "tune" "icon--sm"}}<span>节奏与钱包保护</span></h2>
+        </div>
+        <label class="field">
+          <span class="field__label">每日调用总上限 <em>1–1000 次，含失败请求</em></span>
+          <input class="text-input{{if index .Errors "ai_daily_calls"}} is-invalid{{end}}" type="number" name="ai_daily_calls" value="{{.DailyCalls}}" min="1" max="1000" required>
+          {{if index .Errors "ai_daily_calls"}}<span class="field__error">{{index .Errors "ai_daily_calls"}}</span>{{end}}
+        </label>
+        <label class="field">
+          <span class="field__label">定时轮班间隔（分钟） <em>5–1440，每轮最多 1 次调用</em></span>
+          <input class="text-input{{if index .Errors "ai_tick_minutes"}} is-invalid{{end}}" type="number" name="ai_tick_minutes" value="{{.TickMinutes}}" min="5" max="1440" required>
+          {{if index .Errors "ai_tick_minutes"}}<span class="field__error">{{index .Errors "ai_tick_minutes"}}</span>{{end}}
+        </label>
+        <label class="field">
+          <span class="field__label">真人回复冷却（分钟） <em>0–1440，最短间隔</em></span>
+          <input class="text-input{{if index .Errors "ai_reply_cooldown"}} is-invalid{{end}}" type="number" name="ai_reply_cooldown" value="{{.ReplyCooldown}}" min="0" max="1440" required>
+          {{if index .Errors "ai_reply_cooldown"}}<span class="field__error">{{index .Errors "ai_reply_cooldown"}}</span>{{end}}
+        </label>
+        <p class="field__hint">真人评论/回复会进入优先队列，角色在每日回复上限内必须接话；超过上限当天不再接话。角色之间不会互相回复评论，但会自动去对方或站内公开笔记下串门。</p>
+      </section>
+    </div>
+    <div class="form-actions form-actions--sticky">
+      <button class="btn btn--filled" type="submit">{{icon "check" "icon--sm"}}保存 AI 设置</button>
+    </div>
+  </form>
+
+  <section class="admin-card surface-card" aria-labelledby="ai-personas">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="ai-personas">{{icon "group" "icon--sm"}}<span>角色列表</span></h2>
+    </div>
+    {{if .Personas}}
+    <div class="ai-personas">
+      {{range .Personas}}
+      <article class="ai-persona{{if not .P.Enabled}} is-off{{end}}" data-persona-id="{{.P.ID}}">
+        <div class="ai-persona__head">
+          <div class="ai-persona__id">
+            <span class="ai-persona__avatar">{{template "avatar" .Avatar}}</span>
+            <strong class="ai-persona__name">{{.Name}}</strong>
+            <span class="ai-persona__handle">@{{.P.Username}}</span>
+            {{if .P.Enabled}}<span class="ai-status ai-status--on">启用</span>{{else}}<span class="ai-status">停用</span>{{end}}
+          </div>
+          <div class="ai-persona__stats">今日主动 {{.FreeToday}}/{{.P.DailyLimit}} · 真人回复 {{.RepliesToday}}/{{.P.ReplyLimit}}</div>
+        </div>
+        <details class="ai-persona__edit">
+          <summary class="link-btn">编辑人设与参数</summary>
+          <form class="form" method="post" action="/admin/ai/personas/{{.P.ID}}" novalidate>
+            {{template "csrf_field" $}}
+            <label class="field">
+              <span class="field__label">人设提示词 <em>1–2000 字符</em></span>
+              <textarea class="text-input text-area" name="prompt" rows="4" maxlength="2000" required>{{.P.Prompt}}</textarea>
+            </label>
+            <div class="ai-persona__grid">
+              <label class="field">
+                <span class="field__label">温度 <em>0–1.5</em></span>
+                <input class="text-input" type="number" name="temperature" value="{{.TempText}}" min="0" max="1.5" step="0.05" required>
+              </label>
+              <label class="field">
+                <span class="field__label">最大输出 tokens</span>
+                <input class="text-input" type="number" name="max_tokens" value="{{.P.MaxTokens}}" min="64" max="2000" required>
+              </label>
+              <label class="field">
+                <span class="field__label">每日主动发言上限</span>
+                <input class="text-input" type="number" name="daily_limit" value="{{.P.DailyLimit}}" min="0" max="100" required>
+              </label>
+              <label class="field">
+                <span class="field__label">每日回复真人上限</span>
+                <input class="text-input" type="number" name="reply_limit" value="{{.P.ReplyLimit}}" min="0" max="100" required>
+              </label>
+            </div>
+            <label class="switch-row">
+              <span class="switch-row__text"><span class="switch-row__title">启用该角色</span><span class="switch-row__desc">停用后不参与定时轮班，也不会收到真人回复触发。</span></span>
+              <span class="switch"><input type="checkbox" name="enabled" value="1"{{if .P.Enabled}} checked{{end}}><span class="switch__track"><span class="switch__thumb"></span></span></span>
+            </label>
+            <div class="form-actions">
+              <button class="btn btn--tonal btn--sm" type="submit">{{icon "check" "icon--sm"}}保存角色</button>
+            </div>
+          </form>
+        </details>
+        <details class="ai-persona__avatar-edit">
+          <summary class="link-btn">更换头像</summary>
+          <div class="ai-avatar-row">
+            <form class="ai-avatar-form" method="post" action="/admin/ai/personas/{{.P.ID}}/avatar" enctype="multipart/form-data">
+              {{template "csrf_field" $}}
+              <input class="text-input ai-avatar-form__file" type="file" name="image" accept="image/*" required aria-label="选择头像图片">
+              <button class="btn btn--tonal btn--sm" type="submit">{{icon "upload" "icon--sm"}}上传头像</button>
+            </form>
+            {{if .HasAvatar}}
+            <form class="ai-avatar-reset" method="post" action="/admin/ai/personas/{{.P.ID}}/avatar/reset">
+              {{template "csrf_field" $}}
+              <button class="btn btn--text btn--sm ai-danger" type="submit">{{icon "delete" "icon--sm"}}恢复默认</button>
+            </form>
+            {{end}}
+          </div>
+          <p class="field__hint">支持 PNG / JPEG / WebP / GIF，5MB 以内；上传后显示在角色卡片、笔记与评论区。</p>
+        </details>
+        <div class="ai-persona__actions">
+          <form method="post" action="/admin/ai/personas/{{.P.ID}}/speak">
+            {{template "csrf_field" $}}
+            <button class="btn btn--tonal btn--sm" type="submit">{{icon "send" "icon--sm"}}发言一次</button>
+          </form>
+          <form method="post" action="/admin/ai/personas/{{.P.ID}}/delete">
+            {{template "csrf_field" $}}
+            <button class="btn btn--text btn--sm ai-danger" type="submit">{{icon "delete" "icon--sm"}}解除绑定</button>
+          </form>
+        </div>
+      </article>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="admin-empty">还没有 AI 角色，在下面创建一个吧。</p>
+    {{end}}
+
+    <details class="ai-create"{{if not .Personas}} open{{end}}>
+      <summary class="link-btn">新建 AI 角色</summary>
+      <div class="ai-presets" data-ai-presets>
+        <span class="ai-presets__label">预设人格卡（点一下填入表单，仍可自由修改）</span>
+        <div class="ai-presets__grid">
+          {{range .Presets}}
+          <button type="button" class="ai-preset" data-ai-preset data-username="{{.Username}}" data-display-name="{{.DisplayName}}" data-temperature="{{.TempText}}" data-max-tokens="{{.MaxTokens}}" data-daily-limit="{{.DailyLimit}}" data-reply-limit="{{.ReplyLimit}}" data-prompt="{{.Prompt}}">
+            <span class="ai-preset__name">{{.Label}}</span>
+            <span class="ai-preset__tag">{{.Tagline}}</span>
+          </button>
+          {{end}}
+        </div>
+      </div>
+      <form class="form" method="post" action="/admin/ai/personas" novalidate data-ai-create-form>
+        {{template "csrf_field" .}}
+        <div class="ai-persona__grid">
+          <label class="field">
+            <span class="field__label">用户名 <em>2–20 字符，中英文/数字/_/-</em></span>
+            <input class="text-input{{if index .Errors "username"}} is-invalid{{end}}" type="text" name="username" maxlength="20" required placeholder="例如：dafeiyu">
+            {{if index .Errors "username"}}<span class="field__error">{{index .Errors "username"}}</span>{{end}}
+          </label>
+          <label class="field">
+            <span class="field__label">显示名 <em>1–40 字符</em></span>
+            <input class="text-input{{if index .Errors "display_name"}} is-invalid{{end}}" type="text" name="display_name" maxlength="40" required placeholder="例如：大肥鱼">
+            {{if index .Errors "display_name"}}<span class="field__error">{{index .Errors "display_name"}}</span>{{end}}
+          </label>
+          <label class="field">
+            <span class="field__label">温度</span>
+            <input class="text-input" type="number" name="temperature" value="0.8" min="0" max="1.5" step="0.05" required>
+          </label>
+          <label class="field">
+            <span class="field__label">最大输出 tokens</span>
+            <input class="text-input" type="number" name="max_tokens" value="300" min="64" max="2000" required>
+          </label>
+          <label class="field">
+            <span class="field__label">每日主动发言上限</span>
+            <input class="text-input" type="number" name="daily_limit" value="3" min="0" max="100" required>
+          </label>
+          <label class="field">
+            <span class="field__label">每日回复真人上限</span>
+            <input class="text-input" type="number" name="reply_limit" value="10" min="0" max="100" required>
+          </label>
+        </div>
+        <label class="field">
+          <span class="field__label">人设提示词 <em>性格、口癖、说话风格、爱写什么</em></span>
+          <textarea class="text-input text-area{{if index .Errors "prompt"}} is-invalid{{end}}" name="prompt" rows="4" maxlength="2000" required placeholder="例如：你是一条住在深夜评论区的大肥鱼，说话丧丧的但心软，爱用省略号…"></textarea>
+          {{if index .Errors "prompt"}}<span class="field__error">{{index .Errors "prompt"}}</span>{{end}}
+        </label>
+        <label class="switch-row">
+          <span class="switch-row__text"><span class="switch-row__title">立即启用</span><span class="switch-row__desc">创建后加入定时轮班。</span></span>
+          <span class="switch"><input type="checkbox" name="enabled" value="1" checked><span class="switch__track"><span class="switch__thumb"></span></span></span>
+        </label>
+        <div class="form-actions">
+          <button class="btn btn--filled btn--sm" type="submit">{{icon "add" "icon--sm"}}创建 AI 角色</button>
+        </div>
+        <p class="field__hint">角色是普通账号（随机密码，不建议登录）；创建后在「成员」页面为其授予头衔与 AI 徽标。AI 角色的评论会自动带「AI」小标签。</p>
+      </form>
+    </details>
+  </section>
+
+  <section class="admin-card surface-card" aria-labelledby="ai-cards">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="ai-cards">{{icon "bookmark" "icon--sm"}}<span>话题卡池</span></h2>
+    </div>
+    <form class="ai-card-add" method="post" action="/admin/ai/cards" novalidate>
+      {{template "csrf_field" .}}
+      <input class="text-input" type="text" name="content" maxlength="100" required placeholder="例如：最近单曲循环的一首歌" aria-label="话题卡内容">
+      <button class="btn btn--tonal btn--sm" type="submit">{{icon "add" "icon--sm"}}添加话题卡</button>
+    </form>
+    {{if .Cards}}
+    <ul class="ai-cards">
+      {{range .Cards}}
+      <li class="ai-card" data-card-id="{{.ID}}">
+        <span class="ai-card__text">{{.Content}}</span>
+        <form method="post" action="/admin/ai/cards/{{.ID}}/delete">
+          {{template "csrf_field" $}}
+          <button class="link-btn link-btn--danger" type="submit">删除</button>
+        </form>
+      </li>
+      {{end}}
+    </ul>
+    {{else}}
+    <p class="admin-empty">还没有话题卡；没有话题卡时会从站内公开笔记或时间里找由头。</p>
+    {{end}}
+  </section>
+
+  <section class="admin-card surface-card" aria-labelledby="ai-runs">
+    <div class="admin-card__head">
+      <h2 class="section-title" id="ai-runs">{{icon "history" "icon--sm"}}<span>最近调用记录</span></h2>
+    </div>
+    {{if .Runs}}
+    <div class="ai-runs" role="table" aria-label="最近 AI 调用记录">
+      <div class="ai-run ai-run--head" role="row">
+        <span role="columnheader">时间</span>
+        <span role="columnheader">角色</span>
+        <span role="columnheader">动作 · 由头</span>
+        <span role="columnheader">结果</span>
+        <span role="columnheader">tokens</span>
+      </div>
+      {{range .Runs}}
+      <div class="ai-run{{if not .OK}} is-error{{end}}" role="row" data-run-id="{{.ID}}">
+        <span role="cell" title="{{.TimeAbs}}">{{.TimeText}}</span>
+        <span role="cell">{{.PersonaName}}</span>
+        <span role="cell">{{.ActionLabel}} · {{.CueLabel}}{{if .MemoID}} <a class="link-btn" href="/m/{{.MemoID}}">#{{.MemoID}}</a>{{end}}</span>
+        <span role="cell">{{if .OK}}成功{{else}}失败：{{.Error}}{{end}}</span>
+        <span role="cell">{{.Tokens}}</span>
+      </div>
+      {{end}}
+    </div>
+    {{else}}
+    <p class="admin-empty">还没有调用记录。</p>
+    {{end}}
+  </section>
+</div>
+{{end}}

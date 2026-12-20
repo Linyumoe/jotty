@@ -260,4 +260,62 @@ var schemaDDL = []string{
 		hash TEXT NOT NULL,
 		UNIQUE (date, hash)
 	)`,
+	// v3.42: comments (login-only, max 1 reply level, optional sticker code) and
+	// AI personas (bound 1:1 to a normal user account) with their scheduler
+	// triggers, topic cards and call log.
+	`CREATE TABLE comments (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		memo_id INTEGER NOT NULL REFERENCES memos(id) ON DELETE CASCADE,
+		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+		parent_id INTEGER NULL REFERENCES comments(id) ON DELETE CASCADE,
+		content TEXT NOT NULL,
+		sticker TEXT NOT NULL DEFAULT '',
+		is_ai INTEGER NOT NULL DEFAULT 0 CHECK (is_ai IN (0,1)),
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE INDEX idx_comments_memo ON comments(memo_id, created_at)`,
+	`CREATE INDEX idx_comments_parent ON comments(parent_id)`,
+	`CREATE TABLE ai_personas (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		user_id INTEGER NOT NULL UNIQUE REFERENCES users(id) ON DELETE CASCADE,
+		prompt TEXT NOT NULL DEFAULT '',
+		enabled INTEGER NOT NULL DEFAULT 1,
+		temperature INTEGER NOT NULL DEFAULT 80,
+		max_tokens INTEGER NOT NULL DEFAULT 300,
+		daily_limit INTEGER NOT NULL DEFAULT 3,
+		reply_limit INTEGER NOT NULL DEFAULT 10,
+		created_at TEXT NOT NULL,
+		updated_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE ai_topic_cards (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		content TEXT NOT NULL,
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE TABLE ai_triggers (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		persona_id INTEGER NOT NULL REFERENCES ai_personas(id) ON DELETE CASCADE,
+		memo_id INTEGER NOT NULL REFERENCES memos(id) ON DELETE CASCADE,
+		comment_id INTEGER NOT NULL REFERENCES comments(id) ON DELETE CASCADE,
+		status TEXT NOT NULL DEFAULT 'pending' CHECK (status IN ('pending','done','expired')),
+		created_at TEXT NOT NULL,
+		handled_at TEXT NULL,
+		UNIQUE (persona_id, comment_id)
+	)`,
+	`CREATE INDEX idx_ai_triggers_pending ON ai_triggers(status, created_at)`,
+	`CREATE TABLE ai_runs (
+		id INTEGER PRIMARY KEY AUTOINCREMENT,
+		persona_id INTEGER NOT NULL REFERENCES ai_personas(id) ON DELETE CASCADE,
+		action TEXT NOT NULL,
+		cue_kind TEXT NOT NULL DEFAULT '',
+		memo_id INTEGER NOT NULL DEFAULT 0,
+		comment_id INTEGER NOT NULL DEFAULT 0,
+		ok INTEGER NOT NULL DEFAULT 0,
+		error TEXT NOT NULL DEFAULT '',
+		prompt_tokens INTEGER NOT NULL DEFAULT 0,
+		completion_tokens INTEGER NOT NULL DEFAULT 0,
+		created_at TEXT NOT NULL
+	)`,
+	`CREATE INDEX idx_ai_runs_persona ON ai_runs(persona_id, created_at)`,
+	`CREATE INDEX idx_ai_runs_created ON ai_runs(created_at)`,
 }

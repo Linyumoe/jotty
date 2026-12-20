@@ -435,3 +435,34 @@ function initAdminBadges() {
     });
   }
 }
+
+
+// v3.42: preset persona cards on /admin/ai prefill the create form; everything
+// stays editable before submit.
+function initAdminAI() {
+  const root = $('[data-ai-presets]');
+  if (!root || !bindOnce(root, 'AIPresets')) return;
+  root.addEventListener('click', (e) => {
+    const btn = e.target.closest('[data-ai-preset]');
+    if (!btn) return;
+    const form = $('[data-ai-create-form]');
+    if (!form) return;
+    const details = form.closest('details');
+    if (details) details.open = true;
+    const fill = (name, value) => {
+      const el = form.querySelector('input[name="' + name + '"], textarea[name="' + name + '"]');
+      if (el) el.value = value || '';
+    };
+    fill('username', btn.dataset.username);
+    fill('display_name', btn.dataset.displayName);
+    fill('temperature', btn.dataset.temperature);
+    fill('max_tokens', btn.dataset.maxTokens);
+    fill('daily_limit', btn.dataset.dailyLimit);
+    fill('reply_limit', btn.dataset.replyLimit);
+    fill('prompt', btn.dataset.prompt);
+    root.querySelectorAll('[data-ai-preset]').forEach((b) => b.classList.toggle('is-active', b === btn));
+    form.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    const promptEl = form.querySelector('textarea[name="prompt"]');
+    if (promptEl) promptEl.focus({ preventScroll: true });
+  });
+}

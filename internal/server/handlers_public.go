@@ -7,7 +7,6 @@ import (
 	"github.com/go-chi/chi/v5"
 	"net/http"
 	"net/url"
-	"strconv"
 	"strings"
 	"time"
 )
@@ -166,43 +165,15 @@ func (a *App) handleHome(w http.ResponseWriter, r *http.Request) {
 // DetailPage is the note detail page model.
 type DetailPage struct {
 	PageBase
-	Note    NoteView
-	Related []NoteView
-}
-
-func (a *App) handleDetail(w http.ResponseWriter, r *http.Request) {
-	id, err := strconv.ParseInt(chi.URLParam(r, "id"), 10, 64)
-	if err != nil || id <= 0 {
-		a.handleNotFound(w, r)
-		return
-	}
-	now := time.Now()
-	viewer := viewerFromCtx(r)
-	note := a.findNoteByID(r.Context(), viewer, id, now)
-	if note == nil {
-		a.handleNotFound(w, r)
-		return
-	}
-	all := a.visibleNotes(r.Context(), viewer, now)
-	var related []NoteView
-	for _, n := range all {
-		if n.ID == note.ID {
-			continue
-		}
-		if n.Author.Username == note.Author.Username && len(related) < 3 {
-			related = append(related, n)
-		}
-	}
-	title := truncateRunes(note.Plain, 26)
-	if title == "" {
-		title = fmt.Sprintf("笔记 #%d", note.ID)
-	}
-	page := &DetailPage{
-		PageBase: a.newBase(r, "detail", title, "home"),
-		Note:     *note,
-		Related:  related,
-	}
-	a.render(w, r, "detail", http.StatusOK, page)
+	Note          NoteView
+	Related       []NoteView
+	Comments      []CommentView
+	CommentCount  int
+	CanComment    bool
+	CommentAction string
+	CommentError  string
+	CommentDraft  string
+	Stickers      []StickerView
 }
 
 func truncateRunes(s string, n int) string {

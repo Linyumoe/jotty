@@ -24,6 +24,13 @@ var DefaultSettings = map[string]string{
 	"default_user_quota_bytes": "209715200",
 	"media_rate_per_min":       "60",
 	"media_rate_per_10min":     "600",
+	"ai_enabled":               "0",
+	"ai_api_base":              "https://api.deepseek.com",
+	"ai_api_key":               "",
+	"ai_model":                 "deepseek-chat",
+	"ai_daily_calls":           "20",
+	"ai_tick_minutes":          "30",
+	"ai_reply_cooldown":        "2",
 }
 
 // SettingsOrder is the canonical key order for admin forms.

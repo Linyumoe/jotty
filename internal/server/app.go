@@ -10,6 +10,7 @@ import (
 	"github.com/Linyumoe/jotty/internal/demo"
 	"github.com/Linyumoe/jotty/internal/markdown"
 	"github.com/Linyumoe/jotty/internal/store"
+	"github.com/Linyumoe/jotty/internal/updater"
 	"github.com/Linyumoe/jotty/web"
 	"html/template"
 	"log"
@@ -64,6 +65,12 @@ type App struct {
 	httpSrv      *http.Server
 	activeListen string
 
+	// v3.42 AI persona runtime: one serialized round at a time.
+	aiMu       sync.Mutex
+	aiLastTick time.Time
+	aiStop     chan struct{}
+	aiDone     chan struct{}
+
 	// oneTimePwd holds a freshly reset temporary password shown once on the
 	// next members page render (M4). Keyed by owner user id; never persisted.
 	oneTimeMu  sync.Mutex
@@ -83,6 +90,19 @@ type App struct {
 	// shown on the next /admin/export render (v0.26.0). Keyed by owner id.
 	importMu        sync.Mutex
 	importSummaries map[int64]ImportSummary
+
+	// v3.43 self-update runtime: cached "latest release" lookup, single-flight
+	// apply guard and the restart hook (overridable in tests).
+	updateMu          sync.Mutex
+	updater           *updater.Client
+	updateCache       *updater.Release
+	updateCheckedAt   time.Time
+	updateCheckErr    string
+	updateApplyMu     sync.Mutex
+	updateRestartFn   func(exePath string)
+	updateDelay       time.Duration
+	updateCanRestart  bool
+	updateExeOverride string
 }
 
 // New loads the data directory state, prepares templates and returns an App.
@@ -106,6 +126,10 @@ func New(dataDir, version, listenOverride string) (*App, error) {
 		templates:     map[string]*template.Template{},
 		settings:      store.DefaultSettings,
 	}
+	a.updater = updater.New()
+	a.updateRestartFn = a.restartProcess
+	a.updateDelay = 800 * time.Millisecond
+	a.updateCanRestart = updater.CanRestart()
 	if strings.TrimSpace(listenOverride) != "" {
 		if err := config.ValidateListen(listenOverride); err != nil {
 			return nil, err
@@ -277,6 +301,7 @@ func (a *App) Start(addr string) error {
 	a.httpSrv = srv
 	a.activeListen = ln.Addr().String()
 	a.srvMu.Unlock()
+	a.startAIScheduler()
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
 			log.Printf("jotty: server error: %v", err)
@@ -294,6 +319,7 @@ func (a *App) ActiveListen() string {
 
 // Shutdown gracefully stops the active HTTP server.
 func (a *App) Shutdown(ctx context.Context) error {
+	a.stopAIScheduler()
 	a.srvMu.Lock()
 	srv := a.httpSrv
 	a.srvMu.Unlock()

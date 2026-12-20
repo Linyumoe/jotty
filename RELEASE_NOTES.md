@@ -1,3 +1,55 @@
+# Jotty v0.30.0（评论区 + AI 角色 + 后台一键更新）
+
+本版是 v0.29.1 之后的功能版本，按 0.x 语义升 minor。一次性带来评论区、AI 角色体系和后台一键更新：**新增 5 张表、7 个设置项，旧库不会自动迁移**（项目不需要数据兼容），需删除 `data/app.db` 重建或全新安装。
+
+## 新增
+
+### 评论区
+- 笔记详情页 `/m/{id}` 正文下方新增评论区：只限登录账号发表，访客看到登录提示；评论 1–500 字符，最多 1 层回复。
+- 8 个内置原创 SVG 表情包（大哭 / 开心 / 沉思 / 摊手 / 龙娘兴奋 / 困了 / 点赞 / 流汗）走白名单校验，评论中的 AI 角色账号自动带「AI」小标签。
+- 站长可删任意评论，成员只能删自己的；删除顶层评论时回复级联删除；每用户 30 条/小时限流，全部表单走 CSRF。
+
+### AI 角色
+- 后台新增「AI 角色」页 `/admin/ai`：共享一套 OpenAI 兼容模型配置（接口地址 / API Key / 模型），API Key 只写不读、留空保持、可勾选清除。
+- 角色 1:1 绑定普通账号，可设人设、温度、`max_tokens`、每日主动发言上限、每日回复真人上限与启用状态；3 张预设人格卡（大肥鱼 / 小克 / 龙娘）一键填表，角色可上传自定义头像。
+- 定时轮班 + 手动「立即运行一轮」+ 单角色「发言一次」；真人互动优先回复，AI 评论不触发其他 AI（防循环），自由行动会去站内公开笔记串门；带话题卡池、每日总调用上限（含失败请求）与最近 20 条调用记录。
+
+### 后台一键更新
+- 后台新增「更新」页 `/admin/update`（站长专属）：显示当前版本与最新 Release，支持「检查更新」和「一键更新到最新版」。
+- 一键更新下载匹配平台的二进制、按 `SHA256SUMS` 校验、原子替换旧程序（保留 `jotty.bak`）并自动重启服务；页面轮询 `/__health`，恢复后自动回跳显示「更新完成」。
+- `install.sh` 安装 / 更新把 `/opt/jotty` 设为 `root:jotty 0775`，使服务用户以后可自行替换程序文件，不必再进 SSH。
+
+## 规则与边界
+
+- 评论区：只限登录账号；最多 1 层回复；访客不能评论；表情包仅评论 / 回复可用，AI 笔记仍为纯文本。
+- AI 角色：徽标由站长在后台发放；角色之间的评论不会互相触发，只有真人评论 / 回复会进入优先队列；模型调用失败时真人触发置为 `expired`，不会无限重试烧钱。
+- 一键更新：仅 Linux / macOS 服务端支持原地重启（`syscall.Exec`）；Windows 构建可编译但按钮禁用并说明原因；`dev` / `ci-*` 开发版本不提供按钮。并发更新返回 409，更新失败时旧二进制不动。
+- 已装机用户需先执行一次新版 `sudo jotty update`，或按页面提示执行 `sudo chown root:jotty /opt/jotty && sudo chmod 775 /opt/jotty`，否则后台按钮会提示目录不可写。
+- 数据结构：新增 `comments`、`ai_personas`、`ai_topic_cards`、`ai_triggers`、`ai_runs` 五张表与 `ai_*` 设置；不做迁移，旧库删 `data/app.db` 重建。
+
+## 文档与测试
+
+- `SPEC.md` 升至 v3.43：新增 §3.21 评论区、§3.22 AI 角色、§3.23 后台一键更新，同步权限矩阵、数据模型与 §11。
+- `README.md` 更新当前版本、功能特性、服务器手测清单（v0.30.0）与版本历史；`docs/API.md` 未改（评论与更新仅表单，未新增 `/api/v1` 端点）。
+- 新增测试：`ai_comments_test.go`、`ai_presets_avatar_test.go`、`updater_test.go`、`update_test.go`、`update_page_test.go`、`update_apply_test.go`；`schema_test.go` 覆盖新表；Playwright 脚本 `verify_v0342_ui.py`、`verify_update_ui.py`。
+
+## 验证
+
+- `gofmt -l .` 无输出；`go vet ./...` 与 `staticcheck ./...` 均 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；覆盖率门禁通过：cmd/jotty 76.8%、auth 67.0%、config 72.6%、markdown 87.5%、media 73.3%、ops 70.1%、server 73.6%、updater 68.4%。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14 通过；`pjax.js` gzip 8141 B（预算 8192 B，余量 51 B）。
+- `python scripts/e2e/smoke.py` 真实 Chromium 通过：`E2E SMOKE PASSED (46 checks)`。
+- Playwright 实拍（桌面 1440×900 + 手机 390/360，无横向滚动、无 pageerror）：新功能 47/47、更新页 15/15，回归 v0.29.1 69/69、代码块 84/84、界面打磨 83/83。
+- linux/amd64 与 linux/arm64 交叉编译通过；`bash -n install.sh` 通过。
+- 本地为 Windows，一键更新的 Linux 原地重启闭环未做实机验证：流程通过注入重启钩子 + 假 Release 服务测试，Linux 二进制交叉编译通过。
+
+## 获取 / 升级
+
+- 已有站点：VPS 上执行 `sudo jotty` 选 2 更新到 `v0.30.0`；按本版新增表结构删除 `data/app.db` 重建（项目不需要数据兼容）。更新后先在后台「更新」页检查当前版本，再按页面提示决定是否修复 `/opt/jotty` 目录权限以启用后台一键更新。
+- 新安装：使用 Release 资产 `install.sh`，或用对应架构二进制与 `jotty.service` 手动部署。
+
+---
+
 # Jotty v0.29.1（审查问题修复：API 校验与文案 + 侧栏日历未来日期 + boot/next 加固）
 
 本版是 v0.29.0 之后的修复版本：**无数据库结构变更、无页面结构重做**。逐条核对审查清单后修复了 5 项代码问题并补回归测试；其余 2 条（页脚备案号占位、注册开放无验证码）属于站点配置 / 策略，无需改代码，已在下方说明。

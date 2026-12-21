@@ -1,3 +1,49 @@
+# Jotty v0.35.0（卡片圆角统一 16px + 评论区圆角卡片重做）
+
+本版只动视觉与评论交互：全站卡片类圆角由 12px 统一放宽到 16px（更圆润），并把评论区重做为圆角卡片——圆形头像、pill 文字按钮、整宽回复框（互斥展开 + 自动聚焦）。**无数据库结构变更、无新增接口、无权限 / 限流 / 配额变化**，可从 v0.34.0 数据直接升级，无需删库。
+
+## 背景
+v0.34.0 发布后用户反馈两点：① 卡片 12px 圆角偏硬，「喜欢稍微圆润一点的」，要求全部调圆；② 手机端评论区「好丑」——操作区是蓝色文字链、回复表单展开后挤在操作行里错位、评论裸列表没有容器。据此做了一轮全站圆角调整与评论区重做（v3.54），验收通过后发版本。
+
+## 新增 / 优化
+
+### 全站卡片圆角 16px
+- `web/static/css/app.css` 中 `var(--md-shape-md)`（12）全部改为 `var(--md-shape-lg)`（16）（70 处）与 `var(--r-md)`（3 处）；`--r-md` 别名本身仍指向 `--md-shape-md` 不动。
+- 覆盖笔记卡片、编辑器、评论区、面板、空状态等所有卡片类表面；`.menu` 外框为 16px，`.menu__item` 保持 12px。
+- 保持不变：文本框 `.text-input` 4px、对话框 28px、按钮 / 胶囊 / 头像全圆角、FAB 16px。
+
+### 评论区重做（圆角卡片 + 论坛楼层）
+- **卡片容器**：`.comments` 改为与 `.note-card` 同底色（`--note-card-bg`）、同边框、16px 圆角、`--surface-raised-shadow` 的圆角卡片，不再是无容器裸列表。
+- **圆形头像**：34px（≤599px 为 32px），全圆角。
+- **操作行**：`回复 / 删除` 改为同一行 pill 文字按钮（`min-height` 32px、手机 34px，`label-medium` 500，主色文字）；「删除」静止为中性色，悬停 / 按下才变红；点开的「回复」按钮保持 10% 状态层。不再是一蓝一红的文字链。
+- **回复表单**：从操作行内移到其下方整宽展开（浅容器底 + 边框 + 16px 圆角），发送按钮收进底部右对齐，改为填充样式小按钮；主发表按钮在手机端保持内容宽度右对齐、高度 ≥40px。
+- **交互**：`detail.html` 的回复按钮改为 `data-reply-toggle`（带 `aria-expanded` / `aria-controls`），回复表单默认 `hidden`；`app-notes.js` 在文档级 click 委托中处理展开 / 收起：同一时刻只开一个、自动聚焦输入框、再点收起、打开另一个时同步关闭旧框的 `aria-expanded`（pjax 后仍生效）。
+- **输入框**：主发表框 `min-height: 84px`、12px 圆角、容器底色，聚焦切主 surface；回复框 `min-height: 72px`，深色模式聚焦用 `--md-surface-container-low`（不再变成纯黑 `lowest`）。
+- 桌面、手机 360 / 390 / 412px、深色主题与 `prefers-reduced-motion` 同步适配。
+
+### 测试与守卫
+- `internal/server/comments_floor_test.go` 的 `TestForumFloorLayoutStaticGuards` 同步新结构：旧 `.comment__actions` / `<details class="comment__reply">` / `link-btn` 等列入消失清单，新增 `.comment__act` / `.comment__act--danger` / `.comment__act[aria-expanded="true"]` / `.comment-form--reply[hidden]` / `.comment-form__send` / 卡片 16px / 圆形头像以及模板 `.comment__foot` / `.comment__acts` / `data-reply-toggle` 等必需断言；楼层号、引用块、`ThreadID` 渲染断言不变。
+- `TestMD3TokensStaticGuard`（无豁免）继续通过，`md3_check.py` 全文件 0 违规。
+
+## 规则与边界
+- 无数据结构变更、无新增接口、无权限 / 限流 / 配额 / 导出导入格式变化。
+- 评论区权限与边界不变：只限登录、1–500 字、最多 1 层回复、30 条/小时、站长可删任意 / 成员删自己的、纯文本无表情包。
+- 从 v0.34.0 直接升级无需删库；从 v0.31.x 或更早升级仍需先删 `data/app.db`（v0.32.0 删除了 `comments.sticker` 列）。
+- 版本号只在发版构建通过 `-X main.Version=v0.35.0` 注入，开发构建仍为 `dev`。
+
+## 文档与测试
+- `README.md` 更新当前版本、评论区功能描述、手测清单（v0.35.0）与版本历史；`SPEC.md` 升至 v3.55（§3.21 视觉重写为圆角卡片 + 论坛楼层、§3.24 形状加卡片 16px 产品偏好例外、§10 偏离说明）；`docs/CHANGELOG.md` 新增 v3.54 与 v3.55；`docs/API.md` 无接口变化，未改。
+- 测试：`comments_floor_test.go` 静态守卫同步（见上）；新增工作区 Playwright 脚本 `verify_v0354_ui.py`（桌面 + 手机 360/390/412 + 深色 55 项断言）。
+
+## 验证
+- `gofmt -l .` 无输出；`go vet ./...` 与 `staticcheck ./...` 均 0 告警。
+- `go test ./... -count=1 -cover` 全过；覆盖率门禁通过：cmd/jotty 76.8%、internal/ai 78.9%、auth 67.0%、config 72.6%、db 70.8%、markdown 87.5%、media 73.3%、ops 70.1%、server 74.8%、updater 68.4%。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14；`pjax.js` gzip 8141 B（预算 8192 B，余 51 B）；`scripts/e2e/smoke.py` 46/46。
+- Playwright 实拍：`verify_v0354_ui.py` 55/55（桌面：笔记卡片 / 编辑器 / 评论区 16px、评论卡片同底色、圆形头像、回复 / 删除同行、回复框默认隐藏、点开整宽 + 自动聚焦 + 互斥 + 再点收起；手机 360 / 390 / 412：无横向溢出、卡片 16px、按钮同行中线差 ≤1px、正文左对齐、操作按钮高度 ≥32 / 34、发送按钮右对齐、圆形头像、回复框整宽且聚焦；深色：非纯黑、无溢出、无 pageerror）；`verify_v0352_ui.py` 109/109（computed 字号 / 圆角审计）。截图见工作区 `shots_v0354_ui/` 与 `shots_comments/`。
+- `CGO_ENABLED=0` linux amd64 / arm64 交叉编译（注入 `v0.35.0`）通过；`bash -n install.sh` 通过。
+
+---
+
 # Jotty v0.34.0（AI 随机节奏与兼容加固 + 评论区论坛楼层 + MD3 token 全量收敛）
 
 本版把 AI 角色的固定节拍改成区间随机（轮班与发帖都随机）、加固 OpenAI 兼容接口、评论区重做为紧凑论坛楼层，并把全站样式（含评论区）彻底收敛到 Material Design 3 token，同时修复后台 AI 人设表单输入框基线。**无数据库结构变更、无新增接口、无权限 / 限流 / 配额变化**，可从 v0.33.0 数据直接升级，无需删库。

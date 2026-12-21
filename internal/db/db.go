@@ -260,16 +260,15 @@ var schemaDDL = []string{
 		hash TEXT NOT NULL,
 		UNIQUE (date, hash)
 	)`,
-	// v3.42: comments (login-only, max 1 reply level, optional sticker code) and
-	// AI personas (bound 1:1 to a normal user account) with their scheduler
-	// triggers, topic cards and call log.
+	// v3.42: comments (login-only, max 1 reply level) and AI personas (bound
+	// 1:1 to a normal user account) with their scheduler triggers, topic cards
+	// and call log.
 	`CREATE TABLE comments (
 		id INTEGER PRIMARY KEY AUTOINCREMENT,
 		memo_id INTEGER NOT NULL REFERENCES memos(id) ON DELETE CASCADE,
 		user_id INTEGER NOT NULL REFERENCES users(id) ON DELETE CASCADE,
 		parent_id INTEGER NULL REFERENCES comments(id) ON DELETE CASCADE,
 		content TEXT NOT NULL,
-		sticker TEXT NOT NULL DEFAULT '',
 		is_ai INTEGER NOT NULL DEFAULT 0 CHECK (is_ai IN (0,1)),
 		created_at TEXT NOT NULL
 	)`,

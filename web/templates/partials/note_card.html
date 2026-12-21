@@ -33,6 +33,7 @@
         <button type="button" class="icon-btn icon-btn--sm note-card__more" data-note-more aria-label="更多操作" aria-haspopup="menu" aria-expanded="false" aria-controls="note-menu-{{.ID}}">{{icon "more_vert"}}</button>
         <div class="menu note-card__menu" id="note-menu-{{.ID}}" data-note-menu role="menu" hidden>
           {{if .CanCopy}}<button type="button" class="menu__item" role="menuitem" data-action="copy" data-url="{{.DetailURL}}">{{icon "link" "icon--sm"}}<span>复制链接</span></button>{{end}}
+          <a class="menu__item" role="menuitem" href="{{.DetailURL}}#comments">{{icon "reaction" "icon--sm"}}<span>查看评论</span></a>
           {{if .CanEdit}}<button type="button" class="menu__item" role="menuitem" data-action="edit">{{icon "edit" "icon--sm"}}<span>编辑</span></button>{{end}}
           {{if .CanPin}}<button type="button" class="menu__item{{if .Pinned}} is-selected{{end}}" role="menuitem" data-action="pin" aria-pressed="{{if .Pinned}}true{{else}}false{{end}}"><span class="pin-ico">{{if .Pinned}}{{icon "pin_fill" "icon--sm"}}{{else}}{{icon "pin" "icon--sm"}}{{end}}</span><span class="menu__label">{{.PinnedLabel}}</span></button>{{end}}
           {{if .CanDelete}}<button type="button" class="menu__item menu__item--danger" role="menuitem" data-action="delete">{{icon "delete" "icon--sm"}}<span>删除</span></button>{{end}}

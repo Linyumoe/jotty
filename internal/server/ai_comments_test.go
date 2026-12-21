@@ -26,7 +26,7 @@ func aiTestApp(t *testing.T) (*App, string, int64) {
 	return app, "http://" + app.ActiveListen(), owner.ID
 }
 
-func TestCommentsFlowPermissionsAndStickers(t *testing.T) {
+func TestCommentsFlowPermissions(t *testing.T) {
 	app, base, ownerID := aiTestApp(t)
 	memoID := m5Memo(t, app, ownerID, "comment test public note", "public")
 	noteURL := base + "/m/" + int64Str(memoID)
@@ -44,22 +44,21 @@ func TestCommentsFlowPermissionsAndStickers(t *testing.T) {
 		t.Fatalf("guest comment = %d location=%q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 
-	// Member creates a comment with a whitelisted sticker.
+	// Member creates a comment.
 	m4CreateUser(t, app, "commenter", "Commenter", "CommentPass123")
 	member, csrf := m5MemberClient(t, base, "commenter", "CommentPass123")
-	resp, _ = postForm(t, member, action, url.Values{"_csrf": {csrf}, "content": {"first comment"}, "sticker": {"thumbs"}})
+	resp, _ = postForm(t, member, action, url.Values{"_csrf": {csrf}, "content": {"first comment"}})
 	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/m/"+int64Str(memoID)+"#comments" {
 		t.Fatalf("member comment = %d location=%q", resp.StatusCode, resp.Header.Get("Location"))
 	}
 	_, body := getPage(t, member, noteURL)
-	for _, want := range []string{"first comment", "/assets/stickers/thumbs.svg", `data-ai="0"`, "data-comment-form", "data-sticker=\"thumbs\""} {
+	for _, want := range []string{"first comment", `data-ai="0"`, "data-comment-form"} {
 		if !strings.Contains(body, want) {
 			t.Errorf("detail after comment missing %q", want)
 		}
 	}
-	// Sticker asset is embedded and served.
-	if resp, raw := getPage(t, member, base+"/assets/stickers/thumbs.svg"); resp.StatusCode != 200 || !strings.Contains(raw, "<svg") {
-		t.Fatalf("sticker asset = %d", resp.StatusCode)
+	if strings.Contains(body, "sticker-opt") || strings.Contains(body, "assets/stickers") {
+		t.Errorf("detail still exposes stickers after removal")
 	}
 
 	comments, err := store.ListComments(context.Background(), app.DB(), memoID)
@@ -88,15 +87,12 @@ func TestCommentsFlowPermissionsAndStickers(t *testing.T) {
 	if resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("reply to reply = %d, want 400", resp.StatusCode)
 	}
-	// Validation: empty, too long, invalid sticker, missing CSRF.
+	// Validation: empty, too long, missing CSRF.
 	if resp, _ := postForm(t, member, action, url.Values{"_csrf": {csrf}, "content": {"   "}}); resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("empty comment = %d, want 400", resp.StatusCode)
 	}
 	if resp, _ := postForm(t, member, action, url.Values{"_csrf": {csrf}, "content": {strings.Repeat("x", 501)}}); resp.StatusCode != http.StatusBadRequest {
 		t.Fatalf("too long comment = %d, want 400", resp.StatusCode)
-	}
-	if resp, _ := postForm(t, member, action, url.Values{"_csrf": {csrf}, "content": {"bad sticker"}, "sticker": {"../etc/passwd"}}); resp.StatusCode != http.StatusBadRequest {
-		t.Fatalf("invalid sticker = %d, want 400", resp.StatusCode)
 	}
 	if resp, _ := postForm(t, member, action, url.Values{"content": {"no token"}}); resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("comment without CSRF = %d, want 403", resp.StatusCode)
@@ -137,23 +133,16 @@ func TestCommentsFlowPermissionsAndStickers(t *testing.T) {
 }
 
 func TestParseAIOutputAndClient(t *testing.T) {
-	text, sticker, err := parseAIOutput("```json\n{\"text\":\"hello there\",\"sticker\":\"thumbs\"}\n```", 100)
-	if err != nil || text != "hello there" || sticker != "thumbs" {
-		t.Fatalf("fenced parse = %q %q %v", text, sticker, err)
+	text, err := parseAIOutput("```json\n{\"text\":\"hello there\"}\n```", 100)
+	if err != nil || text != "hello there" {
+		t.Fatalf("fenced parse = %q %v", text, err)
 	}
-	text, sticker, err = parseAIOutput("just plain text", 100)
-	if err != nil || text != "just plain text" || sticker != "" {
-		t.Fatalf("raw fallback = %q %q %v", text, sticker, err)
+	text, err = parseAIOutput("just plain text", 100)
+	if err != nil || text != "just plain text" {
+		t.Fatalf("raw fallback = %q %v", text, err)
 	}
-	_, sticker, _ = parseAIOutput(`{"text":"x","sticker":"not_whitelisted"}`, 100)
-	if sticker != "" {
-		t.Fatalf("invalid sticker should be cleared, got %q", sticker)
-	}
-	if _, _, err := parseAIOutput(`{"text":"","sticker":""}`, 100); err == nil {
+	if _, err := parseAIOutput(`{"text":""}`, 100); err == nil {
 		t.Fatalf("empty model output should error")
-	}
-	if !ai.ValidSticker("fish_cry") || ai.ValidSticker("../x") || ai.ValidSticker("") {
-		t.Fatalf("sticker whitelist mismatch")
 	}
 	if _, err := ai.NewClient(ai.Config{BaseURL: "ftp://x", Model: "m"}); err == nil {
 		t.Fatalf("non-http base URL should be rejected")
@@ -175,7 +164,7 @@ func TestAIRunRoundWithFakeModel(t *testing.T) {
 		if strings.HasPrefix(r.Header.Get("Authorization"), "Bearer sk-") {
 			atomic.StoreInt32(&authSeen, 1)
 		}
-		content := `{"text":"windy day but fine at home","sticker":"thumbs"}`
+		content := `{"text":"windy day but fine at home"}`
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(map[string]any{
 			"choices": []map[string]any{{"message": map[string]any{"content": content}}},
@@ -215,7 +204,7 @@ func TestAIRunRoundWithFakeModel(t *testing.T) {
 		t.Fatalf("persona memo missing err=%v cue=%+v", err, personaMemo)
 	}
 	// Human comment on the persona's memo creates a pending trigger.
-	humanID, err := store.CreateComment(ctx, app.DB(), personaMemo.ID, ownerID, 0, "hello fish", "", false)
+	humanID, err := store.CreateComment(ctx, app.DB(), personaMemo.ID, ownerID, 0, "hello fish", false)
 	if err != nil {
 		t.Fatalf("human comment: %v", err)
 	}
@@ -243,7 +232,7 @@ func TestAIRunRoundWithFakeModel(t *testing.T) {
 	}
 	// AI comments never create triggers, so the bot cannot reply to itself.
 	before, _ := store.ListPendingTriggers(ctx, app.DB(), 10)
-	if _, err := store.CreateComment(ctx, app.DB(), personaMemo.ID, personaUser.ID, 0, "bot top comment", "", true); err != nil {
+	if _, err := store.CreateComment(ctx, app.DB(), personaMemo.ID, personaUser.ID, 0, "bot top comment", true); err != nil {
 		t.Fatalf("AI comment: %v", err)
 	}
 	after, _ := store.ListPendingTriggers(ctx, app.DB(), 10)
@@ -251,11 +240,11 @@ func TestAIRunRoundWithFakeModel(t *testing.T) {
 		t.Fatalf("AI comment created a trigger: %d -> %d", len(before), len(after))
 	}
 	// Human reply to an AI top-level comment triggers that persona again.
-	aiTop, err := store.CreateComment(ctx, app.DB(), personaMemo.ID, personaUser.ID, 0, "bot top comment 2", "", true)
+	aiTop, err := store.CreateComment(ctx, app.DB(), personaMemo.ID, personaUser.ID, 0, "bot top comment 2", true)
 	if err != nil {
 		t.Fatalf("AI top comment: %v", err)
 	}
-	if _, err := store.CreateComment(ctx, app.DB(), personaMemo.ID, ownerID, aiTop, "human reply", "", false); err != nil {
+	if _, err := store.CreateComment(ctx, app.DB(), personaMemo.ID, ownerID, aiTop, "human reply", false); err != nil {
 		t.Fatalf("human reply: %v", err)
 	}
 	triggers, _ = store.ListPendingTriggers(ctx, app.DB(), 10)

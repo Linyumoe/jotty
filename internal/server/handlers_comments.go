@@ -8,52 +8,27 @@ import (
 	"time"
 	"unicode/utf8"
 
-	"github.com/Linyumoe/jotty/internal/ai"
 	"github.com/Linyumoe/jotty/internal/demo"
 	"github.com/Linyumoe/jotty/internal/store"
 	"github.com/go-chi/chi/v5"
 )
 
-func commentStickers() []ai.Sticker { return ai.Stickers }
-func stickerByCode(code string) (ai.Sticker, bool) {
-	return ai.StickerByCode(code)
-}
-func validSticker(code string) bool { return ai.ValidSticker(code) }
-
 const (
-	maxCommentRunes     = 500
-	commentRatePerHour  = 30
-	commentStickerLimit = 8
+	maxCommentRunes    = 500
+	commentRatePerHour = 30
 )
-
-// StickerView is one sticker choice rendered in the comment forms.
-type StickerView struct {
-	Code  string
-	Label string
-	URL   string
-}
 
 // CommentView is one comment/reply rendered under a note.
 type CommentView struct {
 	ID        int64
 	Author    AuthorView
 	Content   string
-	Sticker   *StickerView
 	IsAI      bool
 	TimeText  string
 	TimeAbs   string
 	TimeISO   string
 	CanDelete bool
 	Replies   []CommentView
-}
-
-// CommentCounts returns the number of comments per memo for the given ids.
-func (a *App) stickerViews() []StickerView {
-	out := make([]StickerView, 0, len(commentStickers()))
-	for _, s := range commentStickers() {
-		out = append(out, StickerView{Code: s.Code, Label: s.Label, URL: "/assets/stickers/" + s.File})
-	}
-	return out
 }
 
 func (a *App) commentAuthorView(c *store.Comment, viewer *ViewerView) AuthorView {
@@ -99,11 +74,6 @@ func (a *App) buildCommentViews(rows []*store.Comment, viewer *ViewerView, now t
 			TimeAbs:   formatAbs(t, loc),
 			TimeISO:   t.UTC().Format("2006-01-02T15:04:05Z"),
 			CanDelete: viewer != nil && (viewer.IsOwner || viewer.ID == c.UserID),
-		}
-		if c.Sticker != "" {
-			if s, ok := stickerByCode(c.Sticker); ok {
-				cv.Sticker = &StickerView{Code: s.Code, Label: s.Label, URL: "/assets/stickers/" + s.File}
-			}
 		}
 		return cv
 	}
@@ -175,7 +145,6 @@ func (a *App) buildDetailPage(r *http.Request, id int64, commentErr, draft strin
 		CommentAction: "/memo/" + int64Str(id) + "/comments",
 		CommentError:  commentErr,
 		CommentDraft:  draft,
-		Stickers:      a.stickerViews(),
 	}
 	return page, true
 }
@@ -227,7 +196,6 @@ func (a *App) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	_ = r.ParseForm()
 	content := strings.TrimSpace(r.PostFormValue("content"))
-	sticker := strings.TrimSpace(r.PostFormValue("sticker"))
 	parentID := int64(0)
 	if raw := strings.TrimSpace(r.PostFormValue("parent_id")); raw != "" {
 		pid, perr := strconv.ParseInt(raw, 10, 64)
@@ -241,10 +209,6 @@ func (a *App) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 		fail(http.StatusBadRequest, "评论需为 1–500 个字符", content)
 		return
 	}
-	if sticker != "" && !validSticker(sticker) {
-		fail(http.StatusBadRequest, "不支持的表情包", content)
-		return
-	}
 	allowed, _, retryAfter, rlErr := store.HitRateLimit(r.Context(), sqlDB,
 		"comment:u:"+strconv.FormatInt(u.ID, 10), time.Hour, commentRatePerHour, time.Now())
 	if rlErr != nil || !allowed {
@@ -255,7 +219,7 @@ func (a *App) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	isAI, _ := store.IsPersonaUser(r.Context(), sqlDB, u.ID)
-	if _, err := store.CreateComment(r.Context(), sqlDB, id, u.ID, parentID, content, sticker, isAI); err != nil {
+	if _, err := store.CreateComment(r.Context(), sqlDB, id, u.ID, parentID, content, isAI); err != nil {
 		if err == store.ErrBadParent {
 			fail(http.StatusBadRequest, "回复的评论不存在或层级过深", content)
 			return

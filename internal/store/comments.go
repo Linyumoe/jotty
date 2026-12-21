@@ -16,7 +16,6 @@ type Comment struct {
 	UserID      int64
 	ParentID    sql.NullInt64
 	Content     string
-	Sticker     string
 	IsAI        bool
 	CreatedAt   string
 	Username    string
@@ -33,7 +32,7 @@ type Comment struct {
 	BadgeIcon   sql.NullString
 }
 
-const commentJoinCols = `c.id, c.memo_id, c.user_id, c.parent_id, c.content, c.sticker, c.is_ai, c.created_at,
+const commentJoinCols = `c.id, c.memo_id, c.user_id, c.parent_id, c.content, c.is_ai, c.created_at,
 	u.username, u.display_name, u.role, u.avatar_key, u.title_id, t.name, t.color, t.icon,
 	u.badge_id, b.name, b.color, b.icon`
 
@@ -45,7 +44,7 @@ const commentJoinFrom = ` FROM comments c
 func scanComment(s rowScanner) (*Comment, error) {
 	c := &Comment{}
 	var isAI int
-	err := s.Scan(&c.ID, &c.MemoID, &c.UserID, &c.ParentID, &c.Content, &c.Sticker, &isAI, &c.CreatedAt,
+	err := s.Scan(&c.ID, &c.MemoID, &c.UserID, &c.ParentID, &c.Content, &isAI, &c.CreatedAt,
 		&c.Username, &c.DisplayName, &c.Role, &c.AvatarKey, &c.TitleID, &c.TitleName, &c.TitleColor, &c.TitleIcon,
 		&c.BadgeID, &c.BadgeName, &c.BadgeColor, &c.BadgeIcon)
 	if err != nil {
@@ -92,7 +91,7 @@ func GetComment(ctx context.Context, sqlDB *sql.DB, id int64) (*Comment, error) 
 // reply level). Human comments (isAI=false) fan out AI triggers to the memo's
 // persona owner and to a persona whose top-level comment was replied to;
 // AI comments never create triggers (no bot-to-bot reply loops).
-func CreateComment(ctx context.Context, sqlDB *sql.DB, memoID, userID, parentID int64, content, sticker string, isAI bool) (int64, error) {
+func CreateComment(ctx context.Context, sqlDB *sql.DB, memoID, userID, parentID int64, content string, isAI bool) (int64, error) {
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		return 0, err
@@ -125,8 +124,8 @@ func CreateComment(ctx context.Context, sqlDB *sql.DB, memoID, userID, parentID 
 	if isAI {
 		aiBit = 1
 	}
-	res, err := tx.ExecContext(ctx, `INSERT INTO comments (memo_id, user_id, parent_id, content, sticker, is_ai, created_at)
-		VALUES (?, ?, ?, ?, ?, ?, ?)`, memoID, userID, nullInt64(parentID), content, sticker, aiBit, now)
+	res, err := tx.ExecContext(ctx, `INSERT INTO comments (memo_id, user_id, parent_id, content, is_ai, created_at)
+		VALUES (?, ?, ?, ?, ?, ?)`, memoID, userID, nullInt64(parentID), content, aiBit, now)
 	if err != nil {
 		return 0, err
 	}

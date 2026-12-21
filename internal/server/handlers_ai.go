@@ -57,7 +57,6 @@ type AdminAIPage struct {
 	Personas      []AdminAIPersonaView
 	Cards         []*store.TopicCard
 	Runs          []AdminAIRunView
-	Stickers      []StickerView
 	Presets       []ai.PersonaPreset
 }
 
@@ -107,7 +106,6 @@ func (a *App) buildAdminAIPage(r *http.Request, ok string, errs map[string]strin
 		TickMinutes:   store.SettingInt(st, "ai_tick_minutes", 30),
 		ReplyCooldown: store.SettingInt(st, "ai_reply_cooldown", 2),
 		Errors:        errs,
-		Stickers:      a.stickerViews(),
 		Presets:       ai.PersonaPresets,
 	}
 	sqlDB := a.DB()

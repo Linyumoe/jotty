@@ -1,3 +1,38 @@
+# Jotty v0.32.0（徽标按钮修复 + 跳转评论入口 + 移除表情包）
+
+本版修复成员管理页按钮失效问题，新增笔记菜单的评论区入口，并按用户要求彻底移除评论区表情包。**有数据库结构变更（删除 `comments.sticker` 列），无新增接口**。项目不做数据兼容，升级需删 `data/app.db` 重建。
+
+## 修复
+- **成员管理「管理徽标 / 管理头衔」按钮连续 pjax 后点击无反应**：根因是 `initAdminMembers()` 把 dialog 节点存进闭包，pjax 用 DOM morph 替换 dialog（因徽标 / 头衔列表变化）后 `[data-members-root]` 被保留、`bindOnce` 短路，闭包持有已脱离文档的旧节点，`showModal()` 抛 `element is not in a Document`。改为点击时从 document 实时查询 dialog + `isConnected` 兜底，关闭 / 保存按钮改 document 级事件委托。系统性诊断确认只有成员管理页中招，徽标 / 头衔管理页与导出页 dialog 均安全；本修复同时修好了头衔按钮。
+
+## 新增 / 优化
+- **笔记 ⋮ 菜单新增「查看评论」**：点击跳转到详情页 `#comments` 评论区。首页 SSR 卡片、详情页卡片、以及刚发布时 JS 动态生成的卡片（发布成功后回填 `/m/{id}#comments`）均已覆盖。
+
+## 移除
+- **评论区表情包彻底移除**：删除用户表情选择 UI、`comments.sticker` 列（`db.go` + `schema_test.go`）、`internal/ai/stickers.go`、8 个 `/assets/stickers/*.svg`、`store.Comment.Sticker` 与 `CreateComment` 签名、`handlers_comments` 的 `StickerView` / 校验、`handlers_ai` / `handlers_public` 的 `Stickers` 字段、AI 调度器 `parseAIOutput` 的 sticker 返回值与提示词表情清单、相关 CSS 与测试。评论改为纯文本（1–500 字），AI 评论不再带表情。
+
+## 规则与边界
+- **数据结构变更**：`comments` 表删除 `sticker` 列。**升级必须删 `data/app.db` 重建**（SQLite 不自动删列，项目不做数据兼容）；从 v0.29.x 或更早版本升级同样需删库。
+- 无权限 / 限流 / 配额变化（评论仍限登录、单层回复、30 条/小时、站长可删任意），无新增接口。
+- 安全复核：admin 路由全挂 `mwOwner`、全局 `mwCSRF`；头像用随机 media key（无路径穿越）；评论正文模板自动转义（无 XSS）；`CreateComment` 校验父评论同笔记且单层；一键更新资产名代码写死 + SHA256 强制校验 + 超时 + 大小限制 + 原子替换。未发现安全漏洞。
+
+## 深度体检（针对 v0.30.0 新增代码的专项复查）
+- 用户担忧上次会话一次写入 5032 行 / 46 文件可能藏 bug，故做四维体检：① 真实浏览器深度交互（连续 2 轮 pjax 遍历 14 页签后逐页点 dialog、评论发表→回复→删除、AI 角色预设→创建→编辑→头像→话题卡、移动端 360px 六页无溢出、pageerror 监控）全部通过；② 安全边界审查未发现漏洞；③ 静态检查 0 告警；④ 并发代码审查（调度器 stop channel 幂等关闭 + done 超时 + 各 mutex 齐备）无静态可辨问题。**未发现上次会话的新运行时 bug。**
+- 覆盖限制（如实记录）：本机无 gcc，`go test -race` 未能执行，并发维度仅做代码审查，无动态竞态验证。
+
+## 文档与测试
+- `README.md` 更新当前版本、手测清单（v0.32.0，标注需删库）与版本历史；`SPEC.md` 功能描述同步（表情包移除、菜单入口）并升至 v3.45；`docs/API.md` 无接口变化，未改。
+- 新增 `verify_deep_audit.py`（四维体检综合脚本，38/38）与 `verify_bugfixes_ui.py`（三处改动定向验证，11/11）；更新 `verify_v0342_ui.py`（删 5 项表情包断言，47→42）。
+
+## 验证
+- `gofmt -l .` 无输出；`go vet ./...` 与 `staticcheck ./...` 均 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；覆盖率门禁通过（server 73.5%）。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14；`pjax.js` gzip 8141 B（预算 8192 B，余 51 B）；`smoke.py` 46/46。
+- Playwright：`verify_deep_audit.py` 38/38、`verify_bugfixes_ui.py` 11/11、`verify_handoff_fixes_ui.py` 11/11、`verify_v0342_ui.py` 42/42，均无 pageerror。
+- `CGO_ENABLED=0` linux amd64 / arm64 交叉编译通过；`bash -n install.sh` 通过。
+
+---
+
 # Jotty v0.31.0（后台页签重排 + AI 头像按钮 MD 化 + 文案修正）
 
 本版是 v0.30.0 之后的 UI 优化与文案修复版本，按 0.x 语义升 minor。**无数据库结构变更、无新增接口**，可直接在 v0.30.0 的数据上升级，无需删库。

@@ -1,11 +1,52 @@
 /* Split from app-pages.js (behaviour-equivalent refactor); shares the app global scope. */
 'use strict';
 
+// Row whose badge/title dialog was opened. Module-level so the document-level
+// dialog delegate below can reach it even when a pjax morph replaces the dialog
+// node and initAdminMembers() short-circuits on bindOnce.
+let membersActiveRow = null;
+let membersDialogDocBound = false;
+
+function bindMemberDialogsOnce() {
+  if (membersDialogDocBound) return;
+  membersDialogDocBound = true;
+  document.addEventListener('click', (e) => {
+    const t = e.target;
+    if (!(t instanceof Element)) return;
+    // Close buttons / backdrop clicks for both member dialogs.
+    if (t.closest('[data-dialog-close]')) {
+      const d = t.closest('dialog');
+      if (d && (d.hasAttribute('data-member-titles-dialog') || d.hasAttribute('data-member-badges-dialog'))) d.close();
+      return;
+    }
+    if (t.matches('[data-member-titles-dialog], [data-member-badges-dialog]')) { t.close(); return; }
+    const save = t.closest('[data-member-titles-save], [data-member-badges-save]');
+    if (!save) return;
+    const isTitle = save.hasAttribute('data-member-titles-save');
+    const dialog = save.closest(isTitle ? '[data-member-titles-dialog]' : '[data-member-badges-dialog]');
+    if (!dialog || !membersActiveRow) return;
+    const wearSel = isTitle ? '[data-title-wear-pick]:checked' : '[data-badge-wear-pick]:checked';
+    const grantSel = isTitle ? '[data-title-grant]' : '[data-badge-grant]';
+    const wear = $(wearSel, dialog);
+    const wearId = wear ? wear.value : '0';
+    const granted = $$(grantSel, dialog).filter((cb) => cb.checked).map((cb) => cb.value);
+    if (wearId !== '0' && !granted.includes(wearId)) granted.push(wearId);
+    dialog.close();
+    submitHiddenForm('member-action-form', isTitle
+      ? { action: 'titles', user_id: membersActiveRow.dataset.userId, granted: granted.join(','), title_id: wearId }
+      : { action: 'badges', user_id: membersActiveRow.dataset.userId, granted: granted.join(','), badge_id: wearId });
+  });
+}
+
 function initAdminMembers() {
   const root = $('[data-members-root]');
   if (!root || !bindOnce(root, 'Members')) return;
-  const titlesDialog = $('[data-member-titles-dialog]');
-  const badgesDialog = $('[data-member-badges-dialog]');
+  bindMemberDialogsOnce();
+  // Dialogs live outside [data-members-root]. pjax morph may keep the root
+  // (so bindOnce short-circuits) while replacing a dialog node because its
+  // badge/title options changed — a captured reference then points at a node
+  // detached from the document and showModal() throws "element is not in a
+  // Document" (the button looks dead). Resolve dialogs at click time instead.
   let activeRow = null;
 
   root.addEventListener('click', async (e) => {
@@ -18,6 +59,7 @@ function initAdminMembers() {
     const username = row.dataset.username;
     const display = row.dataset.display || username;
     activeRow = row;
+    membersActiveRow = row;
 
     if (action === 'quota') {
       if (row.dataset.owner === '1') return;
@@ -39,6 +81,7 @@ function initAdminMembers() {
     }
 
     if (action === 'titles') {
+      const titlesDialog = $('[data-member-titles-dialog]');
       if (!titlesDialog || !activeRow) return;
       const nameEl = $('[data-member-titles-name]', titlesDialog);
       if (nameEl) nameEl.textContent = `${display}（@${username}）`;
@@ -50,11 +93,13 @@ function initAdminMembers() {
         const noneRadio = $('[data-title-wear-pick][value="0"]', titlesDialog);
         if (noneRadio) noneRadio.checked = true;
       }
+      if (!titlesDialog.isConnected) document.body.appendChild(titlesDialog);
       titlesDialog.showModal();
       return;
     }
 
     if (action === 'badges') {
+      const badgesDialog = $('[data-member-badges-dialog]');
       if (!badgesDialog || !activeRow) return;
       const nameEl = $('[data-member-badges-name]', badgesDialog);
       if (nameEl) nameEl.textContent = `${display}（@${username}）`;
@@ -75,6 +120,7 @@ function initAdminMembers() {
         const noneRadio = $('[data-badge-wear-pick][value="0"]', badgesDialog);
         if (noneRadio) noneRadio.checked = true;
       }
+      if (!badgesDialog.isConnected) document.body.appendChild(badgesDialog);
       badgesDialog.showModal();
       return;
     }
@@ -111,40 +157,6 @@ function initAdminMembers() {
     submitHiddenForm('member-action-form', { action: formAction, user_id: userId, ...extra });
   });
 
-  if (titlesDialog) {
-    $$('[data-dialog-close]', titlesDialog).forEach((b) => b.addEventListener('click', () => titlesDialog.close()));
-    titlesDialog.addEventListener('click', (e) => { if (e.target === titlesDialog) titlesDialog.close(); });
-    const saveBtn = $('[data-member-titles-save]', titlesDialog);
-    saveBtn?.addEventListener('click', () => {
-      if (!activeRow) return;
-      const wear = $('[data-title-wear-pick]:checked', titlesDialog);
-      const wearId = wear ? wear.value : '0';
-      const granted = $$('[data-title-grant]', titlesDialog).filter((cb) => cb.checked).map((cb) => cb.value);
-      if (wearId !== '0' && !granted.includes(wearId)) granted.push(wearId);
-      titlesDialog.close();
-      submitHiddenForm('member-action-form', {
-        action: 'titles', user_id: activeRow.dataset.userId, granted: granted.join(','), title_id: wearId,
-      });
-    });
-  }
-
-  if (badgesDialog) {
-    $$('[data-dialog-close]', badgesDialog).forEach((b) => b.addEventListener('click', () => badgesDialog.close()));
-    badgesDialog.addEventListener('click', (e) => { if (e.target === badgesDialog) badgesDialog.close(); });
-    const saveBtn = $('[data-member-badges-save]', badgesDialog);
-    saveBtn?.addEventListener('click', () => {
-      if (!activeRow) return;
-      const wear = $('[data-badge-wear-pick]:checked', badgesDialog);
-      const wearId = wear ? wear.value : '0';
-      const granted = $$('[data-badge-grant]', badgesDialog).filter((cb) => cb.checked).map((cb) => cb.value);
-      if (wearId !== '0' && !granted.includes(wearId)) granted.push(wearId);
-      const payload = {
-        action: 'badges', user_id: activeRow.dataset.userId, granted: granted.join(','), badge_id: wearId,
-      };
-      badgesDialog.close();
-      submitHiddenForm('member-action-form', payload);
-    });
-  }
 }
 
 let titleCtx = null;

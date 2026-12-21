@@ -2735,24 +2735,6 @@ body.sidebar-open .sidebar-scrim {
 .comment-form { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .comment-form .form-actions { margin-top: 0; }
 .comment-form--reply { margin-top: 8px; gap: 8px; }
-.comment-form__stickers { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; min-width: 0; }
-.sticker-opt {
-  position: relative; display: inline-flex; align-items: center; justify-content: center;
-  width: 46px; height: 46px; border-radius: 13px; cursor: pointer;
-  border: 1.5px solid transparent; background: var(--md-surface-container-lowest);
-  transition: border-color var(--dur-micro) var(--ease-standard), background-color var(--dur-micro) var(--ease-standard);
-}
-.sticker-opt:hover { background: var(--md-surface-container); }
-.sticker-opt:has(.sticker-opt__input:checked) {
-  border-color: var(--md-primary);
-  background: color-mix(in srgb, var(--md-primary) 9%, var(--md-surface-container-lowest));
-}
-.sticker-opt:has(.sticker-opt__input:focus-visible) { box-shadow: var(--focus-ring); }
-.sticker-opt__input { position: absolute; opacity: 0; width: 1px; height: 1px; }
-.sticker-opt__img { width: 36px; height: 36px; object-fit: contain; pointer-events: none; }
-.sticker-opt--none { width: auto; padding: 0 11px; flex: 0 0 auto; }
-.sticker-opt__none { font-size: 12px; font-weight: 650; color: var(--md-on-surface-variant); white-space: nowrap; }
-
 .comment-list, .comment-replies { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
 .comment-replies { margin-top: 10px; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--md-outline-variant) 45%, transparent); gap: 10px; }
 .comment { display: flex; gap: 10px; min-width: 0; }
@@ -2764,7 +2746,6 @@ body.sidebar-open .sidebar-scrim {
 .comment__time { font-size: 12px; color: var(--md-on-surface-variant); text-decoration: none; }
 .comment__time:hover { color: var(--md-primary); text-decoration: underline; text-underline-offset: 2px; }
 .comment__body { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
-.comment__sticker { display: inline-block; width: 64px; height: 64px; object-fit: contain; vertical-align: middle; margin-left: 4px; }
 .comment__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
 .comment__actions .link-btn { font-size: 12.5px; padding: 3px 8px; min-height: 30px; }
 .comment__reply { display: inline-flex; flex-direction: column; gap: 6px; min-width: 0; }
@@ -2840,8 +2821,6 @@ body.sidebar-open .sidebar-scrim {
 @media (max-width: 599px) {
   .comments { padding: 14px 13px; border-radius: 20px; }
   .comment-replies { padding-left: 8px; }
-  .comment__sticker { width: 54px; height: 54px; }
-  .sticker-opt { width: 44px; height: 44px; }
   .ai-persona { padding: 12px; }
   .ai-persona__actions .btn { flex: 1 1 auto; }
   .ai-persona__grid { grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); }

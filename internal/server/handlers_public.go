@@ -173,7 +173,6 @@ type DetailPage struct {
 	CommentAction string
 	CommentError  string
 	CommentDraft  string
-	Stickers      []StickerView
 }
 
 func truncateRunes(s string, n int) string {

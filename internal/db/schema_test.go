@@ -67,7 +67,7 @@ func TestEnsureSchemaCreatesFinalSchema(t *testing.T) {
 		"users":       {"badge_id"},
 		"memos":       {"tags"},
 		"api_tokens":  {"scopes"},
-		"comments":    {"memo_id", "parent_id", "sticker", "is_ai"},
+		"comments":    {"memo_id", "parent_id", "is_ai"},
 		"ai_personas": {"user_id", "prompt", "temperature", "max_tokens", "daily_limit", "reply_limit"},
 		"ai_triggers": {"persona_id", "comment_id", "status"},
 		"ai_runs":     {"persona_id", "action", "cue_kind", "ok", "prompt_tokens"},

@@ -119,7 +119,7 @@ func startOfAIDay(now time.Time, loc *time.Location) string {
 
 // parseAIOutput decodes the strict JSON persona reply, tolerating code fences
 // and falling back to raw text when a model ignores the JSON instruction.
-func parseAIOutput(raw string, maxRunes int) (text, sticker string, err error) {
+func parseAIOutput(raw string, maxRunes int) (text string, err error) {
 	trim := strings.TrimSpace(raw)
 	if strings.HasPrefix(trim, "```") {
 		if i := strings.Index(trim, "\n"); i >= 0 {
@@ -131,11 +131,10 @@ func parseAIOutput(raw string, maxRunes int) (text, sticker string, err error) {
 	}
 	if i, j := strings.Index(trim, "{"), strings.LastIndex(trim, "}"); i >= 0 && j > i {
 		var obj struct {
-			Text    string `json:"text"`
-			Sticker string `json:"sticker"`
+			Text string `json:"text"`
 		}
 		if jerr := json.Unmarshal([]byte(trim[i:j+1]), &obj); jerr == nil {
-			text, sticker = obj.Text, obj.Sticker
+			text = obj.Text
 		}
 	}
 	text = strings.TrimSpace(text)
@@ -143,15 +142,12 @@ func parseAIOutput(raw string, maxRunes int) (text, sticker string, err error) {
 		text = trim
 	}
 	if text == "" {
-		return "", "", errors.New("模型未返回可用内容")
+		return "", errors.New("模型未返回可用内容")
 	}
 	if maxRunes > 0 {
 		text = truncateRunes(text, maxRunes)
 	}
-	if !ai.ValidSticker(sticker) {
-		sticker = ""
-	}
-	return text, sticker, nil
+	return text, nil
 }
 
 func (a *App) aiSystemPrompt(p *store.AIPersona) string {
@@ -160,10 +156,8 @@ func (a *App) aiSystemPrompt(p *store.AIPersona) string {
 	b.WriteString("【人设】\n")
 	b.WriteString(strings.TrimSpace(p.Prompt))
 	b.WriteString("\n\n【输出格式】只输出一个 JSON 对象，不要代码块、不要额外解释：")
-	b.WriteString(`{"text":"你要写的内容","sticker":"可选的表情包代码或空字符串"}。`)
-	b.WriteString("text 用简体中文、口语化、简短自然，不要用 Markdown 标题或列表。\n\n【可用表情包代码】")
-	b.WriteString(ai.StickerPromptList())
-	b.WriteString("（没有合适的就留空字符串）")
+	b.WriteString(`{"text":"你要写的内容"}。`)
+	b.WriteString("text 用简体中文、口语化、简短自然，不要用 Markdown 标题或列表。")
 	return b.String()
 }
 
@@ -199,7 +193,7 @@ func (a *App) aiExecuteJob(ctx context.Context, sqlDB *sql.DB, client *ai.Client
 		_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, job.MemoID, job.CommentID, false, msg, 0, 0)
 		return "", err
 	}
-	text, sticker, perr := parseAIOutput(res.Content, maxRunes)
+	text, perr := parseAIOutput(res.Content, maxRunes)
 	if perr != nil {
 		_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, job.MemoID, job.CommentID, false, aiTruncate(perr.Error(), 160), res.PromptTokens, res.CompletionTokens)
 		return "", perr
@@ -218,7 +212,7 @@ func (a *App) aiExecuteJob(ctx context.Context, sqlDB *sql.DB, client *ai.Client
 		if parent < 0 {
 			parent = 0
 		}
-		id, cerr := store.CreateComment(ctx, sqlDB, job.MemoID, p.UserID, parent, text, sticker, true)
+		id, cerr := store.CreateComment(ctx, sqlDB, job.MemoID, p.UserID, parent, text, true)
 		if cerr != nil {
 			_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, job.MemoID, job.CommentID, false, aiTruncate(cerr.Error(), 160), res.PromptTokens, res.CompletionTokens)
 			return "", cerr

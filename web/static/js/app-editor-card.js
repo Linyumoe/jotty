@@ -169,6 +169,7 @@ function buildLocalCard(html, raw, visibility, images, tags) {
   const moreId = 'note-menu-' + card.id;
   const menu = el('div', { class: 'menu note-card__menu', id: moreId, dataset: { noteMenu: '' }, role: 'menu', hidden: true },
     el('button', { type: 'button', class: 'menu__item', role: 'menuitem', dataset: { action: 'copy', url: '#' }, html: `${svgIcon('link', 'icon icon--sm')}<span>复制链接</span>` }),
+    el('a', { class: 'menu__item', role: 'menuitem', href: '#', dataset: { action: 'comments' }, html: `${svgIcon('reaction', 'icon icon--sm')}<span>查看评论</span>` }),
     el('button', { type: 'button', class: 'menu__item', role: 'menuitem', dataset: { action: 'edit' }, html: `${svgIcon('edit', 'icon icon--sm')}<span>编辑</span>` }),
     el('button', { type: 'button', class: 'menu__item', role: 'menuitem', dataset: { action: 'pin' }, 'aria-pressed': 'false', html: `<span class="pin-ico">${svgIcon('pin', 'icon icon--sm')}</span><span class="menu__label">置顶</span>` }),
     el('button', { type: 'button', class: 'menu__item menu__item--danger', role: 'menuitem', dataset: { action: 'delete' }, html: `${svgIcon('delete', 'icon icon--sm')}<span>删除</span>` })
@@ -410,6 +411,8 @@ async function publishEditor(editor) {
       if (ta) { ta.href = '/m/' + saved.id; }
       const copyBtn = $('[data-action="copy"]', card);
       if (copyBtn) copyBtn.dataset.url = '/m/' + saved.id;
+      const commentsLink = $('[data-action="comments"]', card);
+      if (commentsLink) commentsLink.href = '/m/' + saved.id + '#comments';
       const marker = $('.pin-tag--marker', card);
       if (marker) marker.href = '/m/' + saved.id;
     }

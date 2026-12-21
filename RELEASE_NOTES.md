@@ -1,3 +1,49 @@
+# Jotty v0.34.0（AI 随机节奏与兼容加固 + 评论区论坛楼层 + MD3 token 全量收敛）
+
+本版把 AI 角色的固定节拍改成区间随机（轮班与发帖都随机）、加固 OpenAI 兼容接口、评论区重做为紧凑论坛楼层，并把全站样式（含评论区）彻底收敛到 Material Design 3 token，同时修复后台 AI 人设表单输入框基线。**无数据库结构变更、无新增接口、无权限 / 限流 / 配额变化**，可从 v0.33.0 数据直接升级，无需删库。
+
+## 背景
+v0.33.0 之后用户依次反馈：AI 发笔记 / 评论的频率偏高且节奏固定，希望改成随机时间；检查 OpenAI 兼容接口与人设设置是否有问题；要求视觉严格按 Material Design 3（SPEC 新增 §3.24）；评论区在 v3.48 / v3.49 迭代为紧凑论坛楼层并确认保留；随后做了 MD3 合规清理，并修复桌面端 `/admin/ai` 新建人设「用户名」输入框因标签折行掉出同行基线的问题；最后把评论区也纳入 token 收敛。
+
+## 新增 / 优化
+
+### AI 角色随机节奏与兼容加固
+- **随机轮班**：删除 `ai_tick_minutes` 固定节拍，新增设置 `ai_interval_min` / `ai_interval_max`（默认 30–180 分钟）；调度器每轮到点后在区间内随机取下一次轮班时间（`aiNextRound` 取代 `aiLastTick`）；关闭总开关清空待执行时间。
+- **站点级随机发帖间隔**：新增 `ai_post_gap_min` / `ai_post_gap_max`（默认 240–720 分钟 = 4–12 小时）；任意角色自动发帖成功后把下次可发帖时间写回 `settings.ai_next_post_at`（跨重启保留），间隔内只评论不强行发帖；手动「发言一次 / 立即运行一轮」不受限；删除 `LastPersonaPostAt` 与 `aiPostCooldown`。
+- **后台「节奏与预算」**：改为 4 个区间字段并校验最短 ≤ 最长；旧值不留兼容。
+- **OpenAI 兼容客户端加固**：`base_url` 归一化（去末尾 `/` 与误贴的 `/chat/completions`，无路径自动补 `/v1`，保留查询串）；`content` 兼容字符串 / `null` / `[{type,text}]` 分片数组（`reasoning_content` 同）；网络错误 / 429 / 5xx 自动重试 1 次（400ms），400 / 401 不重试；错误信息解析 `error.message` 并按 rune 截断（不再切坏中文）；请求补 `Accept` 与 `User-Agent: jotty`。
+- **人设表单修复**：创建 / 编辑人设参数非法时不再静默失败——创建表单补字段级错误位并把已填的用户名 / 显示名 / 数值 / 提示词原样回显、保持面板展开；编辑失败自动展开对应角色编辑区并把首个字段错误镜像到顶部提示；新建角色写库失败时回滚刚建的账号，避免孤儿账号。
+
+### 评论区（紧凑论坛楼层）
+- 全帖连续编号 `#1 / #2 / …` 右对齐，每条楼层用细分隔线隔开，无卡片、无阴影、无缩进导轨；回复显示「回复 @某某」引用块且不缩进；「回复 / 删除」为右下角小文字操作，展开回复表单时「删除」不跑位；从任意楼层回复都挂到所在顶层评论，仍只有 1 层回复；桌面 / 手机 360–412px、深色主题与 `prefers-reduced-motion` 同步适配。
+- 顺带清理评论块前历史遗留的多余 `}`（Chromium 会因此吞掉紧随其后的规则）。
+
+### MD3 合规清理与表单对齐
+- **token 体系**：`web/static/css/app.css` 的 `:root` 定义全套 `--md-*` token——motion easing / duration（short / medium / long / extra-long）、shape scale（0 / 4 / 8 / 12 / 16 / 28 / 9999px）、elevation 0–5（M3 官方 box-shadow，主题无关）、15 级 type scale × size / line / weight / track；语义别名 `--r-*` / `--dur-*` / `--ease-*` 全部指向 `--md-*`。
+- **存量清零**：散值圆角、非 M3 字号 / 字重 / 字距、非 token 时长、旧缓动曲线（含内联 `cubic-bezier`）与原始阴影全部替换为 token（状态层统一 hover 8% / pressed 10%），**含评论区**（楼层头像圆角、楼层号 / 时间 / 作者名 / 正文 / 引用 / AI 标签字号与行高）。
+- **组件**：`<select>` 改 M3 exposed dropdown（隐藏原生箭头、尾部 `expand_more` 图标）；`/admin/ai` 多列表单改用 CSS subgrid，让「标签 / 输入框 / 错误提示」共享行轨道——桌面端「用户名」标签折成两行时 6 个输入框仍在同一水平线（不支持 subgrid 的浏览器回退标签底对齐）；修复 `.tl-group__head` 未声明字号导致手机端 h2 渲染为 21px 的问题。
+- **静态守卫**：新增 `internal/server/md3_tokens_test.go`，非 token 定义区出现散值 / 非 M3 时长 / 原始缓动 / 原始阴影即失败，并断言 token 声明、`.select-field*`、subgrid 规则存在。
+
+## 规则与边界
+- 无数据结构变更；新的 AI 节奏设置存 `settings` 键值，旧库直接可用（旧 `ai_tick_minutes` 不再读取）；无新增接口、无权限 / 限流 / 配额 / 导出导入格式变化。
+- 评论区权限（只限登录、1–500 字、1 层回复、30 条/小时）与操作边界不变。
+- MD3 允许的有意偏离仍只有 4 条：无顶栏、自定义侧栏 / 抽屉、紧凑论坛楼层布局、编辑器底部操作行。
+- 版本号只在发版构建通过 `-X main.Version=v0.34.0` 注入，开发构建仍为 `dev`。
+- 从 v0.33.0 直接升级无需删库；从 v0.31.x 或更早升级仍需先删 `data/app.db`（v0.32.0 删除了 `comments.sticker` 列）。
+
+## 文档与测试
+- `README.md` 更新当前版本、AI / 评论区功能描述、手测清单（v0.34.0，新增 AI 随机节奏、表单与下拉框、MD3 视觉抽检）与版本历史；`SPEC.md` 升至 v3.53（§3.24 存量收敛改为已清零并记录 token / exposed dropdown / subgrid，§10 偏离说明）；`docs/CHANGELOG.md` 新增 v3.48–v3.53；`docs/API.md` 无接口变化，未改。
+- 测试：`internal/ai/client_test.go` 扩充（URL 归一化 / 分片 content / 重试 / 401 不重试 / 错误体 / rune 截断）；新增 `ai_frequency_test.go`（随机轮班窗口、发帖间隔窗口、调度器随机排期）、`ai_persona_form_test.go`（失败创建保留输入、失败编辑重新展开）、`comments_floor_test.go`（论坛楼层静态守卫与渲染）、`md3_tokens_test.go`（MD3 token 静态守卫）；`home_pagination_test.go` 的 CSS 守卫随 320ms→300ms（M3 medium2）同步调整。
+
+## 验证
+- `gofmt -l .` 无输出；`go vet ./...` 与 `staticcheck ./...` 均 0 告警。
+- `go test ./... -count=1 -cover` 全过；覆盖率门禁通过：cmd/jotty 76.8%、internal/ai 78.9%、auth 67.0%、config 72.6%、db 70.8%、markdown 87.5%、media 73.3%、ops 70.1%、server 74.7%、updater 68.4%。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14；`pjax.js` gzip 8141 B（预算 8192 B，余 51 B）；`scripts/e2e/smoke.py` 46/46。
+- Playwright 实拍：`verify_v0352_ui.py` 109/109（桌面 8 页 + 手机 360 / 390 / 412 × 5 页含评论区的 computed 字号 / 圆角审计；断言每页实际呈现 ≥3 种字号且最大 ≥22px；`/admin/ai` 新建 6 个 / 编辑 4 个输入框基线差 ≤1px、错误可见；`/admin/members` select `appearance: none` / 圆角 4px / 高 ≥44 / 箭头在框内；深色 3 页、无溢出、无 pageerror）；`verify_v0351_ui.py` 23/23（AI 节奏区间字段、保存回显、交叉校验与表单错误可见性）。截图保留在工作区 `shots_v0352_ui/` 与 `shots_v0351_ui/`。
+- `CGO_ENABLED=0` linux amd64 / arm64 交叉编译（注入 `v0.34.0`）通过：21,942,535 B / 20,316,423 B；`bash -n install.sh` 通过。
+
+---
+
 # Jotty v0.33.0（评论区视觉重做）
 
 本版把评论区从「规整」推进到「有层次」：时间线卡片、胶囊操作、清晰嵌套回复。**无数据库结构变更、无新增接口、无权限 / 限流 / 配额变化**，可从 v0.32.1 数据直接升级，无需删库。

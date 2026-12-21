@@ -130,7 +130,7 @@ func NormalizeTag(raw string) (string, bool) {
 
 // NormalizeTags validates, strips leading '#', dedupes case-insensitively and
 // returns the accepted tags plus any rejected raw inputs.
-func NormalizeTags(list []string) (tags []string, invalid []string) {
+func NormalizeTags(list []string) (tags, invalid []string) {
 	seen := map[string]bool{}
 	for _, raw := range list {
 		raw = strings.TrimSpace(raw)

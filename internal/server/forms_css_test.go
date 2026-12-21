@@ -22,9 +22,10 @@ func parseCSS(src string) []cssRule {
 			depth := 1
 			j := i + 1
 			for ; j < len(src) && depth > 0; j++ {
-				if src[j] == '{' {
+				switch src[j] {
+				case '{':
 					depth++
-				} else if src[j] == '}' {
+				case '}':
 					depth--
 				}
 			}

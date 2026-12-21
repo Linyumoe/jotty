@@ -7,12 +7,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/Linyumoe/jotty/internal/auth"
 	"github.com/Linyumoe/jotty/internal/demo"
 	"github.com/Linyumoe/jotty/internal/markdown"
 	"github.com/Linyumoe/jotty/internal/media"
 	"github.com/Linyumoe/jotty/internal/store"
-	"github.com/go-chi/chi/v5"
 )
 
 // M2 write endpoints. All POST routes pass through the global CSRF middleware;
@@ -354,8 +355,10 @@ func (a *App) handleMemoPin(w http.ResponseWriter, r *http.Request) {
 		writeMemoResult(w, http.StatusInternalServerError, memoMutateResult{Message: "操作失败，请稍后再试"})
 		return
 	}
-	writeMemoResult(w, http.StatusOK, memoMutateResult{OK: true, ID: id, Active: !existing.Pinned,
-		Message: map[bool]string{true: "已置顶", false: "已取消置顶"}[!existing.Pinned]})
+	writeMemoResult(w, http.StatusOK, memoMutateResult{
+		OK: true, ID: id, Active: !existing.Pinned,
+		Message: map[bool]string{true: "已置顶", false: "已取消置顶"}[!existing.Pinned],
+	})
 }
 
 // handleMemoReact toggles an emoji reaction (POST /memo/{id}/react). Anonymous

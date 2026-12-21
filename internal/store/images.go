@@ -50,7 +50,8 @@ func scanImage(s rowScanner) (*ImageRow, error) {
 // GetImageByKey returns an image row by its public base key.
 func GetImageByKey(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, key string) (*ImageRow, error) {
+}, key string,
+) (*ImageRow, error) {
 	im, err := scanImage(q.QueryRowContext(ctx, `SELECT `+imageCols+` FROM memo_images WHERE base_key = ?`, key))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -61,7 +62,8 @@ func GetImageByKey(ctx context.Context, q interface {
 // ListImagesByMemo returns all images bound to one memo in insertion order.
 func ListImagesByMemo(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, memoID int64) ([]ImageRow, error) {
+}, memoID int64,
+) ([]ImageRow, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+imageCols+` FROM memo_images WHERE memo_id = ? ORDER BY id`, memoID)
 	if err != nil {
 		return nil, err
@@ -82,7 +84,8 @@ func ListImagesByMemo(ctx context.Context, q interface {
 // avatars excluded).
 func UsedQuotaBytes(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, userID int64) (int64, error) {
+}, userID int64,
+) (int64, error) {
 	var n sql.NullInt64
 	err := q.QueryRowContext(ctx, `SELECT SUM(size_bytes + medium_size_bytes + thumb_size_bytes)
 		FROM memo_images WHERE user_id = ?`, userID).Scan(&n)
@@ -112,18 +115,19 @@ func EffectiveQuota(ctx context.Context, sqlDB *sql.DB, userID int64) (int64, er
 	}
 	var raw string
 	if err := sqlDB.QueryRowContext(ctx, `SELECT value FROM settings WHERE setting_key = 'default_user_quota_bytes'`).Scan(&raw); err != nil {
-		return 209715200, nil
+		return 209715200, nil //nolint:nilerr // missing setting falls back to the default quota
 	}
 	var n int64
 	if _, err := fmt.Sscan(raw, &n); err != nil || n <= 0 {
-		return 209715200, nil
+		return 209715200, nil //nolint:nilerr // malformed setting falls back to the default quota
 	}
 	return n, nil
 }
 
 // InsertImage records one uploaded image. memoID may be nil (pending).
 func InsertImage(ctx context.Context, sqlDB sqlExecer, userID int64, memoID sql.NullInt64, scope, key, mime string,
-	w, h int, color string, fullBytes, mediumBytes, thumbBytes int64) error {
+	w, h int, color string, fullBytes, mediumBytes, thumbBytes int64,
+) error {
 	if scope != "public" && scope != "private" {
 		return errors.New("invalid storage scope")
 	}
@@ -137,13 +141,14 @@ func InsertImage(ctx context.Context, sqlDB sqlExecer, userID int64, memoID sql.
 
 // InsertImageQuotaChecked re-checks the quota inside a BEGIN IMMEDIATE
 // transaction before inserting, and rolls back if the user is over quota.
-func InsertImageQuotaChecked(ctx context.Context, sqlDB *sql.DB, userID int64, addBytes int64,
-	memoID sql.NullInt64, scope, key, mime string, w, h int, color string, fullBytes, mediumBytes, thumbBytes int64) error {
+func InsertImageQuotaChecked(ctx context.Context, sqlDB *sql.DB, userID, addBytes int64,
+	memoID sql.NullInt64, scope, key, mime string, w, h int, color string, fullBytes, mediumBytes, thumbBytes int64,
+) error {
 	tx, err := sqlDB.BeginTx(ctx, &sql.TxOptions{})
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	quota, err := EffectiveQuota(ctx, sqlDB, userID)
 	if err != nil {
 		return err
@@ -176,7 +181,7 @@ func BindPendingImages(ctx context.Context, sqlDB *sql.DB, memoID, userID int64,
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	for _, key := range keys {
 		res, err := tx.ExecContext(ctx, `UPDATE memo_images SET memo_id = ?, storage_scope = ?
 			WHERE base_key = ? AND user_id = ? AND memo_id IS NULL`, memoID, scope, key, userID)
@@ -205,7 +210,7 @@ func UpdateMemoWithScope(ctx context.Context, sqlDB *sql.DB, memoID, userID int6
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx, `UPDATE memos SET content = ?, tags = ?, visibility = ?, updated_at = ?
 		WHERE id = ? AND user_id = ?`, clean, encodeTags(merged), visibility, db.Now(), memoID, userID)
 	if err != nil {
@@ -294,7 +299,7 @@ func SetMemoVisibility(ctx context.Context, sqlDB *sql.DB, memoID, userID int64,
 	if err != nil {
 		return "", "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var current string
 	if err := tx.QueryRowContext(ctx, `SELECT visibility FROM memos WHERE id = ? AND user_id = ?`, memoID, userID).Scan(&current); err != nil {
 		return "", "", err
@@ -326,7 +331,8 @@ func scopeOf(visibility string) string {
 // ExpiredPending returns pending image keys older than the cutoff.
 func ExpiredPending(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)
-}, cutoff time.Time) ([]ImageRow, error) {
+}, cutoff time.Time,
+) ([]ImageRow, error) {
 	rows, err := q.QueryContext(ctx, `SELECT `+imageCols+` FROM memo_images
 		WHERE memo_id IS NULL AND created_at < ?`, cutoff.UTC().Format("2006-01-02T15:04:05Z"))
 	if err != nil {
@@ -357,9 +363,12 @@ func SetAvatarKey(ctx context.Context, sqlDB *sql.DB, userID int64, key sql.Null
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var current sql.NullString
 	if err := tx.QueryRowContext(ctx, `SELECT avatar_key FROM users WHERE id = ?`, userID).Scan(&current); err != nil {
+		if errors.Is(err, sql.ErrNoRows) {
+			return "", ErrNotFound
+		}
 		return "", err
 	}
 	if current.Valid {

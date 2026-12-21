@@ -3,7 +3,7 @@ package server
 import (
 	"context"
 	"encoding/base64"
-	"log"
+	"log/slog"
 	"net/http"
 	"net/url"
 	"sort"
@@ -298,6 +298,6 @@ func (a *App) handleTimelineBatch(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(http.StatusOK)
 	if err := tmpl.ExecuteTemplate(w, "timeline_batch", data); err != nil {
-		log.Printf("jotty: render timeline_batch: %v", err)
+		slog.Error("render timeline batch", "err", err)
 	}
 }

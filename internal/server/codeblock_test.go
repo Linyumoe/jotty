@@ -38,7 +38,7 @@ func TestCodeBlockPreviewHeaderAndHighlighting(t *testing.T) {
 	labelIdx := strings.Index(html, `code-block__lang`)
 	btnIdx := strings.Index(html, `class="code-block__copy"`)
 	bodyIdx := strings.Index(html, `<div class="code-block__body">`)
-	if !(headIdx >= 0 && labelIdx > headIdx && btnIdx > labelIdx && btnIdx < bodyIdx) {
+	if headIdx < 0 || labelIdx <= headIdx || btnIdx <= labelIdx || btnIdx >= bodyIdx {
 		t.Errorf("code-block header order wrong:\n%s", html)
 	}
 	if strings.Contains(html, "<b>x") {

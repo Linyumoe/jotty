@@ -2,10 +2,6 @@ package server
 
 import (
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/auth"
-	"github.com/Linyumoe/jotty/internal/config"
-	"github.com/Linyumoe/jotty/internal/db"
-	"github.com/Linyumoe/jotty/internal/store"
 	"net"
 	"net/http"
 	"os"
@@ -13,6 +9,11 @@ import (
 	"sort"
 	"strings"
 	"time"
+
+	"github.com/Linyumoe/jotty/internal/auth"
+	"github.com/Linyumoe/jotty/internal/config"
+	"github.com/Linyumoe/jotty/internal/db"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 func (a *App) adminLog(r *http.Request, action, detail string) {
@@ -247,7 +248,7 @@ func (a *App) handleAdminDashboard(w http.ResponseWriter, r *http.Request) {
 		LoginCount:   loginCount,
 		SessionCount: sessionCount,
 	}
-	page.PageBase.AdminTab = "overview"
+	page.AdminTab = "overview"
 	a.render(w, r, "admin_dashboard", http.StatusOK, page)
 }
 

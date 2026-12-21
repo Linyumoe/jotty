@@ -3,10 +3,11 @@ package main
 
 import (
 	"context"
+	"errors"
 	"flag"
 	"fmt"
 	"io"
-	"log"
+	"log/slog"
 	"os"
 	"os/signal"
 	"strings"
@@ -99,7 +100,7 @@ func cmdServe(args []string, stdout, stderr io.Writer) int {
 	dataDir := fs.String("data-dir", defaultDataDir(), "数据目录（默认 ./data）")
 	listen := fs.String("listen", "", "监听地址（覆盖 config.json 的 listen_addr）")
 	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
@@ -121,19 +122,19 @@ func cmdServe(args []string, stdout, stderr io.Writer) int {
 		fmt.Fprintf(stderr, "jotty: 无法监听 %s: %v\n", addr, err)
 		return 1
 	}
-	log.Printf("Jotty %s 已启动：http://%s （数据目录：%s）", Version, app.ActiveListen(), app.DataDir())
+	slog.Info("jotty started", "version", Version, "url", "http://"+app.ActiveListen(), "data_dir", app.DataDir())
 	if !app.Installed() {
 		local := app.ActiveListen()
 		if strings.HasPrefix(local, "0.0.0.0:") || strings.HasPrefix(local, "[::]:") {
 			local = "127.0.0.1:" + local[strings.LastIndex(local, ":")+1:]
 		}
-		log.Printf("尚未安装：打开 http://%s 完成网页安装向导，或运行 jotty init", local)
+		slog.Info("jotty is not installed yet: open the URL for the web installer or run `jotty init`", "url", "http://"+local)
 	}
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 	<-ctx.Done()
-	log.Printf("正在关闭 Jotty…")
+	slog.Info("jotty shutting down")
 	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	_ = app.Shutdown(shutdownCtx)
@@ -149,7 +150,7 @@ func cmdInit(args []string, stdout, stderr io.Writer) int {
 	password := fs.String("password", "", "owner 密码（8–72 字符）")
 	displayName := fs.String("display-name", "", "显示名（可选，默认同用户名）")
 	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
@@ -180,7 +181,7 @@ func cmdPasswd(args []string, stdout, stderr io.Writer) int {
 	username := fs.String("username", "", "用户名")
 	password := fs.String("password", "", "新密码（8–72 字符）")
 	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
@@ -198,7 +199,7 @@ func cmdBackup(args []string, stdout, stderr io.Writer) int {
 	dataDir := fs.String("data-dir", defaultDataDir(), "数据目录")
 	out := fs.String("out", "", "备份 zip 输出路径（必须在数据目录之外）")
 	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2
@@ -217,7 +218,7 @@ func cmdRestore(args []string, stdout, stderr io.Writer) int {
 	dataDir := fs.String("data-dir", defaultDataDir(), "数据目录")
 	from := fs.String("from", "", "备份 zip 路径")
 	if err := fs.Parse(args); err != nil {
-		if err == flag.ErrHelp {
+		if errors.Is(err, flag.ErrHelp) {
 			return 0
 		}
 		return 2

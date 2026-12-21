@@ -5,7 +5,7 @@ import (
 	"testing"
 )
 
-// v0.16.4-m1 real-device feedback: switching the seed colour worked in light
+// v0.16.4-m1 real-device feedback: switching the seed color worked in light
 // mode but did nothing in dark mode. Root cause is CSS specificity — tokens.css
 // defines the dark palette under :root[data-theme="dark"] (0,2,0), while the
 // runtime <style id="jotty-dynamic-theme"> was injected under a bare :root
@@ -34,7 +34,7 @@ func TestDarkModeSeedOverridesTokensDarkBlock(t *testing.T) {
 		t.Error("applyTheme() must inject dynamic palette under :root[data-theme]{...} (0,2,0) to override the dark token block")
 	}
 	if strings.Contains(applyFn, "`:root{") {
-		t.Error("applyTheme() still injects a bare :root{...} (0,1,0) — seed colour will be masked in dark mode")
+		t.Error("applyTheme() still injects a bare :root{...} (0,1,0) — seed color will be masked in dark mode")
 	}
 
 	page := readTemplate(t, "layout.html")

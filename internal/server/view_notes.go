@@ -4,11 +4,12 @@ import (
 	"context"
 	"database/sql"
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/demo"
-	"github.com/Linyumoe/jotty/internal/store"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Linyumoe/jotty/internal/demo"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // Emoji reactions allowed in the picker.

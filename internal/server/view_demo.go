@@ -2,14 +2,15 @@ package server
 
 import (
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/demo"
-	"github.com/Linyumoe/jotty/internal/markdown"
-	"github.com/Linyumoe/jotty/internal/store"
 	"html/template"
 	"sort"
 	"strings"
 	"time"
 	"unicode/utf8"
+
+	"github.com/Linyumoe/jotty/internal/demo"
+	"github.com/Linyumoe/jotty/internal/markdown"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // authorViewFromDemo converts a demo author into an AuthorView.

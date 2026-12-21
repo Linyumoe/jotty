@@ -216,5 +216,5 @@ func TestBackupAndRestore(t *testing.T) {
 	if _, err := os.Stat(filepath.Join(filepath.Dir(dir), "escape.txt")); err == nil {
 		t.Error("path traversal wrote outside data dir")
 	}
-	var _ = errors.Is
+	_ = errors.Is
 }

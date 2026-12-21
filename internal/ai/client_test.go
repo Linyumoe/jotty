@@ -94,8 +94,10 @@ func TestNormalizeBaseURL(t *testing.T) {
 		{in: "https://api.openai.com/v1/chat/completions", want: "https://api.openai.com/v1"},
 		{in: "https://relay.example.com/openai/v1/chat/completions/", want: "https://relay.example.com/openai/v1"},
 		{in: "http://127.0.0.1:11434", want: "http://127.0.0.1:11434/v1"},
-		{in: "https://example.azure.com/openai/deployments/d/chat/completions?api-version=2024-02-01",
-			want: "https://example.azure.com/openai/deployments/d?api-version=2024-02-01"},
+		{
+			in:   "https://example.azure.com/openai/deployments/d/chat/completions?api-version=2024-02-01",
+			want: "https://example.azure.com/openai/deployments/d?api-version=2024-02-01",
+		},
 		{in: "", wantErr: true},
 		{in: "ftp://example.com/v1", wantErr: true},
 		{in: "not a url", wantErr: true},

@@ -77,7 +77,7 @@ func SaveSettings(ctx context.Context, sqlDB *sql.DB, values map[string]string) 
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	now := db.Now()
 	stmt, err := tx.PrepareContext(ctx, `INSERT INTO settings (setting_key, value, updated_at) VALUES (?, ?, ?)
 		ON CONFLICT(setting_key) DO UPDATE SET value = excluded.value, updated_at = excluded.updated_at`)

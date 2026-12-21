@@ -191,7 +191,7 @@ func (a *App) performInstall(ctx context.Context, siteURL, username, displayName
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	user, err := store.CreateOwnerTx(ctx, tx, username, displayName, hash)
 	if err != nil {
 		return nil, err

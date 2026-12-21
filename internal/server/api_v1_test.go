@@ -406,10 +406,14 @@ func TestAPIReadWriteFlow(t *testing.T) {
 		query string
 		code  string
 	}{
-		{"?limit=0", "invalid_limit"}, {"?limit=101", "invalid_limit"}, {"?limit=abc", "invalid_limit"},
-		{"?cursor=!!!", "invalid_cursor"}, {"?cursor=" + "MTIz+"[:3] + "=", "invalid_cursor"},
+		{"?limit=0", "invalid_limit"},
+		{"?limit=101", "invalid_limit"},
+		{"?limit=abc", "invalid_limit"},
+		{"?cursor=!!!", "invalid_cursor"},
+		{"?cursor=" + "MTIz+"[:3] + "=", "invalid_cursor"},
 		{"?visibility=friends", "invalid_visibility"},
-		{"?from=2026-13-01", "invalid_date"}, {"?to=2026-1-1", "invalid_date"},
+		{"?from=2026-13-01", "invalid_date"},
+		{"?to=2026-1-1", "invalid_date"},
 		{"?from=2026-12-02&to=2026-12-01", "invalid_date"},
 		{"?q=" + strings.Repeat("字", 101), "invalid_query"},
 	} {

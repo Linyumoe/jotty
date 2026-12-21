@@ -14,12 +14,16 @@ import sys
 # floor when a package's coverage improves sustainably.
 THRESHOLDS = {
     "cmd/jotty": 70.0,
+    "internal/ai": 75.0,
     "internal/auth": 65.0,
     "internal/config": 70.0,
+    "internal/db": 68.0,
     "internal/markdown": 85.0,
     "internal/media": 70.0,
     "internal/ops": 68.0,
     "internal/server": 70.0,
+    "internal/store": 50.0,
+    "internal/updater": 65.0,
 }
 
 LINE_RE = re.compile(r"^\s*(?:ok|\?)?\s*(\S+)\s+.*coverage:\s+([0-9.]+)% of statements")

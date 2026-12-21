@@ -8,8 +8,9 @@ import (
 	"testing"
 	"time"
 
-	"github.com/Linyumoe/jotty/internal/ops"
 	"golang.org/x/net/html"
+
+	"github.com/Linyumoe/jotty/internal/ops"
 )
 
 // v3.18: ?date=YYYY-MM-DD filters the home timeline and composes with q/tag;
@@ -25,7 +26,7 @@ func TestHomeDateFilterAndMonthNav(t *testing.T) {
 
 	// A demo note date is shown in a chip; derive it from the calendar data.
 	resp, home := getPage(t, c, base+"/")
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("home = %d", resp.StatusCode)
 	}
 	dayRe := regexp.MustCompile(`data-sidebar-day="(\d{4}-\d{2}-\d{2})"`)
@@ -36,7 +37,7 @@ func TestHomeDateFilterAndMonthNav(t *testing.T) {
 	date := days[0][1]
 
 	resp, dated := getPage(t, c, base+"/?date="+date)
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("?date= page = %d", resp.StatusCode)
 	}
 	if !strings.Contains(dated, "日期："+date) {
@@ -58,14 +59,14 @@ func TestHomeDateFilterAndMonthNav(t *testing.T) {
 		tag, _ := url.QueryUnescape(tm[1])
 		u := "/?q=Jotty&tag=" + url.QueryEscape(tag) + "&date=" + date
 		resp, both := getPage(t, c, base+u)
-		if resp.StatusCode != 200 || !strings.Contains(both, "关键词：Jotty") || !strings.Contains(both, "标签："+tag) || !strings.Contains(both, "日期："+date) {
+		if resp.StatusCode != http.StatusOK || !strings.Contains(both, "关键词：Jotty") || !strings.Contains(both, "标签："+tag) || !strings.Contains(both, "日期："+date) {
 			t.Errorf("combined q/tag/date filter failed at %s (status %d)", u, resp.StatusCode)
 		}
 	}
 
 	// ?month changes the calendar label but must NOT filter the timeline.
 	resp, monthPage := getPage(t, c, base+"/?month=2025-06")
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("?month= page = %d", resp.StatusCode)
 	}
 	if !strings.Contains(monthPage, "2025年6月") {
@@ -217,7 +218,7 @@ func countCardBodies(n *html.Node, inCard bool) (inside, outside int) {
 		inside += ci
 		outside += co
 	}
-	return
+	return inside, outside
 }
 
 // v3.27 rendered smoke: real home HTML shows both identity lines, ⋮ and the

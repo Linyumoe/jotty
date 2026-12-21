@@ -384,9 +384,11 @@ func TestExportImportRoundTrip(t *testing.T) {
 	// Export v2 archive.
 	raw := exportZipBytes(t, app1)
 	files := zipEntries(t, raw)
-	for _, want := range []string{"manifest.json", "notes.json", "users_public.json", "titles.json", "badges.json",
+	for _, want := range []string{
+		"manifest.json", "notes.json", "users_public.json", "titles.json", "badges.json",
 		"images/" + privKey + "/full.webp", "images/" + pubKey + "/full.webp",
-		"avatars/" + avKey + "/thumb.webp", "avatars/" + avKey + "/medium.webp"} {
+		"avatars/" + avKey + "/thumb.webp", "avatars/" + avKey + "/medium.webp",
+	} {
 		if _, ok := files[want]; !ok {
 			t.Errorf("v2 export missing %s", want)
 		}

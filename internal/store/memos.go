@@ -1,9 +1,3 @@
-// Package store: memo persistence and visibility-scoped queries (SPEC §3.4, §4.1, M2).
-//
-// Every read that can expose a memo goes through visibleScope so that invisible
-// notes return no rows (404 at the HTTP layer) and never leak counts or tags.
-// The single hard rule: owner can see others' public/login notes but NEVER
-// another user's "private" note.
 package store
 
 import (
@@ -52,7 +46,7 @@ const memoJoinFrom = ` FROM memos m
 
 type memoScanner interface{ Scan(dest ...any) error }
 
-// encodeTags serialises tags as a JSON array for memos.tags.
+// encodeTags serializes tags as a JSON array for memos.tags.
 func encodeTags(tags []string) string {
 	if len(tags) == 0 {
 		return "[]"
@@ -114,7 +108,8 @@ func CreateMemo(ctx context.Context, sqlDB *sql.DB, userID int64, content, visib
 // recycle bin) are not returned; use MemoAuthorByID for audit/ownership lookups.
 func GetMemoByID(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, id int64) (*Memo, error) {
+}, id int64,
+) (*Memo, error) {
 	m, err := scanMemo(q.QueryRowContext(ctx, `SELECT `+memoJoinCols+memoJoinFrom+` WHERE m.id = ? AND m.deleted_at IS NULL`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound

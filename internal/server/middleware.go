@@ -4,13 +4,14 @@ import (
 	"context"
 	"crypto/rand"
 	"encoding/base64"
-	"github.com/Linyumoe/jotty/internal/auth"
-	"github.com/Linyumoe/jotty/internal/store"
-	"log"
+	"log/slog"
 	"net"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/Linyumoe/jotty/internal/auth"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 func nonceFromCtx(r *http.Request) string {
@@ -52,7 +53,7 @@ func (a *App) mwRecover(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		defer func() {
 			if rec := recover(); rec != nil {
-				log.Printf("jotty: panic on %s %s: %v", r.Method, r.URL.Path, rec)
+				slog.Error("panic recovered", "method", r.Method, "path", r.URL.Path, "panic", rec)
 				if a.Installed() {
 					a.renderError(w, r, http.StatusInternalServerError)
 				} else {
@@ -261,7 +262,7 @@ func (a *App) validateCSRF(w http.ResponseWriter, r *http.Request) bool {
 	_ = r.ParseForm()
 	// multipart/form-data uploads are not read by ParseForm. For the owner-only
 	// import endpoint, parse the multipart body (bounded) so the hidden _csrf
-	// field is honoured even without JavaScript; the handler reuses r.MultipartForm.
+	// field is honored even without JavaScript; the handler reuses r.MultipartForm.
 	if r.MultipartForm == nil && strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data") {
 		if u := userFromCtx(r); u != nil && u.IsOwner() {
 			if r.URL.Path == "/admin/import" {
@@ -316,7 +317,7 @@ func firstForwarded(v string) string {
 }
 
 // requestHostPort returns the client-facing host (host[:port]) for this request.
-// X-Forwarded-Host is honoured only when the peer is a trusted proxy.
+// X-Forwarded-Host is honored only when the peer is a trusted proxy.
 func (a *App) requestHostPort(r *http.Request) string {
 	host := strings.TrimSpace(r.Host)
 	if a.peerIsTrustedProxy(r) {
@@ -328,7 +329,7 @@ func (a *App) requestHostPort(r *http.Request) string {
 }
 
 // requestScheme returns the client-facing scheme ("http" or "https").
-// X-Forwarded-Proto is honoured only when the peer is a trusted proxy.
+// X-Forwarded-Proto is honored only when the peer is a trusted proxy.
 func (a *App) requestScheme(r *http.Request) string {
 	if r.TLS != nil {
 		return "https"
@@ -380,7 +381,7 @@ func (a *App) isTrustedProxy(ip string) bool {
 	return false
 }
 
-// clientIP returns the peer address, honouring X-Forwarded-For only from trusted proxies.
+// clientIP returns the peer address, honoring X-Forwarded-For only from trusted proxies.
 func (a *App) clientIP(r *http.Request) string {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {

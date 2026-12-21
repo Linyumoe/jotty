@@ -18,7 +18,7 @@ var (
 
 // SPEC v3.12 #39: a template or script may only reference symbols that the
 // sprite really defines — a missing symbol silently occupies layout space and
-// pushes button labels off-centre.
+// pushes button labels off-center.
 func TestIconSymbolsAreDefined(t *testing.T) {
 	defined := IconSymbols()
 	if len(defined) == 0 {

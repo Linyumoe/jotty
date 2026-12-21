@@ -4,8 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/Linyumoe/jotty/internal/db"
 	"time"
+
+	"github.com/Linyumoe/jotty/internal/db"
 )
 
 // CreateSession stores a new session row.
@@ -57,7 +58,7 @@ func HitRateLimit(ctx context.Context, sqlDB *sql.DB, key string, window time.Du
 	if err != nil {
 		return false, 0, 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	nowStr := db.FormatTime(now)
 	threshold := db.FormatTime(now.Add(-window))
 	var windowStart string

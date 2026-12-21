@@ -2,12 +2,13 @@ package server
 
 import (
 	"errors"
-	"github.com/Linyumoe/jotty/internal/auth"
-	"github.com/Linyumoe/jotty/internal/store"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Linyumoe/jotty/internal/auth"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // SettingsPage is the account settings view model.
@@ -34,7 +35,7 @@ type SettingsPage struct {
 	TrashCount   int
 }
 
-func (a *App) buildSettings(r *http.Request, okCode string, errs map[string]string, vals map[string]string) *SettingsPage {
+func (a *App) buildSettings(r *http.Request, okCode string, errs, vals map[string]string) *SettingsPage {
 	viewer := viewerFromCtx(r)
 	b := a.newBase(r, "settings", "账户设置", "")
 	b.setFlash(okCode)

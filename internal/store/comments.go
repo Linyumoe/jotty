@@ -96,7 +96,7 @@ func CreateComment(ctx context.Context, sqlDB *sql.DB, memoID, userID, parentID 
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	if parentID > 0 {
 		var pmemo int64

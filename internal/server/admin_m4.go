@@ -4,6 +4,7 @@ import (
 	"archive/zip"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"net/http"
@@ -181,7 +182,7 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 	var counts exportCounts
 	sqlDB := a.DB()
 	if sqlDB == nil {
-		return counts, fmt.Errorf("database unavailable")
+		return counts, errors.New("database unavailable")
 	}
 	zw := zip.NewWriter(w)
 	addJSON := func(name string, v any) error {

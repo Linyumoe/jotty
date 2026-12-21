@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
 	"github.com/Linyumoe/jotty/internal/db"
 )
 
@@ -91,7 +92,7 @@ func SetUserStatus(ctx context.Context, sqlDB *sql.DB, targetID int64, status st
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var username, role string
 	err = tx.QueryRowContext(ctx, `SELECT username, role FROM users WHERE id = ?`, targetID).Scan(&username, &role)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -124,7 +125,7 @@ func AdminResetPassword(ctx context.Context, sqlDB *sql.DB, targetID int64, pass
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var username, role string
 	err = tx.QueryRowContext(ctx, `SELECT username, role FROM users WHERE id = ?`, targetID).Scan(&username, &role)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -182,7 +183,7 @@ func DeleteUserCascade(ctx context.Context, sqlDB *sql.DB, targetID int64) (user
 	if err != nil {
 		return "", "", nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var role string
 	var avatar sql.NullString
 	err = tx.QueryRowContext(ctx, `SELECT username, role, avatar_key FROM users WHERE id = ?`, targetID).
@@ -196,27 +197,27 @@ func DeleteUserCascade(ctx context.Context, sqlDB *sql.DB, targetID int64) (user
 	if role == "owner" {
 		return "", "", nil, ErrProtectedTarget
 	}
-	rows, qerr := tx.QueryContext(ctx, `SELECT base_key, storage_scope FROM memo_images WHERE user_id = ? ORDER BY id`, targetID)
-	if qerr != nil {
-		return "", "", nil, qerr
-	}
-	for rows.Next() {
-		var key, scope string
-		if serr := rows.Scan(&key, &scope); serr != nil {
-			rows.Close()
-			return "", "", nil, serr
+	if err := func() error {
+		rows, qerr := tx.QueryContext(ctx, `SELECT base_key, storage_scope FROM memo_images WHERE user_id = ? ORDER BY id`, targetID)
+		if qerr != nil {
+			return qerr
 		}
-		ref := ImageFileRef{Key: key, Scope: "uploads"}
-		if scope == "private" {
-			ref.Scope = "private_uploads"
+		defer rows.Close()
+		for rows.Next() {
+			var key, scope string
+			if serr := rows.Scan(&key, &scope); serr != nil {
+				return serr
+			}
+			ref := ImageFileRef{Key: key, Scope: "uploads"}
+			if scope == "private" {
+				ref.Scope = "private_uploads"
+			}
+			images = append(images, ref)
 		}
-		images = append(images, ref)
+		return rows.Err()
+	}(); err != nil {
+		return "", "", nil, err
 	}
-	if rerr := rows.Err(); rerr != nil {
-		rows.Close()
-		return "", "", nil, rerr
-	}
-	rows.Close()
 
 	stmts := []string{
 		`DELETE FROM reactions WHERE memo_id IN (SELECT id FROM memos WHERE user_id = ?)`,

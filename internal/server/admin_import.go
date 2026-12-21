@@ -5,13 +5,14 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/media"
-	"github.com/Linyumoe/jotty/internal/store"
 	"io"
 	"net/http"
 	"os"
 	"strings"
 	"time"
+
+	"github.com/Linyumoe/jotty/internal/media"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 const (
@@ -142,7 +143,7 @@ func (a *App) handleAdminImportPost(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	defer r.MultipartForm.RemoveAll()
+	defer func() { _ = r.MultipartForm.RemoveAll() }()
 
 	file, hdr, err := r.FormFile("file")
 	if err != nil {
@@ -235,7 +236,7 @@ func (a *App) importExportZip(ctx context.Context, zipPath string, owner *store.
 	for _, f := range zr.File {
 		name := f.Name
 		if err := validateZipEntryName(name); err != nil {
-			return summary, fmt.Errorf("%w: %v", errImportInvalid, err)
+			return summary, fmt.Errorf("%w: %w", errImportInvalid, err)
 		}
 		if strings.HasSuffix(name, "/") {
 			continue // directory entry
@@ -307,7 +308,7 @@ func (a *App) importExportZip(ctx context.Context, zipPath string, owner *store.
 		return summary, fmt.Errorf("%w: manifest.json missing", errImportInvalid)
 	}
 	if err := decodeZipJSON(ar.manifestFile, &ar.manifest); err != nil {
-		return summary, fmt.Errorf("%w: manifest.json: %v", errImportInvalid, err)
+		return summary, fmt.Errorf("%w: manifest.json: %w", errImportInvalid, err)
 	}
 	format := strings.TrimSpace(ar.manifest.Format)
 	if format != exportFormatV2 {
@@ -317,19 +318,19 @@ func (a *App) importExportZip(ctx context.Context, zipPath string, owner *store.
 		return summary, fmt.Errorf("%w: notes.json or users_public.json missing", errImportInvalid)
 	}
 	if err := decodeZipJSON(ar.notesFile, &ar.notes); err != nil {
-		return summary, fmt.Errorf("%w: notes.json: %v", errImportInvalid, err)
+		return summary, fmt.Errorf("%w: notes.json: %w", errImportInvalid, err)
 	}
 	if err := decodeZipJSON(ar.usersFile, &ar.users); err != nil {
-		return summary, fmt.Errorf("%w: users_public.json: %v", errImportInvalid, err)
+		return summary, fmt.Errorf("%w: users_public.json: %w", errImportInvalid, err)
 	}
 	if ar.titlesFile != nil {
 		if err := decodeZipJSON(ar.titlesFile, &ar.titles); err != nil {
-			return summary, fmt.Errorf("%w: titles.json: %v", errImportInvalid, err)
+			return summary, fmt.Errorf("%w: titles.json: %w", errImportInvalid, err)
 		}
 	}
 	if ar.badgesFile != nil {
 		if err := decodeZipJSON(ar.badgesFile, &ar.badges); err != nil {
-			return summary, fmt.Errorf("%w: badges.json: %v", errImportInvalid, err)
+			return summary, fmt.Errorf("%w: badges.json: %w", errImportInvalid, err)
 		}
 	}
 

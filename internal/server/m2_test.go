@@ -32,7 +32,7 @@ func m2InstalledApp(t *testing.T) (*App, string) {
 func m2Login(t *testing.T, c *http.Client, base, username, password string) {
 	t.Helper()
 	resp, page := getPage(t, c, base+"/login")
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("login page = %d", resp.StatusCode)
 	}
 	csrf := mustCSRF(t, page)
@@ -92,7 +92,7 @@ func TestM2MemoCRUDAndVisibility(t *testing.T) {
 	resp, data := m2JSONPost(t, owner, base+"/memo/new", map[string]any{
 		"content": xss, "visibility": "public",
 	}, csrf)
-	if resp.StatusCode != 200 || data["ok"] != true {
+	if resp.StatusCode != http.StatusOK || data["ok"] != true {
 		t.Fatalf("create = %d %v", resp.StatusCode, data)
 	}
 	publicID := int64(data["id"].(float64))
@@ -101,7 +101,7 @@ func TestM2MemoCRUDAndVisibility(t *testing.T) {
 	resp, data = m2JSONPost(t, owner, base+"/memo/new", map[string]any{
 		"content": "私密便签 #私密", "visibility": "private",
 	}, csrf)
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("create private = %d %v", resp.StatusCode, data)
 	}
 	privateID := int64(data["id"].(float64))
@@ -110,7 +110,7 @@ func TestM2MemoCRUDAndVisibility(t *testing.T) {
 	resp, data = m2JSONPost(t, owner, base+"/memo/new", map[string]any{
 		"content": "登录可见", "visibility": "login",
 	}, csrf)
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("create login = %d %v", resp.StatusCode, data)
 	}
 	loginID := int64(data["id"].(float64))
@@ -118,15 +118,15 @@ func TestM2MemoCRUDAndVisibility(t *testing.T) {
 	// Guest: public note visible; private/login 404.
 	guest := newClient(t, false)
 	for _, id := range []int64{privateID, loginID} {
-		if r, _ := getPage(t, guest, base+"/m/"+int64Str(id)); r.StatusCode != 404 {
+		if r, _ := getPage(t, guest, base+"/m/"+int64Str(id)); r.StatusCode != http.StatusNotFound {
 			t.Fatalf("guest /m/%d = %d, want 404", id, r.StatusCode)
 		}
 	}
-	if r, body := getPage(t, guest, base+"/m/"+int64Str(publicID)); r.StatusCode != 200 || !strings.Contains(body, "hello") {
+	if r, body := getPage(t, guest, base+"/m/"+int64Str(publicID)); r.StatusCode != http.StatusOK || !strings.Contains(body, "hello") {
 		t.Fatalf("guest public note = %d", r.StatusCode)
 	}
 	// XSS: raw script tag must not appear in rendered HTML.
-	if r, body := getPage(t, guest, base+"/m/"+int64Str(publicID)); r.StatusCode == 200 && strings.Contains(body, "<script>window.__xss=1</script>") {
+	if r, body := getPage(t, guest, base+"/m/"+int64Str(publicID)); r.StatusCode == http.StatusOK && strings.Contains(body, "<script>window.__xss=1</script>") {
 		t.Fatal("XSS payload rendered unescaped in detail page")
 	}
 
@@ -134,19 +134,19 @@ func TestM2MemoCRUDAndVisibility(t *testing.T) {
 	resp, data = m2JSONPost(t, owner, base+"/memo/"+int64Str(publicID)+"/edit", map[string]any{
 		"content": "已编辑的内容 #山野", "visibility": "public",
 	}, csrf)
-	if resp.StatusCode != 200 || data["ok"] != true {
+	if resp.StatusCode != http.StatusOK || data["ok"] != true {
 		t.Fatalf("edit = %d %v", resp.StatusCode, data)
 	}
-	if r, body := getPage(t, guest, base+"/m/"+int64Str(publicID)); r.StatusCode != 200 || !strings.Contains(body, "已编辑的内容") {
+	if r, body := getPage(t, guest, base+"/m/"+int64Str(publicID)); r.StatusCode != http.StatusOK || !strings.Contains(body, "已编辑的内容") {
 		t.Fatalf("edited content not visible: %d", r.StatusCode)
 	}
 
 	// Pin the note.
 	resp, data = m2JSONPost(t, owner, base+"/memo/"+int64Str(publicID)+"/pin", map[string]any{}, csrf)
-	if resp.StatusCode != 200 || data["ok"] != true || data["active"] != true {
+	if resp.StatusCode != http.StatusOK || data["ok"] != true || data["active"] != true {
 		t.Fatalf("pin = %d %v", resp.StatusCode, data)
 	}
-	if r, body := getPage(t, guest, base+"/"); r.StatusCode != 200 || !strings.Contains(body, "pin-tag--marker") {
+	if r, body := getPage(t, guest, base+"/"); r.StatusCode != http.StatusOK || !strings.Contains(body, "pin-tag--marker") {
 		t.Fatal("pinned marker missing from timeline")
 	}
 
@@ -159,10 +159,10 @@ func TestM2MemoCRUDAndVisibility(t *testing.T) {
 
 	// Delete the private note; guest still 404, owner 404 after delete.
 	resp, data = m2JSONPost(t, owner, base+"/memo/"+int64Str(privateID)+"/delete", map[string]any{}, csrf)
-	if resp.StatusCode != 200 || data["ok"] != true {
+	if resp.StatusCode != http.StatusOK || data["ok"] != true {
 		t.Fatalf("delete = %d %v", resp.StatusCode, data)
 	}
-	if r, _ := getPage(t, owner, base+"/m/"+int64Str(privateID)); r.StatusCode != 404 {
+	if r, _ := getPage(t, owner, base+"/m/"+int64Str(privateID)); r.StatusCode != http.StatusNotFound {
 		t.Fatalf("deleted note = %d, want 404", r.StatusCode)
 	}
 	_ = loginID
@@ -193,13 +193,13 @@ func TestM2VisibilityScoping(t *testing.T) {
 	resp, data := m2JSONPost(t, guest, base+"/memo/new", map[string]any{
 		"content": "只有我能看 #绝密标签", "visibility": "private",
 	}, m2CSRF(t, guest, base))
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("alice create = %d %v", resp.StatusCode, data)
 	}
 	alicePrivID := int64(data["id"].(float64))
 
 	// Owner (not the author) must NOT see Alice's private note, even as owner.
-	if r, _ := getPage(t, owner, base+"/m/"+int64Str(alicePrivID)); r.StatusCode != 404 {
+	if r, _ := getPage(t, owner, base+"/m/"+int64Str(alicePrivID)); r.StatusCode != http.StatusNotFound {
 		t.Fatalf("owner sees other's private note: %d", r.StatusCode)
 	}
 	// Owner cannot delete another user's private note.
@@ -208,11 +208,11 @@ func TestM2VisibilityScoping(t *testing.T) {
 		t.Fatalf("owner delete other's private = %d", resp.StatusCode)
 	}
 	// The unique private tag must not leak in the sidebar chips for the owner.
-	if r, body := getPage(t, owner, base+"/"); r.StatusCode != 200 || strings.Contains(body, "绝密标签") {
+	if r, body := getPage(t, owner, base+"/"); r.StatusCode != http.StatusOK || strings.Contains(body, "绝密标签") {
 		t.Fatalf("private tag leaked to owner sidebar: %d", r.StatusCode)
 	}
 	// Alice can see her own private note.
-	if r, body := getPage(t, guest, base+"/m/"+int64Str(alicePrivID)); r.StatusCode != 200 || !strings.Contains(body, "只有我能看") {
+	if r, body := getPage(t, guest, base+"/m/"+int64Str(alicePrivID)); r.StatusCode != http.StatusOK || !strings.Contains(body, "只有我能看") {
 		t.Fatalf("author can't see own private note: %d", r.StatusCode)
 	}
 }
@@ -228,7 +228,7 @@ func TestM2ReactionsAndRateLimit(t *testing.T) {
 	resp, data := m2JSONPost(t, owner, base+"/memo/new", map[string]any{
 		"content": "反应测试", "visibility": "public",
 	}, csrf)
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("create = %d", resp.StatusCode)
 	}
 	id := int64(data["id"].(float64))
@@ -236,12 +236,12 @@ func TestM2ReactionsAndRateLimit(t *testing.T) {
 	// Anonymous reaction on a public note works when setting is on (default).
 	guest := newClient(t, false)
 	resp, data = m2JSONPost(t, guest, base+"/memo/"+int64Str(id)+"/react", map[string]any{"emoji": "👍"}, m2CSRF(t, guest, base))
-	if resp.StatusCode != 200 || data["ok"] != true || data["active"] != true || int(data["count"].(float64)) != 1 {
+	if resp.StatusCode != http.StatusOK || data["ok"] != true || data["active"] != true || int(data["count"].(float64)) != 1 {
 		t.Fatalf("anon react = %d %v", resp.StatusCode, data)
 	}
 	// Toggle off.
 	resp, data = m2JSONPost(t, guest, base+"/memo/"+int64Str(id)+"/react", map[string]any{"emoji": "👍"}, m2CSRF(t, guest, base))
-	if resp.StatusCode != 200 || data["active"] != false || int(data["count"].(float64)) != 0 {
+	if resp.StatusCode != http.StatusOK || data["active"] != false || int(data["count"].(float64)) != 0 {
 		t.Fatalf("anon react off = %d %v", resp.StatusCode, data)
 	}
 	// Whitelist: an unsupported emoji is rejected.
@@ -282,7 +282,7 @@ func TestM2CSRFAndRateLimit(t *testing.T) {
 	// 21st post in an hour → 429.
 	for i := 0; i < 20; i++ {
 		resp, _ = m2JSONPost(t, owner, base+"/memo/new", map[string]any{"content": "帖 " + int64Str(int64(i))}, csrf)
-		if resp.StatusCode != 200 {
+		if resp.StatusCode != http.StatusOK {
 			t.Fatalf("post %d = %d", i, resp.StatusCode)
 		}
 	}
@@ -304,16 +304,16 @@ func TestM2SearchAndFeed(t *testing.T) {
 	m2JSONPost(t, owner, base+"/memo/new", map[string]any{"content": "私密的独特关键词XYZ #私密标签", "visibility": "private"}, csrf)
 
 	guest := newClient(t, false)
-	if r, body := getPage(t, guest, base+"/?q=独特关键词XYZ"); r.StatusCode != 200 || !strings.Contains(body, "公开的独特关键词XYZ") || strings.Contains(body, "私密的独特关键词XYZ") {
+	if r, body := getPage(t, guest, base+"/?q=独特关键词XYZ"); r.StatusCode != http.StatusOK || !strings.Contains(body, "公开的独特关键词XYZ") || strings.Contains(body, "私密的独特关键词XYZ") {
 		t.Fatalf("guest search visibility: %d", r.StatusCode)
 	}
-	if r, body := getPage(t, guest, base+"/?tag=公开标签"); r.StatusCode != 200 || !strings.Contains(body, "公开的独特关键词XYZ") {
+	if r, body := getPage(t, guest, base+"/?tag=公开标签"); r.StatusCode != http.StatusOK || !strings.Contains(body, "公开的独特关键词XYZ") {
 		t.Fatalf("guest tag search: %d", r.StatusCode)
 	}
-	if r, body := getPage(t, guest, base+"/feed.xml"); r.StatusCode != 200 || !strings.Contains(body, "公开的独特关键词XYZ") || strings.Contains(body, "私密的独特关键词XYZ") {
+	if r, body := getPage(t, guest, base+"/feed.xml"); r.StatusCode != http.StatusOK || !strings.Contains(body, "公开的独特关键词XYZ") || strings.Contains(body, "私密的独特关键词XYZ") {
 		t.Fatalf("feed visibility: %d", r.StatusCode)
 	}
-	if r, body := getPage(t, guest, base+"/feed.xml"); r.StatusCode == 200 && strings.Contains(body, "<img") {
+	if r, body := getPage(t, guest, base+"/feed.xml"); r.StatusCode == http.StatusOK && strings.Contains(body, "<img") {
 		t.Fatal("feed contains image markup")
 	}
 }

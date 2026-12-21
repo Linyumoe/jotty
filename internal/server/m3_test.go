@@ -147,7 +147,7 @@ func TestM3UploadAndControlledMedia(t *testing.T) {
 	resp := mediaReq(base+"/media/"+key+"/thumb", "same-origin", "image", "", "")
 	body, _ := io.ReadAll(resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || len(body) == 0 {
+	if resp.StatusCode != http.StatusOK || len(body) == 0 {
 		t.Fatalf("media GET = %d len=%d", resp.StatusCode, len(body))
 	}
 	if resp.Header.Get("Cross-Origin-Resource-Policy") != "same-origin" ||
@@ -184,7 +184,7 @@ func TestM3UploadAndControlledMedia(t *testing.T) {
 	r := mediaReq(base+"/media/"+key+"/thumb", "", "", app.appURL()+"/", "")
 	_, _ = io.Copy(io.Discard, r.Body)
 	r.Body.Close()
-	if r.StatusCode != 200 {
+	if r.StatusCode != http.StatusOK {
 		t.Fatalf("referer fallback = %d", r.StatusCode)
 	}
 	// Unknown key/variant 404, data path not served.
@@ -198,7 +198,7 @@ func TestM3UploadAndControlledMedia(t *testing.T) {
 		}
 		_, _ = io.Copy(io.Discard, rp.Body)
 		rp.Body.Close()
-		if rp.StatusCode != 404 {
+		if rp.StatusCode != http.StatusNotFound {
 			t.Fatalf("%s = %d, want 404", p, rp.StatusCode)
 		}
 	}
@@ -227,7 +227,7 @@ func TestM3PrivateVisibilityAndMigration(t *testing.T) {
 	resp, saved := m2JSONPost(t, client, base+"/memo/new", map[string]any{
 		"content": "私有图笔记", "visibility": "private", "imageKeys": []string{key},
 	}, csrf)
-	if resp.StatusCode != 200 || saved["ok"] != true {
+	if resp.StatusCode != http.StatusOK || saved["ok"] != true {
 		t.Fatalf("publish = %d %v", resp.StatusCode, saved)
 	}
 	id := int64(saved["id"].(float64))
@@ -242,7 +242,7 @@ func TestM3PrivateVisibilityAndMigration(t *testing.T) {
 	}
 	_, _ = io.Copy(io.Discard, gresp.Body)
 	gresp.Body.Close()
-	if gresp.StatusCode != 404 {
+	if gresp.StatusCode != http.StatusNotFound {
 		t.Fatalf("guest private media = %d, want 404", gresp.StatusCode)
 	}
 
@@ -255,7 +255,7 @@ func TestM3PrivateVisibilityAndMigration(t *testing.T) {
 	}
 	_, _ = io.Copy(io.Discard, aresp.Body)
 	aresp.Body.Close()
-	if aresp.StatusCode != 200 || !strings.Contains(aresp.Header.Get("Cache-Control"), "no-store") {
+	if aresp.StatusCode != http.StatusOK || !strings.Contains(aresp.Header.Get("Cache-Control"), "no-store") {
 		t.Fatalf("private authed = %d %s", aresp.StatusCode, aresp.Header.Get("Cache-Control"))
 	}
 
@@ -314,7 +314,7 @@ func TestM3GIFAndDeletion(t *testing.T) {
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || resp.Header.Get("Content-Type") != "image/gif" {
+	if resp.StatusCode != http.StatusOK || resp.Header.Get("Content-Type") != "image/gif" {
 		t.Fatalf("gif full = %d %s", resp.StatusCode, resp.Header.Get("Content-Type"))
 	}
 
@@ -393,7 +393,7 @@ func TestM3AvatarUploadResetAndFallback(t *testing.T) {
 	}
 	_, _ = io.Copy(io.Discard, resp.Body)
 	resp.Body.Close()
-	if resp.StatusCode != 200 || !strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(resp.Header.Get("Cache-Control"), "immutable") {
 		t.Fatalf("avatar GET = %d %s", resp.StatusCode, resp.Header.Get("Cache-Control"))
 	}
 	// Replace with a second avatar: old key 404 + directory removed.
@@ -414,7 +414,7 @@ func TestM3AvatarUploadResetAndFallback(t *testing.T) {
 	oldResp, _ := client.Do(oldReq)
 	_, _ = io.Copy(io.Discard, oldResp.Body)
 	oldResp.Body.Close()
-	if oldResp.StatusCode != 404 {
+	if oldResp.StatusCode != http.StatusNotFound {
 		t.Fatalf("old avatar key = %d, want 404", oldResp.StatusCode)
 	}
 	// Reset to default clears users.avatar_key and deletes files.
@@ -457,7 +457,7 @@ func TestM3QuotaAndStaticContracts(t *testing.T) {
 	resp, data := m2JSONPost(t, client, base+"/memo/new", map[string]any{
 		"content": "纯文字仍可发布", "visibility": "public",
 	}, csrf)
-	if resp.StatusCode != 200 || data["ok"] != true {
+	if resp.StatusCode != http.StatusOK || data["ok"] != true {
 		t.Fatalf("text-only publish = %d %v", resp.StatusCode, data)
 	}
 

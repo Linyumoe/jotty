@@ -408,7 +408,7 @@ func TestDemoDataNotMixedIntoInstalledFront(t *testing.T) {
 		t.Error("feed must not include demo entries after install")
 	}
 
-	// Admin logs must contain no demo-labelled rows.
+	// Admin logs must contain no demo-labeled rows.
 	owner := newClient(t, false)
 	m2Login(t, owner, base, "owner", "OwnerPass123")
 	resp, logs := getPage(t, owner, base+"/admin/logs")

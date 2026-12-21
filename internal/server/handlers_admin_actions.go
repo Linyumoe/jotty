@@ -246,11 +246,12 @@ func (a *App) handleAdminTitlesAction(w http.ResponseWriter, r *http.Request) {
 		if action == "create" {
 			newID, err := store.CreateTitle(r.Context(), sqlDB, name, color, icon)
 			if err != nil {
-				if errors.Is(err, store.ErrTitleTaken) {
+				switch {
+				case errors.Is(err, store.ErrTitleTaken):
 					redirect("title_taken")
-				} else if errors.Is(err, store.ErrTitleLimit) {
+				case errors.Is(err, store.ErrTitleLimit):
 					redirect("title_limit")
-				} else {
+				default:
 					redirect("title_error")
 				}
 				return

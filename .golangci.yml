@@ -1,0 +1,115 @@
+version: "2"
+
+run:
+  timeout: 5m
+
+linters:
+  default: standard
+  enable:
+    - bodyclose
+    - copyloopvar
+    - depguard
+    - errorlint
+    - forbidigo
+    - gocritic
+    - godot
+    - loggercheck
+    - misspell
+    - nilerr
+    - noctx
+    - nolintlint
+    - perfsprint
+    - revive
+    - rowserrcheck
+    - sqlclosecheck
+    - unconvert
+    - usestdlibvars
+    - whitespace
+  settings:
+    depguard:
+      rules:
+        # Dependency direction: cmd -> {server, ops} -> store -> db; the leaf
+        # packages below never import server, store or ops.
+        leaf-packages-no-upward:
+          files:
+            - "**/internal/ai/**"
+            - "**/internal/auth/**"
+            - "**/internal/config/**"
+            - "**/internal/db/**"
+            - "**/internal/demo/**"
+            - "**/internal/markdown/**"
+            - "**/internal/media/**"
+            - "**/internal/updater/**"
+          deny:
+            - pkg: github.com/Linyumoe/jotty/internal/server
+              desc: "leaf packages must not import internal/server (direction: cmd -> {server, ops} -> store -> db)"
+            - pkg: github.com/Linyumoe/jotty/internal/store
+              desc: "leaf packages must not import internal/store (direction: cmd -> {server, ops} -> store -> db)"
+            - pkg: github.com/Linyumoe/jotty/internal/ops
+              desc: "leaf packages must not import internal/ops"
+        ops-never-imports-http:
+          files:
+            - "**/internal/ops/**"
+          deny:
+            - pkg: github.com/Linyumoe/jotty/internal/server
+              desc: "ops (CLI operations) must not import server; both sit above store"
+        store-stays-transport-agnostic:
+          files:
+            - "**/internal/store/**"
+          deny:
+            - pkg: github.com/Linyumoe/jotty/internal/server
+              desc: "store must not import server; HTML/JSON belongs to the HTTP layer"
+            - pkg: net/http
+              desc: "store must not depend on net/http"
+        db-sits-below-store:
+          files:
+            - "**/internal/db/**"
+          deny:
+            - pkg: github.com/Linyumoe/jotty/internal/store
+              desc: "db must not import store"
+            - pkg: github.com/Linyumoe/jotty/internal/server
+              desc: "db must not import server"
+    forbidigo:
+      analyze-types: true
+      forbid:
+        - pattern: '^log\.'
+          pkg: '^log$'
+          msg: "use log/slog (structured logging) instead of the legacy log package"
+        - pattern: '^fmt\.Print(ln|f)?$'
+          pkg: '^fmt$'
+          msg: "use log/slog for diagnostics; CLI stdout/stderr belongs to cmd/jotty"
+    godot:
+      scope: declarations
+    gocritic:
+      disabled-checks:
+        - ifElseChain
+    loggercheck:
+      slog: true
+    misspell:
+      locale: US
+    revive:
+      rules:
+        - name: package-comments
+          disabled: true
+        - name: exported
+          disabled: true
+  exclusions:
+    presets:
+      - std-error-handling
+    rules:
+      # Test helpers already drain and close response bodies; request contexts
+      # and nilerr fallbacks inside test helpers are intentional.
+      - path: _test\.go
+        linters:
+          - bodyclose
+          - noctx
+          - nilerr
+
+formatters:
+  enable:
+    - gofumpt
+    - goimports
+  settings:
+    goimports:
+      local-prefixes:
+        - github.com/Linyumoe/jotty

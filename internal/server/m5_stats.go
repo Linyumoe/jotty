@@ -6,7 +6,7 @@ import (
 	"crypto/sha256"
 	"encoding/hex"
 	"encoding/json"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
@@ -38,14 +38,14 @@ func (a *App) cleanupExpiredTrash(now time.Time) {
 	cutoff := now.Add(-time.Duration(store.TrashRetentionDays) * 24 * time.Hour)
 	n, refs, err := store.PurgeExpiredTrash(context.Background(), sqlDB, cutoff)
 	if err != nil {
-		log.Printf("jotty: purge expired trash: %v", err)
+		slog.Error("purge expired trash", "err", err)
 		return
 	}
 	for _, ref := range refs {
 		_ = media.RemoveDir(a.DataDir(), ref.Scope, ref.Key)
 	}
 	if n > 0 {
-		log.Printf("jotty: purged %d expired trash notes", n)
+		slog.Info("purged expired trash notes", "count", n)
 	}
 }
 
@@ -58,7 +58,7 @@ func (a *App) pruneVisitStats(now time.Time) {
 	}
 	today := now.In(a.loc).Format("2006-01-02")
 	if err := store.PruneStats(context.Background(), sqlDB, today, 90); err != nil {
-		log.Printf("jotty: prune stats: %v", err)
+		slog.Error("prune stats", "err", err)
 	}
 }
 
@@ -206,7 +206,7 @@ func isHexColor(s string) bool {
 	}
 	for i := 1; i < 7; i++ {
 		c := s[i]
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}

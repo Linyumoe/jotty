@@ -2,6 +2,7 @@ package server
 
 import (
 	"context"
+	"net/http"
 	"regexp"
 	"strings"
 	"testing"
@@ -99,7 +100,7 @@ func TestForumFloorRenderingAndThreadID(t *testing.T) {
 
 	owner, _ := m4OwnerClient(t, base)
 	resp, body := getPage(t, owner, base+"/m/"+int64Str(memoID))
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("detail status = %d", resp.StatusCode)
 	}
 	if got := floorNumRe.FindAllStringSubmatch(body, -1); len(got) != 3 ||

@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"log/slog"
 	"math/rand"
 	"strings"
 	"time"
@@ -196,7 +197,7 @@ func (a *App) aiMaybeScheduled(now time.Time) {
 	defer cancel()
 	if outcome, msg, err := a.runAIRound(ctx, "auto", 0); err != nil {
 		if outcome != "busy" {
-			fmt.Printf("jotty: AI 自动轮次失败: %s (%v)\n", msg, err)
+			slog.Error("ai auto round failed", "outcome", outcome, "msg", msg, "err", err)
 		}
 	}
 	a.aiMu.Lock()
@@ -363,7 +364,7 @@ func aiFailureReason(err error, raw string) string {
 func (a *App) aiProcessTrigger(ctx context.Context, sqlDB *sql.DB, st map[string]string, client *ai.Client, now time.Time, dayStart string) (string, string, error) {
 	triggers, err := store.ListPendingTriggers(ctx, sqlDB, 20)
 	if err != nil {
-		return "", "", nil
+		return "", "", nil //nolint:nilerr // a transient store error skips this round instead of aborting the ticker
 	}
 	cooldown := store.SettingInt(st, "ai_reply_cooldown", 2)
 	for _, tr := range triggers {
@@ -463,7 +464,7 @@ func (a *App) aiFreeAction(ctx context.Context, sqlDB *sql.DB, st map[string]str
 	if mode == "speak" {
 		p, err := store.GetPersonaByID(ctx, sqlDB, personaID)
 		if err != nil {
-			return "nopersona", "", nil
+			return "nopersona", "", nil //nolint:nilerr // missing persona is reported via the outcome string
 		}
 		if !p.Enabled {
 			return "disabled", "", nil
@@ -477,7 +478,7 @@ func (a *App) aiFreeAction(ctx context.Context, sqlDB *sql.DB, st map[string]str
 	}
 	personas, err := store.ListPersonas(ctx, sqlDB)
 	if err != nil {
-		return "none", "", nil
+		return "none", "", nil //nolint:nilerr // a transient list error means "nothing to do" this round
 	}
 	candidates := []*store.AIPersona{}
 	for _, p := range personas {

@@ -1,5 +1,3 @@
-// Package store contains SQL access helpers for users, sessions, settings,
-// rate limits, login attempts and admin logs.
 package store
 
 import (
@@ -7,8 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/db"
 	"strings"
+
+	"github.com/Linyumoe/jotty/internal/db"
 )
 
 var (
@@ -72,7 +71,8 @@ func scanUser(s rowScanner) (*User, error) {
 // GetUserByUsername fetches a user case-insensitively.
 func GetUserByUsername(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, username string) (*User, error) {
+}, username string,
+) (*User, error) {
 	u, err := scanUser(q.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE username = ? COLLATE NOCASE`, strings.TrimSpace(username)))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -83,7 +83,8 @@ func GetUserByUsername(ctx context.Context, q interface {
 // GetUserByID fetches a user by primary key.
 func GetUserByID(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}, id int64) (*User, error) {
+}, id int64,
+) (*User, error) {
 	u, err := scanUser(q.QueryRowContext(ctx, `SELECT `+userCols+` FROM users WHERE id = ?`, id))
 	if errors.Is(err, sql.ErrNoRows) {
 		return nil, ErrNotFound
@@ -94,7 +95,8 @@ func GetUserByID(ctx context.Context, q interface {
 // CountOwners counts owner accounts.
 func CountOwners(ctx context.Context, q interface {
 	QueryRowContext(context.Context, string, ...any) *sql.Row
-}) (int, error) {
+},
+) (int, error) {
 	var n int
 	err := q.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE role = 'owner'`).Scan(&n)
 	return n, err
@@ -136,7 +138,7 @@ func CreateUser(ctx context.Context, sqlDB *sql.DB, username, displayName, passw
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	u, err := insertUser(ctx, tx, username, displayName, passwordHash, "user")
 	if err != nil {
 		return nil, err
@@ -204,7 +206,7 @@ func SetPasswordAndRevoke(ctx context.Context, sqlDB *sql.DB, id int64, hash str
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	if err := UpdatePassword(ctx, tx, id, hash, clearMustChange); err != nil {
 		return err
 	}

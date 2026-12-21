@@ -12,8 +12,8 @@ import (
 
 // SPEC v3.12 #39 — every `<use href="#i-…">` a template emits must resolve to a
 // symbol that actually exists in the sprite. A missing symbol still lays out
-// as an .icon box and pushes the label off-centre (the real cause of the
-// 「新建头衔」 button being off-centre), so the icon helper refuses to emit an
+// as an .icon box and pushes the label off-center (the real cause of the
+// 「新建头衔」 button being off-center), so the icon helper refuses to emit an
 // <svg> for an unknown symbol and IconSymbols() backs a CI test.
 
 var (

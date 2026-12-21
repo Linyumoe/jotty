@@ -3,13 +3,14 @@ package server
 import (
 	"encoding/json"
 	"errors"
-	"github.com/Linyumoe/jotty/internal/markdown"
-	"github.com/Linyumoe/jotty/internal/media"
-	"github.com/Linyumoe/jotty/internal/store"
 	"io"
 	"net/http"
 	"strconv"
 	"strings"
+
+	"github.com/Linyumoe/jotty/internal/markdown"
+	"github.com/Linyumoe/jotty/internal/media"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // handleAPICreateMemo implements POST /api/v1/memos (scope memos:write).

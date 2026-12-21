@@ -115,12 +115,18 @@ func TestBadgeLibraryAndGrants(t *testing.T) {
 		t.Fatalf("badge without icon = %+v err=%v", b, err)
 	}
 
-	// Validation: bad name / colour / unknown icon never creates a row.
+	// Validation: bad name / color / unknown icon never creates a row.
 	for _, tc := range []struct{ name, color, icon string }{
-		{"", "auto", ""}, {"1234567890123", "auto", ""}, {"a<b", "auto", ""},
-		{"a\x00b", "auto", ""}, {"零\u200b宽", "auto", ""},
-		{"合法名", "javascript", ""}, {"合法名", "#ff0000", ""},
-		{"合法名", "auto", "upload"}, {"合法名", "auto", "i-star"}, {"合法名", "auto", "javascript:alert(1)"},
+		{"", "auto", ""},
+		{"1234567890123", "auto", ""},
+		{"a<b", "auto", ""},
+		{"a\x00b", "auto", ""},
+		{"零\u200b宽", "auto", ""},
+		{"合法名", "javascript", ""},
+		{"合法名", "#ff0000", ""},
+		{"合法名", "auto", "upload"},
+		{"合法名", "auto", "i-star"},
+		{"合法名", "auto", "javascript:alert(1)"},
 	} {
 		if code := m5PostCode(t, owner, base+"/admin/badges/action", url.Values{
 			"_csrf": {csrf}, "action": {"create"}, "name": {tc.name}, "color": {tc.color}, "icon": {tc.icon},

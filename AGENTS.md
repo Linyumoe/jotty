@@ -50,14 +50,17 @@
 一个需求只有全部满足以下各项才算完成（在仓库根目录执行）：
 
 ```bash
-# 1) 格式与静态检查（必须 0 输出 / 0 告警）
-gofmt -l .
+# 1) 格式与静态检查（必须 0 输出 / 0 告警；规范见 §11）
+golangci-lint fmt --diff                 # gofumpt + goimports，必须无 diff
 go vet ./...
-staticcheck ./...        # go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+golangci-lint run ./...                  # 必须 "0 issues."（.golangci.yml）
+go mod tidy && git diff --exit-code go.mod go.sum
+govulncheck ./...                        # 依赖漏洞扫描（CI 必跑）
 
 # 2) 全量 Go 测试 + 覆盖率门禁（必须全部 ok 且门禁通过）
 go test ./... -count=1 -cover | tee coverage.txt
 python scripts/check-coverage.py coverage.txt     # Linux / CI 用 python3
+go test -race ./... -count=1             # 竞态检查（CI 必跑；本机无 gcc 时如实说明）
 
 # 3) 前端语法、纯函数单测、pjax 体积预算
 for f in web/static/js/*.js; do node --check "$f"; done
@@ -80,7 +83,7 @@ bash -n install.sh
 - **UI 改动**必须做真实浏览器实拍验证（Playwright，桌面 1440×900 + 手机 390×844），覆盖改动路径并断言：无横向滚动（`scrollWidth ≤ clientWidth`）、无 `pageerror`、关键文案 / 状态 / 持久化 / 权限分支正确，并保留截图作为交付证据；**若用户要求或用真机手测清单验收，需在汇报中提醒用户手测项**。
 - **CI 必须通过**：push 到 `main` 后查看 GitHub Actions（CI 与 Release 仅在已批准发版时才有）结论并写进汇报。
 - Windows / Git Bash 下若 `go`、`node`、`python` 不在 PATH，使用本机安装路径；命令语义与上表一致即可。
-- 覆盖率门禁下限见 `scripts/check-coverage.py`（当前最低：cmd/jotty 70%、auth 65%、config 70%、markdown 85%、media 70%、ops 68%、server 70%）；门禁只升不降，禁止通过删测试 / 跳过断言来「过门禁」。
+- 覆盖率门禁下限见 `scripts/check-coverage.py`（当前最低：cmd/jotty 70%、ai 75%、auth 65%、config 70%、db 68%、markdown 85%、media 70%、ops 68%、server 70%、store 50%、updater 65%）；门禁只升不降，禁止通过删测试 / 跳过断言来「过门禁」。
 
 ## 5. 测试规范
 
@@ -94,6 +97,7 @@ bash -n install.sh
 - 测试必须**确定性**、可并行、用临时目录与 `httptest`，不依赖外网、不依赖系统时间敏感断言（必要时注入时钟 / 容差）。
 - 旧测试断言因**有意的行为变更**需要更新时，必须同步改文案并保持同等或更强覆盖，不能直接删测试文件；删除前确认其覆盖已被新测试替代并在汇报中说明。
 - JS 纯逻辑放 `core.js` 并在 `tests/js/core.test.js` 用 `node:test` 覆盖；DOM 交互交给 Playwright / smoke 实拍。
+- Go 测试写作细则（表驱动、`got/want` 顺序、`t.Helper()`、`t.Parallel()`、禁止断言库）见 §11.9。
 
 ## 6. 版本号与发版流程（**必须事先获得用户批准**）
 
@@ -161,9 +165,100 @@ go build -o jotty ./cmd/jotty
 # 定向测试（全量门槛见 §4）
 go test ./internal/server -run TestAPIReviewFixes -v -count=1
 go test ./internal/db -count=1
+go test ./internal/store -count=1 -cover
+
+# 格式化与 lint（§11）
+golangci-lint fmt ./...
+golangci-lint run ./...
 
 # 提交（未获批发版时不要带 vX.Y.Z）
 git add -A && git commit -m "feat: <摘要>"
 ```
+
+## 11. Go 开发规范（自 v0.35.0 之后生效）
+
+依据：Effective Go、Go Code Review Comments、Google Go Style Decisions、Go Modules 布局（Server project：`cmd/` + `internal/`）、官方 `log/slog` 指南，并对照 miniflux / Memos / Gotify 的工程实践。核心原则：**规范靠工具强制，不靠记忆**——能用 linter / 测试 / CI 拦住的，一律写进 `.golangci.yml`、测试或 CI；下面的文字只解释「为什么」。
+
+### 11.1 目录与依赖方向（硬性，`depguard` 强制）
+
+- 布局：`cmd/jotty` 只做 CLI 装配（flag 解析、调用 `ops` / `server` / `config`），业务全部在 `internal/`；`internal/` 之外不暴露包。
+- 依赖只能自上而下：`cmd → server → store / ops / ai / media / markdown / config / auth / updater → db → 标准库`。
+  - 叶子包 `ai / auth / config / db / demo / markdown / media / updater` **不得** import `server`、`store`、`ops`；
+  - `ops` 不得 import `server`；`server` 之外的包不得 import `server`；
+  - `store` 不得 import `net/http` 与 `server`（数据层与传输层解耦）；
+  - `db` 不得 import `store`、`server`。
+- 新包先想清楚放在哪一层；出现反向依赖 = 设计错了——抽小接口（定义在使用者包内）或把逻辑下沉，不要靠 `//nolint:depguard` 绕。
+- 外部依赖：标准库优先；新增直接依赖须用户同意（§8）；当前直接依赖保持个位数。
+
+### 11.2 HTTP 与数据访问
+
+- handler 只做「解析 / 校验 → 调 store / ops → 渲染 / 重定向 / JSON」；SQL 只出现在 `internal/store`（以及 `internal/db`、`ops` 的备份 / 恢复事务）。
+- 数据库调用一律带 `context`（`ExecContext` / `QueryContext` / `QueryRowContext`），禁止无 ctx 变体（`noctx` 强制）。
+- `rows` 用闭包 + `defer rows.Close()`，返回前检查 `rows.Err()`；事务失败路径 `defer func() { _ = tx.Rollback() }()`；`sql.Rows` / `sql.Stmt` / `http.Response.Body` 不得泄漏（`sqlclosecheck` / `rowserrcheck` / `bodyclose`）。
+- 出站 / 入站 HTTP 一律带 ctx：`http.NewRequestWithContext`、`(&net.ListenConfig{}).Listen(ctx, …)`；未用 `noctx` 覆盖的测试文件在 `.golangci.yml` 中豁免，但新增非测试代码不得违规。
+
+### 11.3 命名
+
+- 包名：短、小写、单个单词；禁止 `util` / `common` / `helpers` / `base`。
+- 缩写按 Go 惯例（Initialisms）：`ID` `URL` `HTTP` `API` `IP` `SQL` `JSON` `CSRF` `AI` 全大写或全小写，**不写** `Id` / `Url`；混用时如 `userID`、`apiURL`、`htmlTemplate`。
+- 接收者 1–2 个字母、同一类型内一致（`s *Store`、`a *App`、`h *Handler`），不写 `this` / `self`。
+- 接口在使用者所在包定义，保持小接口（1–3 个方法）；不在实现侧预先造大接口。
+- 布尔函数 / 方法用 `Has` / `Is` / `Can` / `Should` 前缀；错误返回值的命名函数不带 `OrErr` 之类冗余后缀。
+
+### 11.4 注释与文档
+
+- 每个包**恰好一条** `// Package x …` 包注释，统一放在该包的 `doc.go`（现有：`internal/store/doc.go`、`internal/server/doc.go`、`internal/ai/doc.go`），不得散落在多个文件顶部。
+- 每个导出声明：以名字开头、完整句、以句号结尾（`godot` 强制）。未导出但「为什么这么写」不显然的，写原因不写复述。
+- 注释不得写会过期的数字 / 版本清单；需要数字的指向代码或测试（如「数量以 `BadgeIconOptions` 为准」）。
+- 不写无主的 `TODO`；临时遗留写 `// TODO(owner): 原因与条件`。
+
+### 11.5 格式（硬性，CI 拦截）
+
+- 统一 `gofumpt` + `goimports`，import 分三组：标准库 / 第三方 / 本仓库 `github.com/Linyumoe/jotty`（`-local` 已写入 `.golangci.yml`）。
+- 提交前 `golangci-lint fmt ./...`；禁止手工调整 import 顺序或空白对齐。
+- 不设行长硬限制，由格式化器决定折行；`gofmt` / `staticcheck` 已被 `golangci-lint` 的 formatter + `staticcheck` linter 覆盖，不再单独作为门禁。
+
+### 11.6 错误处理
+
+- 不丢弃错误：要么处理，要么返回，要么显式 `_ =` 并在必要时注释原因（`defer func() { _ = tx.Rollback() }()` 是惯用法；`nilerr` 豁免必须 `//nolint:nilerr // 原因`）。
+- 包装用 `%w`（`fmt.Errorf("load settings: %w", err)`），多重包装可用多个 `%w`；判断一律 `errors.Is` / `errors.As`，不比较错误字符串。
+- 错误字符串小写、无标点、不带冗余前缀（`errors.New("database unavailable")`）；面向用户的中文错误在 `config` / `ops` 可以保留中文，但不得以 ASCII 大写字母开头（`ST1005` 规则）。
+- 哨兵错误定义在 `internal/store`（`ErrXxx`），测试必须用 `errors.Is` 断言；不得把底层 SQL / 路径 / 堆栈透给客户端（安全边界见 §8）。
+- `panic` 仅限 Must 风格（启动期 / 编译期不变量：`template.Must`、`mustParseNotesFile`、`dummyHash`）；运行期错误一律返回。`internal/` 内禁止 `log.Fatal` / `os.Exit`（退出码由 `cmd/jotty` 决定）。
+
+### 11.7 并发与 context
+
+- `context.Context` 必须是第一参数、命名 `ctx`；不存进 struct、不包进自定义类型、不传 `nil`（确无 ctx 用 `context.Background()` 并说明）。
+- 每个 goroutine 有明确退出条件（ctx 取消 / channel 关闭 / ticker 停止）；应用启停由 `cmd/jotty` 统一 `Shutdown`，业务包不自行拉起后台进程。
+- 共享可变状态用 mutex / channel / 原子操作保护，不靠「约定单线程」；`go test -race ./...` 必过。
+- 初始化重活（哈希、解析嵌入资源、模板）用 `sync.OnceValue` / `sync.OnceFunc` 惰性执行；禁止在 `init()` 里做可能失败却被忽略的操作（`dummyHash` 已从 `init()` 改为 `sync.OnceValue`）。
+
+### 11.8 日志（`log/slog`）
+
+- 只用 `log/slog`；**禁止**标准库 `log.Printf` 与 `fmt.Print*` 于业务代码（`forbidigo` 强制；CLI 用户可见输出只在 `cmd/jotty` 使用 `fmt`）。
+- 消息用英文、小写短语、保持稳定（如 `"render page"`、`"auto restart failed"`）；变量放键值属性：`slog.Error("render page", "page", page, "err", err)`（`loggercheck` 检查键值成对）。
+- 禁止记录密码、token、Cookie、会话 ID、请求体、AI API Key；只记定位必需的 `err`、`page`、`method`、`path`、`count` 等。
+- 日志级别：可恢复的运维事件 `Info`，请求 / 任务失败 `Error`；不在循环里打高频 Info。
+
+### 11.9 测试
+
+- 只用标准库 `testing`，不引断言库 / mock 库；helper 用 `t.Helper()`；测试互相独立、默认 `t.Parallel()`，临时目录用 `t.TempDir()`，数据库用临时 SQLite 文件；不依赖外网、不依赖真实时钟（时间窗口类用注入参数 / 容差）。
+- 表驱动 + 子测试 `t.Run`；失败信息写 `t.Errorf("DoThing(%q) = %v, want %v", in, got, want)`（直接给输入、实际值、期望值）。
+- `internal/store` 新功能 / 修 bug 必须有**直接测试**：正常路径 + 拒绝路径 + `errors.Is` 哨兵错误；不得只靠 HTTP 层间接覆盖。覆盖率门禁已纳入 `store / ai / db / updater`，门槛只升不降。
+- HTTP 层与模板静态守卫沿用 §5 既有模式；`TestPjaxGzipBudget`、`TestMD3TokensStaticGuard` 等硬守卫不得放宽。
+
+### 11.10 规模与可维护性（软规则，评审执行）
+
+- 单函数 > 80 行：评审必须说明为何不拆；> 150 行：必须拆（已知大户 `ApplyImport` / `buildImportPlan` / `importExportZip` 列入后续拆分清单）。
+- 单文件 > 1000 行考虑按职责拆；`server` 包新功能新增 `handlers_*` / `admin_*` / `view_*` 文件，不往 `app.go` 里堆。
+- 函数参数 > 5 个或 bool 参数 > 1 个时考虑改配置 struct；导出面尽量小，只在跨包确实需要时导出。
+- 不留兼容层与死代码：旧路径直接删（遵循「不为兼容而兼容」）；删除前确认无模板 / JS / 测试引用。
+
+### 11.11 工具与门禁清单
+
+- 必装：`golangci-lint` v2（读取 `.golangci.yml`，内置 `errcheck` / `govet` / `staticcheck` / `unused` / `ineffassign` + 启用的 `bodyclose` / `copyloopvar` / `depguard` / `errorlint` / `forbidigo` / `gocritic` / `godot` / `loggercheck` / `misspell` / `nilerr` / `noctx` / `nolintlint` / `perfsprint` / `revive` / `rowserrcheck` / `sqlclosecheck` / `unconvert` / `usestdlibvars` / `whitespace`）、`gofumpt`、`goimports`、`govulncheck`（CI）。
+- `.golangci.yml` 属于团队规范文件：修改必须在提交说明里写明原因；新增 `//nolint` 必须带 `// 原因`（`nolintlint` 强制）。
+- CI 顺序：`golangci-lint fmt --diff` 无 diff → `go vet` + `golangci-lint run ./...` 0 issues → `govulncheck ./...` → `go mod tidy` 无 diff → JS 检查与单测 → `go test -cover` + 覆盖率门禁 → `go test -race` → 交叉编译 → `install.sh` 语法。
+- 本地与 CI 不一致时以 CI 为准；本地至少能跑通除 `-race`、`govulncheck`（本机无 gcc / 外网受限时）以外的全部命令，未跑项须在汇报里明确写出。
 
 > 本规范自 v0.27.0 之后生效；如需修订，直接修改本文件并在提交说明中写明原因，涉及发布权限的条款变更需用户确认。

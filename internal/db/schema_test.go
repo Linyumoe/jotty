@@ -82,7 +82,7 @@ func TestEnsureSchemaCreatesFinalSchema(t *testing.T) {
 	}
 }
 
-// An existing database must never be wiped or re-initialised by a restart.
+// An existing database must never be wiped or re-initialized by a restart.
 func TestEnsureSchemaLeavesExistingDBUntouched(t *testing.T) {
 	dir := t.TempDir()
 	sqlDB, err := Open(dir)

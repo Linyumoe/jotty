@@ -7,15 +7,17 @@ import (
 	"encoding/hex"
 	"errors"
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/media"
-	"github.com/Linyumoe/jotty/internal/store"
-	"github.com/go-chi/chi/v5"
 	"io"
 	"net/http"
 	"net/url"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Linyumoe/jotty/internal/media"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // mediaResponse is returned by the JSON upload endpoints.

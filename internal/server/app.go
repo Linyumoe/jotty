@@ -5,6 +5,14 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
+	"html/template"
+	"log/slog"
+	"net"
+	"net/http"
+	"strings"
+	"sync"
+	"time"
+
 	"github.com/Linyumoe/jotty/internal/config"
 	"github.com/Linyumoe/jotty/internal/db"
 	"github.com/Linyumoe/jotty/internal/demo"
@@ -12,13 +20,6 @@ import (
 	"github.com/Linyumoe/jotty/internal/store"
 	"github.com/Linyumoe/jotty/internal/updater"
 	"github.com/Linyumoe/jotty/web"
-	"html/template"
-	"log"
-	"net"
-	"net/http"
-	"strings"
-	"sync"
-	"time"
 )
 
 const (
@@ -279,7 +280,7 @@ func (a *App) Handler() http.Handler { return a.handler }
 
 // Start binds addr and begins serving in the background. It is used by main and tests.
 func (a *App) Start(addr string) error {
-	ln, err := net.Listen("tcp", addr)
+	ln, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", addr)
 	if err != nil {
 		return err
 	}
@@ -306,7 +307,7 @@ func (a *App) Start(addr string) error {
 	a.startAIScheduler()
 	go func() {
 		if err := srv.Serve(ln); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("jotty: server error: %v", err)
+			slog.Error("server error", "err", err)
 		}
 	}()
 	return nil
@@ -366,7 +367,7 @@ func (a *App) Rebind(newAddr string) error {
 		return nil
 	}
 	// 1. Try binding the new address first; nothing has changed if it fails.
-	newLn, err := net.Listen("tcp", newAddr)
+	newLn, err := (&net.ListenConfig{}).Listen(context.Background(), "tcp", newAddr)
 	if err != nil {
 		return fmt.Errorf("无法绑定 %s（端口可能被占用或无权限）", newAddr)
 	}
@@ -388,7 +389,7 @@ func (a *App) Rebind(newAddr string) error {
 	a.activeListen = newLn.Addr().String()
 	go func() {
 		if err := srv.Serve(newLn); err != nil && !errors.Is(err, http.ErrServerClosed) {
-			log.Printf("jotty: server error: %v", err)
+			slog.Error("server error", "err", err)
 		}
 	}()
 	if oldSrv != nil {

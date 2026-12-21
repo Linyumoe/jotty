@@ -1,6 +1,6 @@
 // Package media implements the server-side image pipeline for Jotty M3:
 // format/pixel validation, high-quality WebP variant generation (thumb/medium/
-// full), dominant-colour extraction, animated-GIF handling, and square-cropped
+// full), dominant-color extraction, animated-GIF handling, and square-cropped
 // WebP avatars. Everything is pure Go (no cgo) so cross builds stay single-file.
 package media
 
@@ -79,7 +79,7 @@ type Processed struct {
 	// Files maps a variant name (thumb/medium/full or full.gif) to its bytes.
 	Files map[string][]byte
 	Kind  Kind
-	// Mime is the sanitised input MIME (image/jpeg|image/png|image/webp|image/gif).
+	// Mime is the sanitized input MIME (image/jpeg|image/png|image/webp|image/gif).
 	Mime string
 	// Width/Height are the original decoded dimensions.
 	Width, Height int
@@ -108,7 +108,7 @@ func Inspect(data []byte, capBytes int64) (format string, w, h int, kind Kind, e
 		cfg, _, err = image.DecodeConfig(bytes.NewReader(data))
 	}
 	if err != nil {
-		return "", 0, 0, 0, fmt.Errorf("%w: %v", ErrDecode, err)
+		return "", 0, 0, 0, fmt.Errorf("%w: %w", ErrDecode, err)
 	}
 	if cfg.Width <= 0 || cfg.Height <= 0 || int64(cfg.Width)*int64(cfg.Height) > MaxPixels {
 		return "", 0, 0, 0, ErrMaxPixels
@@ -154,7 +154,7 @@ func Process(data []byte, capBytes int64) (*Processed, error) {
 	return p, nil
 }
 
-// ProcessAvatar centre-crops the input to a square and emits 96/256 WebP only
+// ProcessAvatar center-crops the input to a square and emits 96/256 WebP only
 // (the original is never written). GIF uses its first frame.
 func ProcessAvatar(data []byte) (files map[string][]byte, err error) {
 	format, _, _, _, err := Inspect(data, MaxAvatarBytes)
@@ -165,7 +165,7 @@ func ProcessAvatar(data []byte) (files map[string][]byte, err error) {
 	if err != nil {
 		return nil, err
 	}
-	square := centreCrop(src)
+	square := centerCrop(src)
 	files = map[string][]byte{
 		"thumb":  encodeWebP(resize(square, AvatarThumb), 80),
 		"medium": encodeWebP(resize(square, AvatarMed), 80),
@@ -212,7 +212,7 @@ func resize(src image.Image, edge int) image.Image {
 	return dst
 }
 
-func centreCrop(src image.Image) image.Image {
+func centerCrop(src image.Image) image.Image {
 	b := src.Bounds()
 	w, h := b.Dx(), b.Dy()
 	side := w
@@ -291,7 +291,7 @@ func ValidateKey(key string) bool {
 		return false
 	}
 	for _, c := range key {
-		if !((c >= '0' && c <= '9') || (c >= 'a' && c <= 'f')) {
+		if (c < '0' || c > '9') && (c < 'a' || c > 'f') {
 			return false
 		}
 	}

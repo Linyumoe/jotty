@@ -221,11 +221,21 @@ func TestCardRealtimeAndMobileHead(t *testing.T) {
 // Error codes render as error alerts; success codes stay success alerts.
 func TestFlashKindStyling(t *testing.T) {
 	for _, c := range []struct{ code, want string }{
-		{"title_taken", "error"}, {"title_limit", "error"}, {"badge_system", "error"},
-		{"token_limit", "error"}, {"token_name_invalid", "error"}, {"member_quota_invalid", "error"},
-		{"note_missing", "error"}, {"import_invalid", "error"}, {"export_failed", "error"},
-		{"titles_saved", "success"}, {"badge_granted", "success"}, {"display_name", "success"},
-		{"site_saved", "success"}, {"imported", "success"}, {"", "success"},
+		{"title_taken", "error"},
+		{"title_limit", "error"},
+		{"badge_system", "error"},
+		{"token_limit", "error"},
+		{"token_name_invalid", "error"},
+		{"member_quota_invalid", "error"},
+		{"note_missing", "error"},
+		{"import_invalid", "error"},
+		{"export_failed", "error"},
+		{"titles_saved", "success"},
+		{"badge_granted", "success"},
+		{"display_name", "success"},
+		{"site_saved", "success"},
+		{"imported", "success"},
+		{"", "success"},
 	} {
 		if got := flashKindFor(c.code); got != c.want {
 			t.Errorf("flashKindFor(%q) = %q, want %q", c.code, got, c.want)

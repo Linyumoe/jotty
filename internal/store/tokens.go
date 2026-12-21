@@ -1,7 +1,3 @@
-// Package store: personal API tokens (SPEC §3.16 / §4.1 / §9 #26, M5).
-//
-// Only the SHA-256 hash of a token is persisted (api_tokens.token_hash), plus a
-// short display prefix. The plaintext token is shown exactly once at creation.
 package store
 
 import (
@@ -134,7 +130,7 @@ func CreateAPIToken(ctx context.Context, sqlDB *sql.DB, userID int64, name, pref
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var active int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM api_tokens WHERE user_id = ? AND revoked_at IS NULL`, userID).Scan(&active); err != nil {
 		return 0, err

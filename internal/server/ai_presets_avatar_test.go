@@ -89,7 +89,7 @@ func TestAdminAIPresetCardsAndPersonaAvatar(t *testing.T) {
 		return resp
 	}
 	key := got.AvatarKey.String
-	if resp := getAvatar(base + "/avatar/" + key + "/thumb"); resp.StatusCode != 200 {
+	if resp := getAvatar(base + "/avatar/" + key + "/thumb"); resp.StatusCode != http.StatusOK {
 		t.Fatalf("uploaded avatar not served: %d", resp.StatusCode)
 	}
 	_, page = getPage(t, owner, base+"/admin/ai")
@@ -130,7 +130,7 @@ func TestAdminAIPresetCardsAndPersonaAvatar(t *testing.T) {
 	if got.AvatarKey.Valid && got.AvatarKey.String != "" {
 		t.Fatalf("avatar key still set after reset: %+v", got.AvatarKey)
 	}
-	if resp := getAvatar(base + "/avatar/" + key + "/thumb"); resp.StatusCode != 404 {
+	if resp := getAvatar(base + "/avatar/" + key + "/thumb"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("old avatar should 404 after reset, got %d", resp.StatusCode)
 	}
 	// Unknown persona is 404.

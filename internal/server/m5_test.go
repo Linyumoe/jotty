@@ -571,7 +571,7 @@ func TestM5VisitStatsNoCookiesAndDashboard(t *testing.T) {
 		if err != nil {
 			return 0, 0
 		}
-		return
+		return pv, uv
 	}
 	if pv, uv := daily(); pv != 0 || uv != 0 {
 		t.Fatalf("fresh install already has stats %d/%d", pv, uv)
@@ -643,6 +643,9 @@ func TestM5VisitStatsNoCookiesAndDashboard(t *testing.T) {
 			}
 			cols = append(cols, name)
 		}
+		if err := rows.Err(); err != nil {
+			t.Fatalf("pragma %s rows: %v", table, err)
+		}
 		return cols
 	}
 	if cols := strings.Join(tableCols("stats_daily"), ","); cols != "date,pv,uv" {
@@ -673,7 +676,10 @@ func TestM5VisitStatsNoCookiesAndDashboard(t *testing.T) {
 		}
 		hashes[h] = true
 	}
-	hrows.Close()
+	if err := hrows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	defer hrows.Close()
 	if len(hashes) != 2 {
 		t.Errorf("stats_uv_hashes rows = %d, want 2", len(hashes))
 	}
@@ -824,7 +830,7 @@ func TestM5PWAManifestAndServiceWorker(t *testing.T) {
 	m5NotWant(t, "manifest", body, "<script", "javascript:")
 
 	// Manifest reflects live settings; long titles are cut to 12 runes and an
-	// invalid seed colour falls back to the default Jotty seed.
+	// invalid seed color falls back to the default Jotty seed.
 	longTitle := "一二三四五六七八九十甲乙丙丁"
 	if err := store.SaveSettings(ctx, app.DB(), map[string]string{
 		"site_title": longTitle, "site_subtitle": "副标题", "default_seed_color": "#1122AA",
@@ -847,7 +853,7 @@ func TestM5PWAManifestAndServiceWorker(t *testing.T) {
 	if man.ThemeColor != "#1122aa" {
 		t.Errorf("manifest theme_color = %q, want lowercased #1122aa", man.ThemeColor)
 	}
-	if err := store.SaveSettings(ctx, app.DB(), map[string]string{"default_seed_color": "not-a-colour"}); err != nil {
+	if err := store.SaveSettings(ctx, app.DB(), map[string]string{"default_seed_color": "not-a-color"}); err != nil {
 		t.Fatal(err)
 	}
 	if err := app.reloadSettings(ctx); err != nil {
@@ -982,7 +988,10 @@ func TestM5APITokensLifecycle(t *testing.T) {
 			t.Error("plaintext token stored in api_tokens")
 		}
 	}
-	rows.Close()
+	if err := rows.Err(); err != nil {
+		t.Fatal(err)
+	}
+	defer rows.Close()
 
 	// A refresh never reveals the plaintext again; only the prefix row remains.
 	_, page = getPage(t, aliceClient, base+"/settings")

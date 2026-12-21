@@ -3,12 +3,13 @@ package server
 import (
 	"context"
 	"fmt"
-	"github.com/Linyumoe/jotty/web"
 	"html/template"
-	"log"
+	"log/slog"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/Linyumoe/jotty/web"
 )
 
 func (a *App) newBase(r *http.Request, page, title, active string) PageBase {
@@ -37,12 +38,16 @@ var pageTemplates = []string{
 	"recycle", "timeline_batch",
 }
 
+// iconFunc adapts iconHTML to the template.FuncMap signature while keeping
+// its template.HTML return type so sprite output is not re-escaped.
+func iconFunc(name string, classes ...string) template.HTML {
+	return iconHTML(name, classes...)
+}
+
 func (a *App) loadTemplates() error {
 	fm := template.FuncMap{
 		"asset": web.Asset,
-		"icon": func(name string, classes ...string) template.HTML {
-			return iconHTML(name, classes...)
-		},
+		"icon":  iconFunc,
 		"add": func(vals ...int) int {
 			s := 0
 			for _, v := range vals {
@@ -80,8 +85,8 @@ func (a *App) loadTemplates() error {
 		},
 		"badgeIconOptions": func() []BadgeIconOption { return BadgeIconOptions },
 		"join":             strings.Join,
-		"homeFilterURL3":   func(q, tag, date string) string { return homeFilterURL3(q, tag, date) },
-		"homeFilterURL4":   func(q, tag, date, month string) string { return homeFilterURL4(q, tag, date, month) },
+		"homeFilterURL3":   homeFilterURL3,
+		"homeFilterURL4":   homeFilterURL4,
 		"hasPrefix":        strings.HasPrefix,
 		"lower":            strings.ToLower,
 		"upper":            strings.ToUpper,
@@ -189,7 +194,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 	}
 
 	// v3.18–v3.21: sidebar data is shell-level and available on every front
-	// page. render() centralises it so pjax region swaps never drop it.
+	// page. render() centralizes it so pjax region swaps never drop it.
 	q := truncateRunes(strings.TrimSpace(r.URL.Query().Get("q")), 100)
 	curTag := strings.TrimSpace(r.URL.Query().Get("tag"))
 	curDate, _ := a.parseDateParam(r.URL.Query().Get("date"), now)
@@ -225,7 +230,7 @@ func (a *App) render(w http.ResponseWriter, r *http.Request, page string, status
 	w.Header().Set("Cache-Control", "no-store")
 	w.WriteHeader(status)
 	if err := tmpl.ExecuteTemplate(w, "layout", data); err != nil {
-		log.Printf("jotty: render %s: %v", page, err)
+		slog.Error("render page", "page", page, "err", err)
 	}
 }
 

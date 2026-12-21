@@ -4,6 +4,7 @@ import (
 	"context"
 	"database/sql"
 	"errors"
+
 	"github.com/Linyumoe/jotty/internal/db"
 )
 
@@ -53,7 +54,7 @@ func CreateTitle(ctx context.Context, sqlDB *sql.DB, name, color, icon string) (
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var count int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM titles`).Scan(&count); err != nil {
 		return 0, err
@@ -84,14 +85,14 @@ func CreateTitle(ctx context.Context, sqlDB *sql.DB, name, color, icon string) (
 	return id, nil
 }
 
-// UpdateTitle renames / recolours a title and updates its optional icon.
+// UpdateTitle renames / recolors a title and updates its optional icon.
 // Name collisions (other rows) fail.
 func UpdateTitle(ctx context.Context, sqlDB *sql.DB, id int64, name, color, icon string) error {
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var exists int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM titles WHERE id = ?`, id).Scan(&exists); err != nil {
 		return err
@@ -120,7 +121,7 @@ func DeleteTitle(ctx context.Context, sqlDB *sql.DB, id int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var name string
 	err = tx.QueryRowContext(ctx, `SELECT name FROM titles WHERE id = ?`, id).Scan(&name)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -152,7 +153,7 @@ func GrantTitleToAllUsers(ctx context.Context, sqlDB *sql.DB, titleID, grantedBy
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var exists int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM titles WHERE id = ?`, titleID).Scan(&exists); err != nil {
 		return 0, err
@@ -184,7 +185,7 @@ func SaveUserTitles(ctx context.Context, sqlDB *sql.DB, userID int64, titleIDs [
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var exists int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM users WHERE id = ?`, userID).Scan(&exists); err != nil {
 		return err

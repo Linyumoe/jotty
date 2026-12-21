@@ -3,11 +3,13 @@ package server
 import (
 	"encoding/json"
 	"errors"
-	"github.com/Linyumoe/jotty/internal/auth"
-	"github.com/Linyumoe/jotty/internal/store"
 	"net/http"
 	"strings"
+	"sync"
 	"time"
+
+	"github.com/Linyumoe/jotty/internal/auth"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // LoginPage is the login view model.
@@ -53,13 +55,18 @@ func safeNext(next string) string {
 	return next
 }
 
-// dummyHash keeps timing similar when a username does not exist.
-var dummyHash string
-
-func init() {
-	h, _ := auth.HashPassword("jotty-dummy-password-for-timing")
-	dummyHash = h
-}
+// dummyHash returns a valid argon2id hash computed once, used to keep login
+// timing similar when a username does not exist. It is lazy on purpose so
+// package init does not pay for a 64 MiB argon2 run.
+var dummyHash = sync.OnceValue(func() string {
+	h, err := auth.HashPassword("jotty-dummy-password-for-timing")
+	if err != nil {
+		// A crypto/rand failure means authentication cannot be served safely;
+		// fail loudly instead of silently disabling timing equalization.
+		panic("server: compute dummy password hash: " + err.Error())
+	}
+	return h
+})
 
 func (a *App) handleLoginGet(w http.ResponseWriter, r *http.Request) {
 	if viewerFromCtx(r) != nil {
@@ -114,7 +121,7 @@ func (a *App) handleLoginPost(w http.ResponseWriter, r *http.Request) {
 	if lookupErr == nil {
 		hash = u.PasswordHash
 	} else {
-		hash = dummyHash
+		hash = dummyHash()
 	}
 	ok, needsRehash := auth.VerifyPassword(password, hash)
 	if lookupErr != nil || !ok {

@@ -4,8 +4,9 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/Linyumoe/jotty/internal/db"
 	"strings"
+
+	"github.com/Linyumoe/jotty/internal/db"
 )
 
 // BadgeStat is a badge plus its grant / wearing counters.
@@ -55,7 +56,7 @@ func CreateBadge(ctx context.Context, sqlDB *sql.DB, name, color, icon string) (
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var count int
 	if err := tx.QueryRowContext(ctx, `SELECT COUNT(*) FROM badges`).Scan(&count); err != nil {
 		return 0, err
@@ -86,15 +87,15 @@ func CreateBadge(ctx context.Context, sqlDB *sql.DB, name, color, icon string) (
 	return id, nil
 }
 
-// UpdateBadge renames / recolours a badge and updates its optional icon.
-// The system badge cannot be renamed (ErrBadgeSystem); its colour and icon
+// UpdateBadge renames / recolors a badge and updates its optional icon.
+// The system badge cannot be renamed (ErrBadgeSystem); its color and icon
 // stay editable.
 func UpdateBadge(ctx context.Context, sqlDB *sql.DB, id int64, name, color, icon string) error {
 	tx, err := sqlDB.BeginTx(ctx, nil)
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var currentName string
 	var system int
 	err = tx.QueryRowContext(ctx, `SELECT name, system FROM badges WHERE id = ?`, id).Scan(&currentName, &system)
@@ -132,7 +133,7 @@ func DeleteBadge(ctx context.Context, sqlDB *sql.DB, id int64) (string, error) {
 	if err != nil {
 		return "", err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var name string
 	var system int
 	err = tx.QueryRowContext(ctx, `SELECT name, system FROM badges WHERE id = ?`, id).Scan(&name, &system)
@@ -169,7 +170,7 @@ func GrantBadgeToAllUsers(ctx context.Context, sqlDB *sql.DB, badgeID, grantedBy
 	if err != nil {
 		return 0, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var system int
 	err = tx.QueryRowContext(ctx, `SELECT system FROM badges WHERE id = ?`, badgeID).Scan(&system)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -206,7 +207,7 @@ func SaveUserBadges(ctx context.Context, sqlDB *sql.DB, userID int64, badgeIDs [
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var role string
 	err = tx.QueryRowContext(ctx, `SELECT role FROM users WHERE id = ?`, userID).Scan(&role)
 	if errors.Is(err, sql.ErrNoRows) {
@@ -276,7 +277,7 @@ func SaveUserBadges(ctx context.Context, sqlDB *sql.DB, userID int64, badgeIDs [
 
 // SetUserWornBadge sets (or clears, when badgeID == 0) the badge a user wears.
 // Permission checks (granted / owner) belong to the HTTP layer, but the system
-// badge is rejected here for non-owner accounts as a defence in depth.
+// badge is rejected here for non-owner accounts as a defense in depth.
 func SetUserWornBadge(ctx context.Context, sqlDB *sql.DB, userID, badgeID int64) error {
 	if badgeID > 0 {
 		var role string

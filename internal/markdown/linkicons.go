@@ -38,7 +38,7 @@ func LinkIconID(rawURL string) string {
 }
 
 // linkLogoSVG builds the inline, hard-coded brand mark inserted before the
-// link text. Icon paths/colours come from the generated linkIconSet only.
+// link text. Icon paths/colors come from the generated linkIconSet only.
 func linkLogoSVG(id string, ic linkIconData) string {
 	cls := "link-logo link-logo--" + id
 	if ic.Tile {

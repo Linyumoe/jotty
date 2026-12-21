@@ -2,15 +2,17 @@ package server
 
 import (
 	"context"
+	"errors"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
 	"unicode/utf8"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/Linyumoe/jotty/internal/demo"
 	"github.com/Linyumoe/jotty/internal/store"
-	"github.com/go-chi/chi/v5"
 )
 
 const (
@@ -240,7 +242,7 @@ func (a *App) handleCommentCreate(w http.ResponseWriter, r *http.Request) {
 	}
 	isAI, _ := store.IsPersonaUser(r.Context(), sqlDB, u.ID)
 	if _, err := store.CreateComment(r.Context(), sqlDB, id, u.ID, parentID, content, isAI); err != nil {
-		if err == store.ErrBadParent {
+		if errors.Is(err, store.ErrBadParent) {
 			fail(http.StatusBadRequest, "回复的评论不存在或层级过深", content)
 			return
 		}

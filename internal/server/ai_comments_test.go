@@ -36,7 +36,7 @@ func TestCommentsFlowPermissions(t *testing.T) {
 
 	// Guest sees the login prompt instead of the form, and posting bounces to login.
 	guest := newClient(t, false)
-	if resp, body := getPage(t, guest, noteURL); resp.StatusCode != 200 || !strings.Contains(body, "comments__guest") || strings.Contains(body, "data-comment-form") {
+	if resp, body := getPage(t, guest, noteURL); resp.StatusCode != http.StatusOK || !strings.Contains(body, "comments__guest") || strings.Contains(body, "data-comment-form") {
 		t.Fatalf("guest detail missing login prompt or leaked comment form (status=%d)", resp.StatusCode)
 	}
 	_, loginPage := getPage(t, guest, base+"/login")
@@ -125,7 +125,7 @@ func TestCommentsFlowPermissions(t *testing.T) {
 	var out map[string]any
 	_ = json.NewDecoder(jresp.Body).Decode(&out)
 	jresp.Body.Close()
-	if jresp.StatusCode != 200 || out["ok"] != true {
+	if jresp.StatusCode != http.StatusOK || out["ok"] != true {
 		t.Fatalf("owner JSON delete = %d %v", jresp.StatusCode, out)
 	}
 	// Deleting a missing comment is 404.

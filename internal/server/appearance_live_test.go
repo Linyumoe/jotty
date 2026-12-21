@@ -6,7 +6,7 @@ import (
 )
 
 // v0.16.3-m1 real-device feedback: saving the admin appearance page (a pjax
-// form) must re-apply the new site-default dark/light mode and seed colour
+// form) must re-apply the new site-default dark/light mode and seed color
 // immediately — no full reload. A stale manual seed in localStorage must not
 // keep masking the freshly saved default.
 func TestAppearanceSaveAppliesLive(t *testing.T) {

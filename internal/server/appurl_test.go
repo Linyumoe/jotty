@@ -2,6 +2,7 @@ package server
 
 import (
 	"crypto/tls"
+	"net/http"
 	"net/http/httptest"
 	"strings"
 	"testing"
@@ -14,7 +15,7 @@ func TestDetectRequestURL(t *testing.T) {
 	app.cfg = &config.Config{TrustedProxies: []string{"127.0.0.1", "::1"}}
 
 	// Trusted proxy: X-Forwarded-Proto + X-Forwarded-Host win over Host/TLS.
-	r := httptest.NewRequest("GET", "http://127.0.0.1:8080/admin/site", nil)
+	r := httptest.NewRequest(http.MethodGet, "http://127.0.0.1:8080/admin/site", nil)
 	r.RemoteAddr = "127.0.0.1:4567"
 	r.Host = "127.0.0.1:8080"
 	r.Header.Set("X-Forwarded-Proto", "https")
@@ -24,7 +25,7 @@ func TestDetectRequestURL(t *testing.T) {
 	}
 
 	// Untrusted peer: forwarded headers are ignored, request Host + TLS used.
-	r2 := httptest.NewRequest("GET", "http://app.local:28080/", nil)
+	r2 := httptest.NewRequest(http.MethodGet, "http://app.local:28080/", nil)
 	r2.RemoteAddr = "203.0.113.9:4567"
 	r2.Host = "app.local:28080"
 	r2.Header.Set("X-Forwarded-Proto", "https")
@@ -34,7 +35,7 @@ func TestDetectRequestURL(t *testing.T) {
 	}
 
 	// Direct TLS request (no proxy headers).
-	r3 := httptest.NewRequest("GET", "https://notes.example.com/", nil)
+	r3 := httptest.NewRequest(http.MethodGet, "https://notes.example.com/", nil)
 	r3.TLS = &tls.ConnectionState{}
 	if got := app.detectRequestURL(r3); got != "https://notes.example.com" {
 		t.Fatalf("TLS URL = %q, want https://notes.example.com", got)

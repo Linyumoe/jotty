@@ -5,7 +5,7 @@
 package markdown
 
 type linkIconData struct {
-	Hex  string // brand colour (without '#')
+	Hex  string // brand color (without '#')
 	Path string // 24x24 SVG path data
 	Tile bool   // dark brand mark: render on a light tile for legibility
 }

@@ -71,7 +71,7 @@ func Init(dataDir, listen, siteURL, username, password, displayName string) (*st
 	}
 	if _, statErr := os.Stat(config.Path(abs)); statErr == nil {
 		//lint:ignore ST1005 Jotty is the product name
-		return nil, errors.New("Jotty 已安装（data/config.json 已存在）；如需重装请先卸载并删除 data/ 目录")
+		return nil, errors.New("检测到 Jotty 已安装（data/config.json 已存在）；如需重装请先卸载并删除 data/ 目录")
 	}
 	sqlDB, err := db.Open(abs)
 	if err != nil {
@@ -85,7 +85,7 @@ func Init(dataDir, listen, siteURL, username, password, displayName string) (*st
 	}
 	if n > 0 {
 		//lint:ignore ST1005 Jotty is the product name
-		return nil, errors.New("Jotty 已安装（数据库中已存在 owner 账号）；如需重装请先卸载并删除 data/ 目录")
+		return nil, errors.New("检测到 Jotty 已安装（数据库中已存在 owner 账号）；如需重装请先卸载并删除 data/ 目录")
 	}
 	cfg, err := config.New(listen, appURL)
 	if err != nil {
@@ -102,12 +102,12 @@ func Init(dataDir, listen, siteURL, username, password, displayName string) (*st
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	user, err := store.CreateOwnerTx(ctx, tx, username, displayName, hash)
 	if err != nil {
 		if errors.Is(err, store.ErrAlreadyInstalled) {
 			//lint:ignore ST1005 Jotty is the product name
-			return nil, errors.New("Jotty 已安装（并发检测到 owner 账号已存在）")
+			return nil, errors.New("检测到 Jotty 已安装（并发检测到 owner 账号已存在）")
 		}
 		return nil, err
 	}

@@ -45,10 +45,10 @@ func TestRenderLinkLogos(t *testing.T) {
 		t.Errorf("GitHub logo missing/wrong class: %s", out)
 	}
 	if !strings.Contains(out, `fill="#181717"`) || !strings.Contains(out, `</svg>GitHub</a>`) {
-		t.Errorf("GitHub logo colour or position wrong: %s", out)
+		t.Errorf("GitHub logo color or position wrong: %s", out)
 	}
 	if !strings.Contains(out, `<svg class="link-logo link-logo--bilibili"`) || !strings.Contains(out, `fill="#00A1D6"`) {
-		t.Errorf("Bilibili logo missing/wrong colour: %s", out)
+		t.Errorf("Bilibili logo missing/wrong color: %s", out)
 	}
 	// Unknown domain: link stays plain (no logo injected).
 	i := strings.Index(out, `href="https://example.com"`)

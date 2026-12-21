@@ -246,7 +246,7 @@ func highlightGeneric(src string, sp *codeSpec) string {
 			case sp.keywords[lower]:
 				class = "tok-kw"
 			case sp.cssProps && braceDepth > 0 && next < n && src[next] == ':' &&
-				!(next+1 < n && src[next+1] == ':') && !isCall:
+				(next+1 >= n || src[next+1] != ':') && !isCall:
 				class = "tok-attr"
 			case isCall && (unicode.IsLetter(r) || r == '_'):
 				class = "tok-fn"

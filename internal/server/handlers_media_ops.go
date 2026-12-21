@@ -4,11 +4,13 @@ import (
 	"context"
 	"database/sql"
 	"errors"
-	"github.com/Linyumoe/jotty/internal/media"
-	"github.com/Linyumoe/jotty/internal/store"
-	"github.com/go-chi/chi/v5"
 	"net/http"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Linyumoe/jotty/internal/media"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // bindImagesWithScope binds the viewer's pending images to a memo and keeps
@@ -69,7 +71,7 @@ func (a *App) bindImagesWithScope(ctx context.Context, sqlDB *sql.DB, memoID, us
 func (a *App) rollbackUploaded(keys []string, scope string) {
 	for _, k := range keys {
 		_ = media.RemoveDir(a.DataDir(), scope, k)
-		_, _ = a.DB().Exec(`DELETE FROM memo_images WHERE base_key = ? AND memo_id IS NULL`, k)
+		_, _ = a.DB().ExecContext(context.Background(), `DELETE FROM memo_images WHERE base_key = ? AND memo_id IS NULL`, k)
 	}
 }
 

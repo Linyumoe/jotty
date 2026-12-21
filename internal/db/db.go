@@ -78,7 +78,7 @@ func ensureSchema(ctx context.Context, sqlDB *sql.DB) error {
 	if err != nil {
 		return err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	// Re-check inside the write transaction (BEGIN IMMEDIATE) for concurrent starts.
 	if hasTables, err = schemaExists(ctx, tx); err != nil {
 		return err

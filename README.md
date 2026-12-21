@@ -214,12 +214,15 @@ data/
 要求 Go ≥ 1.22（以 `go.mod` 为准）。前端无需构建步骤；只有修改动态取色 vendor 或全量色板 token 时才需要 Node 脚本。
 
 ```bash
-# 格式 / 静态检查 / 测试（CI 同款门禁）
-gofmt -l .                              # 必须无输出
+# 格式 / 静态检查 / 测试（CI 同款门禁；Go 规范见 AGENTS.md §11）
+golangci-lint fmt --diff                # 必须无 diff（gofumpt + goimports；格式化用 golangci-lint fmt ./...）
 go vet ./...
-staticcheck ./...                       # go install honnef.co/go/tools/cmd/staticcheck@v0.8.2
+golangci-lint run ./...                 # 必须 "0 issues."
 go test ./... -count=1 -cover > coverage.txt
 python3 scripts/check-coverage.py coverage.txt
+go test -race ./... -count=1            # 竞态检查（需要 CGO / gcc）
+go mod tidy && git diff --exit-code go.mod go.sum
+# 可选：govulncheck ./...               # 依赖已知漏洞扫描（CI 必跑）
 
 # 前端语法与纯函数单测（Node 自带 node:test）
 for f in web/static/js/*.js; do node --check "$f"; done
@@ -239,6 +242,7 @@ go build -o jotty ./cmd/jotty
 ./jotty serve --data-dir ./data
 ```
 
+- **Go 代码规范**：见 [AGENTS.md §11](AGENTS.md#11-go-开发规范自-v0350-之后生效)——分层依赖（depguard 强制）、`log/slog` 结构化日志、错误 `%w` 包装、表驱动测试、`golangci-lint` 零告警；格式用 `golangci-lint fmt`。
 - **动效规范**：遵循项目 `jotty-motion` 技能——只用 `transform` / `opacity`、不出现空白帧、最小重绘、默认克制过渡、`prefers-reduced-motion` 降级、不引第三方动效库。
 - **验收方式**：代码审查 + `go test` / httptest + 静态回归断言 + `scripts/e2e/smoke.py` + 真机手测。
 
@@ -263,7 +267,7 @@ jotty.service          systemd 单元示例
 .github/workflows/     CI 与 Release 工作流
 ```
 
-**CI / Release**：推送到 `main` 或 PR 运行 `gofmt` / `go vet` / `staticcheck` / JS 语法与单测 / `go test -cover` + 覆盖率门禁 / 交叉编译 / `install.sh` 语法检查；推送 `v*` 标签构建并发布 Release（`jotty-linux-amd64`、`jotty-linux-arm64`、`SHA256SUMS`、`jotty.service`、`install.sh`）。真实浏览器冒烟在发版前本地运行。
+**CI / Release**：推送到 `main` 或 PR 运行 `golangci-lint fmt --diff` / `go vet` + `golangci-lint run` / `govulncheck` / `go mod tidy` 检查 / JS 语法与单测 / `go test -cover` + 覆盖率门禁 / `go test -race` / 交叉编译 / `install.sh` 语法检查；推送 `v*` 标签构建并发布 Release（`jotty-linux-amd64`、`jotty-linux-arm64`、`SHA256SUMS`、`jotty.service`、`install.sh`）。真实浏览器冒烟在发版前本地运行。
 
 ---
 

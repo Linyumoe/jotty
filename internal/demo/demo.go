@@ -131,7 +131,7 @@ func New(now time.Time) *Dataset {
 		d.authorByID[a.ID] = a
 		d.authorByName[strings.ToLower(a.Username)] = a
 	}
-	contents := parseNotesFile()
+	contents := mustParseNotesFile()
 
 	type meta struct {
 		id     int64
@@ -201,7 +201,9 @@ func New(now time.Time) *Dataset {
 	return d
 }
 
-func parseNotesFile() map[int64]string {
+// mustParseNotesFile parses the embedded notes asset. It panics only
+// when the build-time embedded data is unreadable (a Must-style invariant).
+func mustParseNotesFile() map[int64]string {
 	b, err := notesFS.ReadFile("notes/notes.md")
 	if err != nil {
 		panic(err)

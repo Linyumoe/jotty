@@ -90,7 +90,7 @@ func TestRenderCodeBlocksWrapWithCopyButton(t *testing.T) {
 	headIdx := strings.Index(out, `<div class="code-block__head">`)
 	btnIdx := strings.Index(out, `class="code-block__copy"`)
 	bodyIdx := strings.Index(out, `<div class="code-block__body">`)
-	if !(headIdx >= 0 && btnIdx > headIdx && btnIdx < bodyIdx) {
+	if headIdx < 0 || btnIdx <= headIdx || btnIdx >= bodyIdx {
 		t.Errorf("copy button must sit inside code-block__head before the code body:\n%s", out)
 	}
 	if strings.Count(out, `class="code-block has-lang"`) != 1 {

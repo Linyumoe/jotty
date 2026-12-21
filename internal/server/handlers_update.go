@@ -4,7 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
-	"log"
+	"log/slog"
 	"net/http"
 	"os"
 	"path/filepath"
@@ -255,7 +255,7 @@ func (a *App) restartProcess(exe string) {
 	_ = a.Shutdown(ctx)
 	cancel()
 	if err := updater.Restart(exe); err != nil {
-		log.Printf("jotty: 自动重启失败：%v", err)
+		slog.Error("auto restart failed", "err", err)
 		os.Exit(1)
 	}
 }

@@ -5,14 +5,15 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io"
+	"strings"
+	"time"
+
 	"github.com/Linyumoe/jotty/internal/auth"
 	"github.com/Linyumoe/jotty/internal/db"
 	"github.com/Linyumoe/jotty/internal/markdown"
 	"github.com/Linyumoe/jotty/internal/media"
 	"github.com/Linyumoe/jotty/internal/store"
-	"io"
-	"strings"
-	"time"
 )
 
 func validateZipEntryName(name string) error {

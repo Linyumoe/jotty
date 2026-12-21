@@ -3,10 +3,11 @@ package server
 import (
 	"encoding/xml"
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/markdown"
 	"net/http"
 	"strings"
 	"time"
+
+	"github.com/Linyumoe/jotty/internal/markdown"
 )
 
 // handleSearch is the v3.12 compatibility entry: the standalone search page is
@@ -111,8 +112,8 @@ func (a *App) handleFeed(w http.ResponseWriter, r *http.Request) {
 	}
 	for _, n := range picked {
 		body := markdown.PlainText(string(n.ContentHTML))
-		for i := 0; i < n.ImageCount; i++ {
-			body += " 〔图片〕"
+		if n.ImageCount > 0 {
+			body += strings.Repeat(" 〔图片〕", n.ImageCount)
 		}
 		title := truncateRunes(body, 40)
 		if title == "" {

@@ -2,13 +2,15 @@ package server
 
 import (
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/demo"
-	"github.com/Linyumoe/jotty/internal/store"
-	"github.com/go-chi/chi/v5"
 	"net/http"
 	"net/url"
 	"strings"
 	"time"
+
+	"github.com/go-chi/chi/v5"
+
+	"github.com/Linyumoe/jotty/internal/demo"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // HomePage is the timeline page model. SPEC v3.12: search (?q=) and tag

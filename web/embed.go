@@ -23,11 +23,11 @@ func init() {
 	}
 	_ = fs.WalkDir(sub, ".", func(p string, d fs.DirEntry, err error) error {
 		if err != nil || d.IsDir() {
-			return nil
+			return nil //nolint:nilerr // unreadable or non-file entries are skipped
 		}
 		b, err := fs.ReadFile(sub, p)
 		if err != nil {
-			return nil
+			return nil //nolint:nilerr // unreadable embedded file is skipped
 		}
 		sum := sha256.Sum256(b)
 		assetHashes[p] = hex.EncodeToString(sum[:])[:10]

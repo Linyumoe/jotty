@@ -29,7 +29,7 @@ func TestHomeSearchTagFilterAndShell(t *testing.T) {
 	c := newClient(t, false)
 
 	resp, body := getPage(t, c, base+"/")
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("home = %d", resp.StatusCode)
 	}
 	// v3.18–v3.21: search / tags / date live in the shell-level sidebar.
@@ -85,7 +85,7 @@ func TestHomeSearchTagFilterAndShell(t *testing.T) {
 		t.Fatalf("bad tag link %q: %v", m[1], err)
 	}
 	resp, tagged := getPage(t, c, base+"/?tag="+url.QueryEscape(tag))
-	if resp.StatusCode != 200 || !strings.Contains(tagged, "共找到") || !strings.Contains(tagged, "标签："+tag) {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(tagged, "共找到") || !strings.Contains(tagged, "标签："+tag) {
 		t.Fatalf("tag filter page = %d, missing filter status", resp.StatusCode)
 	}
 	if !strings.Contains(tagged, "清除筛选") {
@@ -94,7 +94,7 @@ func TestHomeSearchTagFilterAndShell(t *testing.T) {
 
 	// Keyword + tag combination.
 	resp, both := getPage(t, c, base+"/?q=Jotty&tag="+url.QueryEscape(tag))
-	if resp.StatusCode != 200 || !strings.Contains(both, "关键词：Jotty") {
+	if resp.StatusCode != http.StatusOK || !strings.Contains(both, "关键词：Jotty") {
 		t.Fatalf("combined filter = %d", resp.StatusCode)
 	}
 
@@ -113,7 +113,7 @@ func TestHomeSearchTagFilterAndShell(t *testing.T) {
 
 	// Owner: the 新建头衔 button really renders its icon (v3.12 #39 root cause).
 	resp, loginPage := getPage(t, c, base+"/login")
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /login = %d", resp.StatusCode)
 	}
 	csrf := mustCSRF(t, loginPage)
@@ -122,7 +122,7 @@ func TestHomeSearchTagFilterAndShell(t *testing.T) {
 		t.Fatalf("owner login = %d", resp.StatusCode)
 	}
 	resp, titles := getPage(t, c, base+"/admin/titles")
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("/admin/titles = %d", resp.StatusCode)
 	}
 	if !strings.Contains(titles, "#i-add") {

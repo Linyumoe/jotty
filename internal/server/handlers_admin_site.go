@@ -2,14 +2,15 @@ package server
 
 import (
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/config"
-	"github.com/Linyumoe/jotty/internal/store"
 	"net"
 	"net/http"
 	"net/url"
 	"regexp"
 	"strconv"
 	"strings"
+
+	"github.com/Linyumoe/jotty/internal/config"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // AdminSitePage is the site settings form model.

@@ -88,7 +88,7 @@ func TestM4TitlesCRUDAndGrants(t *testing.T) {
 	owner, csrf := m4OwnerClient(t, base)
 	alice := m4CreateUser(t, app, "alice", "爱丽丝", "AlicePass123")
 
-	// Create: valid name, 9-colour whitelist accepted.
+	// Create: valid name, 9-color whitelist accepted.
 	resp, body := postForm(t, owner, base+"/admin/titles/action", url.Values{
 		"_csrf": {csrf}, "action": {"create"}, "id": {""}, "name": {"早鸟"}, "color": {"sky"},
 	})
@@ -106,7 +106,7 @@ func TestM4TitlesCRUDAndGrants(t *testing.T) {
 	resp, _ = postForm(t, owner, base+"/admin/titles/action", url.Values{
 		"_csrf": {csrf}, "action": {"create"}, "name": {"Tom"}, "color": {"auto"},
 	})
-	if resp.StatusCode != 303 {
+	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("create Tom = %d", resp.StatusCode)
 	}
 	resp, _ = postForm(t, owner, base+"/admin/titles/action", url.Values{
@@ -116,7 +116,7 @@ func TestM4TitlesCRUDAndGrants(t *testing.T) {
 		t.Fatalf("duplicate title location = %s", resp.Header.Get("Location"))
 	}
 
-	// Update: rename + recolour; other-row collision rejected.
+	// Update: rename + recolor; other-row collision rejected.
 	resp, _ = postForm(t, owner, base+"/admin/titles/action", url.Values{
 		"_csrf": {csrf}, "action": {"update"}, "id": {itoa(int(tid))}, "name": {"夜猫子"}, "color": {"violet"},
 	})

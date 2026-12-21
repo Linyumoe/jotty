@@ -91,24 +91,24 @@ func TestFreshInstallFlow(t *testing.T) {
 	base := "http://" + app.ActiveListen()
 	c := newClient(t, false)
 
-	// Uninstalled behaviour: health, install page at / and /install, redirect elsewhere.
-	if resp, body := getPage(t, c, base+"/__health"); resp.StatusCode != 200 || body != "jotty-health-ok" {
+	// Uninstalled behavior: health, install page at / and /install, redirect elsewhere.
+	if resp, body := getPage(t, c, base+"/__health"); resp.StatusCode != http.StatusOK || body != "jotty-health-ok" {
 		t.Fatalf("health = %d %q", resp.StatusCode, body)
 	}
-	if resp, body := getPage(t, c, base+"/"); resp.StatusCode != 200 || !strings.Contains(body, "创建你的站点") || !strings.Contains(body, `action="/install"`) {
+	if resp, body := getPage(t, c, base+"/"); resp.StatusCode != http.StatusOK || !strings.Contains(body, "创建你的站点") || !strings.Contains(body, `action="/install"`) {
 		t.Fatalf("fresh / = %d, missing install wizard", resp.StatusCode)
 	}
 	if resp, _ := getPage(t, c, base+"/m/1001"); resp.StatusCode != http.StatusFound || resp.Header.Get("Location") != "/install" {
 		t.Fatalf("uninstalled /m/1001 = %d location=%q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	if resp, _ := getPage(t, c, base+"/feed.xml"); resp.StatusCode != 404 {
+	if resp, _ := getPage(t, c, base+"/feed.xml"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("uninstalled /feed.xml = %d, want 404", resp.StatusCode)
 	}
-	if resp, _ := getPage(t, c, base+"/assets/css/app.css"); resp.StatusCode != 200 {
+	if resp, _ := getPage(t, c, base+"/assets/css/app.css"); resp.StatusCode != http.StatusOK {
 		t.Fatalf("uninstalled static asset = %d, want 200", resp.StatusCode)
 	}
 	resp, body := getPage(t, c, base+"/install.php")
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /install.php = %d", resp.StatusCode)
 	}
 	csrf := mustCSRF(t, body)
@@ -154,27 +154,27 @@ func TestFreshInstallFlow(t *testing.T) {
 	}
 
 	// Owner is logged in automatically and can reach the admin area.
-	if resp, body := getPage(t, c, base+"/"); resp.StatusCode != 200 || !strings.Contains(body, "data-avatar-menu") {
+	if resp, body := getPage(t, c, base+"/"); resp.StatusCode != http.StatusOK || !strings.Contains(body, "data-avatar-menu") {
 		t.Fatalf("home after install = %d, missing viewer chrome", resp.StatusCode)
 	}
-	if resp, body := getPage(t, c, base+"/admin"); resp.StatusCode != 200 || !strings.Contains(body, "后台概览") {
+	if resp, body := getPage(t, c, base+"/admin"); resp.StatusCode != http.StatusOK || !strings.Contains(body, "后台概览") {
 		t.Fatalf("admin after install = %d", resp.StatusCode)
 	}
 	// Install endpoints become 404 after installation.
 	for _, p := range []string{"/install", "/install.php"} {
-		if resp, _ := getPage(t, c, base+p); resp.StatusCode != 404 {
+		if resp, _ := getPage(t, c, base+p); resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("%s after install = %d, want 404", p, resp.StatusCode)
 		}
 	}
-	if resp, _ := postForm(t, c, base+"/install", form); resp.StatusCode != 404 {
+	if resp, _ := postForm(t, c, base+"/install", form); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("POST /install after install = %d, want 404", resp.StatusCode)
 	}
 	// Recovery page is disabled when recovery_token is empty.
-	if resp, _ := getPage(t, c, base+"/owner/recover"); resp.StatusCode != 404 {
+	if resp, _ := getPage(t, c, base+"/owner/recover"); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("recover without token = %d, want 404", resp.StatusCode)
 	}
 	// Health still works.
-	if resp, body := getPage(t, c, base+"/__health"); resp.StatusCode != 200 || body != "jotty-health-ok" {
+	if resp, body := getPage(t, c, base+"/__health"); resp.StatusCode != http.StatusOK || body != "jotty-health-ok" {
 		t.Fatalf("health after install = %d %q", resp.StatusCode, body)
 	}
 }
@@ -202,22 +202,22 @@ func TestAuthCSRFPreviewAndSettings(t *testing.T) {
 	if resp, _ := getPage(t, guest, base+"/search?q=Jotty"); resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/?q=Jotty" {
 		t.Fatalf("guest /search = %d location=%q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	if resp, body := getPage(t, guest, base+"/?q=Jotty"); resp.StatusCode != 200 || !strings.Contains(body, "共找到") {
+	if resp, body := getPage(t, guest, base+"/?q=Jotty"); resp.StatusCode != http.StatusOK || !strings.Contains(body, "共找到") {
 		t.Fatalf("home search filter = %d", resp.StatusCode)
 	}
-	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(publicID)); resp.StatusCode != 200 {
+	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(publicID)); resp.StatusCode != http.StatusOK {
 		t.Fatalf("guest should see public note %d, got %d", publicID, resp.StatusCode)
 	}
 	// Login-only and private notes are hidden from guests (404, no existence leak).
 	for _, id := range []int64{loginID, privateID} {
-		if resp, _ := getPage(t, guest, base+"/m/"+int64Str(id)); resp.StatusCode != 404 {
+		if resp, _ := getPage(t, guest, base+"/m/"+int64Str(id)); resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("guest should get 404 for restricted note %d, got %d", id, resp.StatusCode)
 		}
 	}
 
 	// Login: wrong password then correct.
 	resp, loginPage := getPage(t, guest, base+"/login")
-	if resp.StatusCode != 200 {
+	if resp.StatusCode != http.StatusOK {
 		t.Fatalf("GET /login = %d", resp.StatusCode)
 	}
 	csrf := mustCSRF(t, loginPage)
@@ -233,14 +233,14 @@ func TestAuthCSRFPreviewAndSettings(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/admin" {
 		t.Fatalf("owner login = %d location=%q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	if resp, body := getPage(t, guest, base+"/admin"); resp.StatusCode != 200 || !strings.Contains(body, "后台概览") {
+	if resp, body := getPage(t, guest, base+"/admin"); resp.StatusCode != http.StatusOK || !strings.Contains(body, "后台概览") {
 		t.Fatalf("owner /admin = %d", resp.StatusCode)
 	}
 	// Logged-in users can read login-only notes, but not other people's private notes.
-	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(loginID)); resp.StatusCode != 200 {
+	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(loginID)); resp.StatusCode != http.StatusOK {
 		t.Fatalf("logged-in owner should see login-only note %d, got %d", loginID, resp.StatusCode)
 	}
-	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(privateID)); resp.StatusCode != 404 {
+	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(privateID)); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("owner should get 404 for another user's private note %d, got %d", privateID, resp.StatusCode)
 	}
 
@@ -259,7 +259,7 @@ func TestAuthCSRFPreviewAndSettings(t *testing.T) {
 	if resp, _ := postForm(t, guest, base+"/admin/site", newValues); resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/admin/site?ok=site_saved" {
 		t.Fatalf("admin site POST = %d location=%q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	if resp, body := getPage(t, guest, base+"/"); resp.StatusCode != 200 || !strings.Contains(body, "小记测试站") || !strings.Contains(body, "测试副标题") {
+	if resp, body := getPage(t, guest, base+"/"); resp.StatusCode != http.StatusOK || !strings.Contains(body, "小记测试站") || !strings.Contains(body, "测试副标题") {
 		t.Fatalf("home after site settings update missing new title")
 	}
 
@@ -279,7 +279,7 @@ func TestAuthCSRFPreviewAndSettings(t *testing.T) {
 	}
 	_ = json.NewDecoder(presp.Body).Decode(&out)
 	presp.Body.Close()
-	if presp.StatusCode != 200 || !strings.Contains(out.HTML, "<strong>ok</strong>") || !strings.Contains(out.HTML, "<sup>sup</sup>") || strings.Contains(strings.ToLower(out.HTML), "<script") || strings.Contains(strings.ToLower(out.HTML), "javascript:") {
+	if presp.StatusCode != http.StatusOK || !strings.Contains(out.HTML, "<strong>ok</strong>") || !strings.Contains(out.HTML, "<sup>sup</sup>") || strings.Contains(strings.ToLower(out.HTML), "<script") || strings.Contains(strings.ToLower(out.HTML), "javascript:") {
 		t.Fatalf("preview sanitization failed: %d %q", presp.StatusCode, out.HTML)
 	}
 
@@ -306,7 +306,7 @@ func TestAuthCSRFPreviewAndSettings(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("update display name = %d", resp.StatusCode)
 	}
-	if resp, body := getPage(t, member, base+"/settings"); resp.StatusCode != 200 || !strings.Contains(body, "新名字") {
+	if resp, body := getPage(t, member, base+"/settings"); resp.StatusCode != http.StatusOK || !strings.Contains(body, "新名字") {
 		t.Fatalf("settings after display name update missing value")
 	}
 	resp, _ = postForm(t, member, base+"/settings/password", url.Values{
@@ -376,7 +376,7 @@ func TestRuntimePortRebind(t *testing.T) {
 		t.Fatalf("config listen after rebind = %+v, %v", cfg, err)
 	}
 	newBase := "http://" + newAddr
-	if resp, body := getPage(t, c, newBase+"/__health"); resp.StatusCode != 200 || body != "jotty-health-ok" {
+	if resp, body := getPage(t, c, newBase+"/__health"); resp.StatusCode != http.StatusOK || body != "jotty-health-ok" {
 		t.Fatalf("health on new port = %d %q", resp.StatusCode, body)
 	}
 	// Old listener must be gone.
@@ -386,7 +386,7 @@ func TestRuntimePortRebind(t *testing.T) {
 		t.Fatalf("old listener still answered on %s with %d", base, resp.StatusCode)
 	}
 	// Admin system page reflects the new address.
-	if resp, body := getPage(t, c, newBase+"/admin/system"); resp.StatusCode != 200 || !strings.Contains(body, newAddr) {
+	if resp, body := getPage(t, c, newBase+"/admin/system"); resp.StatusCode != http.StatusOK || !strings.Contains(body, newAddr) {
 		t.Fatalf("system page missing new listen address")
 	}
 }
@@ -406,11 +406,11 @@ func TestVisibilityForGuestsAndMembers(t *testing.T) {
 
 	// Guest sees public notes only; login-only and private notes 404.
 	guest := newClient(t, false)
-	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(publicID)); resp.StatusCode != 200 {
+	if resp, _ := getPage(t, guest, base+"/m/"+int64Str(publicID)); resp.StatusCode != http.StatusOK {
 		t.Fatalf("guest /m/%d = %d", publicID, resp.StatusCode)
 	}
 	for _, id := range []int64{loginID, privateID} {
-		if resp, _ := getPage(t, guest, base+"/m/"+int64Str(id)); resp.StatusCode != 404 {
+		if resp, _ := getPage(t, guest, base+"/m/"+int64Str(id)); resp.StatusCode != http.StatusNotFound {
 			t.Fatalf("guest /m/%d = %d, want 404", id, resp.StatusCode)
 		}
 	}
@@ -425,10 +425,10 @@ func TestVisibilityForGuestsAndMembers(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther {
 		t.Fatalf("register = %d", resp.StatusCode)
 	}
-	if resp, _ := getPage(t, member, base+"/m/"+int64Str(loginID)); resp.StatusCode != 200 {
+	if resp, _ := getPage(t, member, base+"/m/"+int64Str(loginID)); resp.StatusCode != http.StatusOK {
 		t.Fatalf("member /m/%d = %d, want 200", loginID, resp.StatusCode)
 	}
-	if resp, _ := getPage(t, member, base+"/m/"+int64Str(privateID)); resp.StatusCode != 404 {
+	if resp, _ := getPage(t, member, base+"/m/"+int64Str(privateID)); resp.StatusCode != http.StatusNotFound {
 		t.Fatalf("member /m/%d = %d, want 404", privateID, resp.StatusCode)
 	}
 }

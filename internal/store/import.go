@@ -5,8 +5,9 @@ import (
 	"database/sql"
 	"errors"
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/db"
 	"strings"
+
+	"github.com/Linyumoe/jotty/internal/db"
 )
 
 // ApplyImport applies plan inside a single transaction. Any error rolls the
@@ -24,7 +25,7 @@ func ApplyImport(ctx context.Context, sqlDB *sql.DB, ownerID int64, plan *Import
 	if err != nil {
 		return res, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 
 	now := db.Now()
 	var grantedBy any
@@ -35,45 +36,45 @@ func ApplyImport(ctx context.Context, sqlDB *sql.DB, ownerID int64, plan *Import
 	// --- existing catalogs ---
 	titleIDs := map[string]int64{}
 	titleCount := 0
-	if rows, err := tx.QueryContext(ctx, `SELECT id, name FROM titles ORDER BY id`); err != nil {
-		return res, err
-	} else {
+	if err := func() error {
+		rows, err := tx.QueryContext(ctx, `SELECT id, name FROM titles ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
 		for rows.Next() {
 			var id int64
 			var name string
 			if err := rows.Scan(&id, &name); err != nil {
-				rows.Close()
-				return res, err
+				return err
 			}
 			titleIDs[strings.ToLower(strings.TrimSpace(name))] = id
 			titleCount++
 		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return res, err
-		}
-		rows.Close()
+		return rows.Err()
+	}(); err != nil {
+		return res, err
 	}
 	badgeIDs := map[string]int64{}
 	badgeCount := 0
-	if rows, err := tx.QueryContext(ctx, `SELECT id, name FROM badges ORDER BY id`); err != nil {
-		return res, err
-	} else {
+	if err := func() error {
+		rows, err := tx.QueryContext(ctx, `SELECT id, name FROM badges ORDER BY id`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
 		for rows.Next() {
 			var id int64
 			var name string
 			if err := rows.Scan(&id, &name); err != nil {
-				rows.Close()
-				return res, err
+				return err
 			}
 			badgeIDs[strings.ToLower(strings.TrimSpace(name))] = id
 			badgeCount++
 		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return res, err
-		}
-		rows.Close()
+		return rows.Err()
+	}(); err != nil {
+		return res, err
 	}
 
 	for _, item := range plan.Titles {
@@ -154,23 +155,23 @@ func ApplyImport(ctx context.Context, sqlDB *sql.DB, ownerID int64, plan *Import
 		badgeID   sql.NullInt64
 	}
 	existing := map[string]*existingUser{}
-	if rows, err := tx.QueryContext(ctx, `SELECT id, username, avatar_key, title_id, badge_id FROM users`); err != nil {
-		return res, err
-	} else {
+	if err := func() error {
+		rows, err := tx.QueryContext(ctx, `SELECT id, username, avatar_key, title_id, badge_id FROM users`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
 		for rows.Next() {
 			var u existingUser
 			var username string
 			if err := rows.Scan(&u.id, &username, &u.avatarKey, &u.titleID, &u.badgeID); err != nil {
-				rows.Close()
-				return res, err
+				return err
 			}
 			existing[strings.ToLower(strings.TrimSpace(username))] = &u
 		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return res, err
-		}
-		rows.Close()
+		return rows.Err()
+	}(); err != nil {
+		return res, err
 	}
 
 	userIDs := map[string]int64{}
@@ -347,41 +348,41 @@ func ApplyImport(ctx context.Context, sqlDB *sql.DB, ownerID int64, plan *Import
 
 	// --- existing note fingerprints + image keys for idempotent re-import ---
 	noteCounts := map[string]int{}
-	if rows, err := tx.QueryContext(ctx, `SELECT user_id, created_at, content FROM memos`); err != nil {
-		return res, err
-	} else {
+	if err := func() error {
+		rows, err := tx.QueryContext(ctx, `SELECT user_id, created_at, content FROM memos`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
 		for rows.Next() {
 			var userID int64
 			var createdAt, content string
 			if err := rows.Scan(&userID, &createdAt, &content); err != nil {
-				rows.Close()
-				return res, err
+				return err
 			}
 			noteCounts[importNoteKey(userID, createdAt, content)]++
 		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return res, err
-		}
-		rows.Close()
+		return rows.Err()
+	}(); err != nil {
+		return res, err
 	}
 	imageKeys := map[string]bool{}
-	if rows, err := tx.QueryContext(ctx, `SELECT base_key FROM memo_images`); err != nil {
-		return res, err
-	} else {
+	if err := func() error {
+		rows, err := tx.QueryContext(ctx, `SELECT base_key FROM memo_images`)
+		if err != nil {
+			return err
+		}
+		defer rows.Close()
 		for rows.Next() {
 			var key string
 			if err := rows.Scan(&key); err != nil {
-				rows.Close()
-				return res, err
+				return err
 			}
 			imageKeys[key] = true
 		}
-		if err := rows.Err(); err != nil {
-			rows.Close()
-			return res, err
-		}
-		rows.Close()
+		return rows.Err()
+	}(); err != nil {
+		return res, err
 	}
 
 	// --- notes, reactions, images ---

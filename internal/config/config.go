@@ -72,14 +72,14 @@ func (c *Config) Validate() error {
 	if c.Timezone == "" {
 		c.Timezone = DefaultTimezone
 	}
-	if _, err := url.ParseRequestURI(c.AppURL); err != nil || !(strings.HasPrefix(c.AppURL, "http://") || strings.HasPrefix(c.AppURL, "https://")) {
-		return fmt.Errorf("站点地址必须是 http:// 或 https:// 开头的完整地址")
+	if _, err := url.ParseRequestURI(c.AppURL); err != nil || (!strings.HasPrefix(c.AppURL, "http://") && !strings.HasPrefix(c.AppURL, "https://")) {
+		return errors.New("站点地址必须是 http:// 或 https:// 开头的完整地址")
 	}
 	if err := ValidateListen(c.ListenAddr); err != nil {
 		return err
 	}
 	if len(c.SessionSecret) < 64 || !isHex(c.SessionSecret) {
-		return fmt.Errorf("session_secret 必须是至少 64 位十六进制字符串")
+		return errors.New("session_secret 必须是至少 64 位十六进制字符串")
 	}
 	if c.TrustedProxies == nil {
 		c.TrustedProxies = []string{"127.0.0.1", "::1"}
@@ -89,7 +89,7 @@ func (c *Config) Validate() error {
 
 func isHex(s string) bool {
 	for _, r := range s {
-		if !((r >= '0' && r <= '9') || (r >= 'a' && r <= 'f') || (r >= 'A' && r <= 'F')) {
+		if (r < '0' || r > '9') && (r < 'a' || r > 'f') && (r < 'A' || r > 'F') {
 			return false
 		}
 	}

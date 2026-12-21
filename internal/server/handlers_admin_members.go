@@ -2,12 +2,13 @@ package server
 
 import (
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/demo"
-	"github.com/Linyumoe/jotty/internal/store"
 	"net/http"
 	"strconv"
 	"strings"
 	"time"
+
+	"github.com/Linyumoe/jotty/internal/demo"
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // MemberRow is one member in the admin table.

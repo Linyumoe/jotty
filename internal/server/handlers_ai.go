@@ -2,6 +2,7 @@ package server
 
 import (
 	"database/sql"
+	"errors"
 	"fmt"
 	"math"
 	"net/http"
@@ -10,12 +11,13 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/Linyumoe/jotty/internal/ai"
 	"github.com/Linyumoe/jotty/internal/auth"
 	"github.com/Linyumoe/jotty/internal/demo"
 	"github.com/Linyumoe/jotty/internal/media"
 	"github.com/Linyumoe/jotty/internal/store"
-	"github.com/go-chi/chi/v5"
 )
 
 // AdminAIPersonaView is one persona card on the AI roles admin page.
@@ -370,7 +372,7 @@ func (a *App) handleAdminAIPersonaCreate(w http.ResponseWriter, r *http.Request)
 	}
 	u, err := store.CreateUser(r.Context(), sqlDB, username, display, hash)
 	if err != nil {
-		if err == store.ErrUsernameTaken {
+		if errors.Is(err, store.ErrUsernameTaken) {
 			page.Errors["username"] = "该用户名已被占用"
 			a.render(w, r, "admin_ai", http.StatusBadRequest, page)
 			return
@@ -453,7 +455,7 @@ func (a *App) handleAdminAIPersonaDelete(w http.ResponseWriter, r *http.Request)
 	http.Redirect(w, r, "/admin/ai?ok=ai_persona_deleted", http.StatusSeeOther)
 }
 
-func (a *App) aiManualRedirect(w http.ResponseWriter, r *http.Request, action, label string, outcome, msg string, err error) {
+func (a *App) aiManualRedirect(w http.ResponseWriter, r *http.Request, action, label, outcome, msg string, err error) {
 	detail := msg
 	if err != nil {
 		detail = err.Error()

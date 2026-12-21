@@ -1,9 +1,3 @@
-// Package store: lightweight, cookie-less visit statistics (SPEC §3.16 / §9 #26, M5).
-//
-// stats_daily holds per-day page views and unique visitors; stats_uv_hashes
-// holds one salted hash per (day, visitor) so UV can be deduplicated without
-// storing IP addresses or user agents. Daily totals are kept 90 days; the UV
-// hash rows are pruned the next day.
 package store
 
 import (
@@ -28,7 +22,7 @@ func RecordPageView(ctx context.Context, sqlDB *sql.DB, date, hash string) (bool
 	if err != nil {
 		return false, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	res, err := tx.ExecContext(ctx, `INSERT INTO stats_uv_hashes (date, hash) VALUES (?, ?) ON CONFLICT(date, hash) DO NOTHING`, date, hash)
 	if err != nil {
 		return false, err

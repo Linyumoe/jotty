@@ -1,11 +1,3 @@
-// Package store: recycle bin (soft delete, SPEC §3.16 / §9 #26, M5).
-//
-// Deleting a memo sets memos.deleted_at instead of removing the row: the note
-// disappears from every visible scope (visibleScope filters deleted_at IS NULL)
-// but keeps its images and reactions so the author (or the owner, never for
-// another user's private note) can restore it within TrashRetentionDays days.
-// Permanent removal deletes rows in one transaction and returns the image
-// directories for the HTTP layer to remove from disk.
 package store
 
 import (
@@ -168,7 +160,7 @@ func PurgeTrashedMemo(ctx context.Context, sqlDB *sql.DB, id, actorID int64, isO
 	if err != nil {
 		return nil, err
 	}
-	defer tx.Rollback()
+	defer func() { _ = tx.Rollback() }()
 	var userID int64
 	var visibility string
 	err = tx.QueryRowContext(ctx, `SELECT user_id, visibility FROM memos WHERE id = ? AND deleted_at IS NOT NULL`, id).
@@ -179,7 +171,7 @@ func PurgeTrashedMemo(ctx context.Context, sqlDB *sql.DB, id, actorID int64, isO
 	if err != nil {
 		return nil, err
 	}
-	if userID != actorID && !(isOwner && visibility != "private") {
+	if userID != actorID && (!isOwner || visibility == "private") {
 		return nil, ErrNotFound
 	}
 	refs, err := purgeTrashTx(ctx, tx, id)
@@ -201,25 +193,25 @@ func PurgeExpiredTrash(ctx context.Context, sqlDB *sql.DB, cutoff time.Time) (in
 	if err != nil {
 		return 0, nil, err
 	}
-	defer tx.Rollback()
-	rows, err := tx.QueryContext(ctx, `SELECT id FROM memos WHERE deleted_at IS NOT NULL AND deleted_at <= ? ORDER BY id`, cut)
-	if err != nil {
-		return 0, nil, err
-	}
+	defer func() { _ = tx.Rollback() }()
 	var ids []int64
-	for rows.Next() {
-		var id int64
-		if err := rows.Scan(&id); err != nil {
-			rows.Close()
-			return 0, nil, err
+	if err := func() error {
+		rows, err := tx.QueryContext(ctx, `SELECT id FROM memos WHERE deleted_at IS NOT NULL AND deleted_at <= ? ORDER BY id`, cut)
+		if err != nil {
+			return err
 		}
-		ids = append(ids, id)
-	}
-	if err := rows.Err(); err != nil {
-		rows.Close()
+		defer rows.Close()
+		for rows.Next() {
+			var id int64
+			if err := rows.Scan(&id); err != nil {
+				return err
+			}
+			ids = append(ids, id)
+		}
+		return rows.Err()
+	}(); err != nil {
 		return 0, nil, err
 	}
-	rows.Close()
 	var refs []ImageFileRef
 	for _, id := range ids {
 		r, err := purgeTrashTx(ctx, tx, id)

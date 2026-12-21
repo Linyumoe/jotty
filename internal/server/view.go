@@ -2,9 +2,10 @@ package server
 
 import (
 	"fmt"
-	"github.com/Linyumoe/jotty/internal/store"
 	"html/template"
 	"time"
+
+	"github.com/Linyumoe/jotty/internal/store"
 )
 
 // Preset is a built-in seed color choice.
@@ -15,9 +16,18 @@ type Preset struct {
 
 // Presets lists the 12 built-in dynamic color seeds.
 var Presets = []Preset{
-	{"紫罗兰", "#6750A4"}, {"群青", "#3F51B5"}, {"湖蓝", "#0277BD"}, {"青碧", "#00838F"},
-	{"松石", "#00796B"}, {"森绿", "#2E7D32"}, {"橄榄", "#689F38"}, {"琥珀", "#F9A825"},
-	{"暖橙", "#EF6C00"}, {"玫瑰", "#C2185B"}, {"葡萄", "#7B1FA2"}, {"咖啡", "#6D4C41"},
+	{"紫罗兰", "#6750A4"},
+	{"群青", "#3F51B5"},
+	{"湖蓝", "#0277BD"},
+	{"青碧", "#00838F"},
+	{"松石", "#00796B"},
+	{"森绿", "#2E7D32"},
+	{"橄榄", "#689F38"},
+	{"琥珀", "#F9A825"},
+	{"暖橙", "#EF6C00"},
+	{"玫瑰", "#C2185B"},
+	{"葡萄", "#7B1FA2"},
+	{"咖啡", "#6D4C41"},
 }
 
 // TitleColorOptions are the 9 allowed title palette classes.
@@ -61,22 +71,66 @@ type BadgeIconOption struct {
 // v0.27.0 expands the shared title/badge icon set to 59 built-in icons.
 var BadgeIconOptions = []BadgeIconOption{
 	{"", "无图标"},
-	{"sparkle", "星光"}, {"smart_toy", "机器人"}, {"star", "星星"},
-	{"shield", "盾牌"}, {"key", "钥匙"}, {"tag", "标签"}, {"pin", "图钉"},
-	{"public", "地球"}, {"lock", "锁"}, {"group", "群组"}, {"person", "人物"},
-	{"check_circle", "对勾"}, {"article", "笔记"}, {"send", "纸飞机"}, {"reaction", "笑脸"},
-	{"palette", "调色板"}, {"image", "图片"}, {"code", "代码"}, {"database", "数据库"},
-	{"storage", "存储"}, {"calendar", "日历"}, {"folder", "文件夹"}, {"link", "链接"},
-	{"bolt", "闪电"}, {"heart", "爱心"}, {"bookmark", "书签"}, {"flag", "旗帜"},
+	{"sparkle", "星光"},
+	{"smart_toy", "机器人"},
+	{"star", "星星"},
+	{"shield", "盾牌"},
+	{"key", "钥匙"},
+	{"tag", "标签"},
+	{"pin", "图钉"},
+	{"public", "地球"},
+	{"lock", "锁"},
+	{"group", "群组"},
+	{"person", "人物"},
+	{"check_circle", "对勾"},
+	{"article", "笔记"},
+	{"send", "纸飞机"},
+	{"reaction", "笑脸"},
+	{"palette", "调色板"},
+	{"image", "图片"},
+	{"code", "代码"},
+	{"database", "数据库"},
+	{"storage", "存储"},
+	{"calendar", "日历"},
+	{"folder", "文件夹"},
+	{"link", "链接"},
+	{"bolt", "闪电"},
+	{"heart", "爱心"},
+	{"bookmark", "书签"},
+	{"flag", "旗帜"},
 	// v0.27.0 additions (identity / hobby / lifestyle icons).
-	{"admin_panel_settings", "管理员"}, {"crown", "皇冠"}, {"trophy", "奖杯"}, {"medal", "奖章"},
-	{"diamond", "钻石"}, {"rocket", "火箭"}, {"flame", "火焰"}, {"cloud", "云朵"},
-	{"moon", "月亮"}, {"sun", "太阳"}, {"coffee", "咖啡"}, {"music_note", "音乐"},
-	{"headphones", "耳机"}, {"book", "书本"}, {"school", "学校"}, {"brush", "画笔"},
-	{"camera", "相机"}, {"movie", "电影"}, {"gamepad", "游戏"}, {"paw", "宠物"},
-	{"flower", "花朵"}, {"compass", "指南针"}, {"map_pin", "定位"}, {"gift", "礼物"},
-	{"bell", "铃铛"}, {"lightbulb", "灯泡"}, {"science", "科学"}, {"terminal", "终端"},
-	{"cake", "蛋糕"}, {"feather", "羽毛"}, {"leaf", "叶子"}, {"bug", "虫子"},
+	{"admin_panel_settings", "管理员"},
+	{"crown", "皇冠"},
+	{"trophy", "奖杯"},
+	{"medal", "奖章"},
+	{"diamond", "钻石"},
+	{"rocket", "火箭"},
+	{"flame", "火焰"},
+	{"cloud", "云朵"},
+	{"moon", "月亮"},
+	{"sun", "太阳"},
+	{"coffee", "咖啡"},
+	{"music_note", "音乐"},
+	{"headphones", "耳机"},
+	{"book", "书本"},
+	{"school", "学校"},
+	{"brush", "画笔"},
+	{"camera", "相机"},
+	{"movie", "电影"},
+	{"gamepad", "游戏"},
+	{"paw", "宠物"},
+	{"flower", "花朵"},
+	{"compass", "指南针"},
+	{"map_pin", "定位"},
+	{"gift", "礼物"},
+	{"bell", "铃铛"},
+	{"lightbulb", "灯泡"},
+	{"science", "科学"},
+	{"terminal", "终端"},
+	{"cake", "蛋糕"},
+	{"feather", "羽毛"},
+	{"leaf", "叶子"},
+	{"bug", "虫子"},
 }
 
 // ValidBadgeIcon reports whether icon is "" (no icon at all) or one of the

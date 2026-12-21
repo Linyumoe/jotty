@@ -7,9 +7,10 @@ import (
 	"strings"
 	"time"
 
+	"github.com/go-chi/chi/v5"
+
 	"github.com/Linyumoe/jotty/internal/auth"
 	"github.com/Linyumoe/jotty/internal/store"
-	"github.com/go-chi/chi/v5"
 )
 
 // M5 personal API tokens (SPEC §3.16 / §3.18 / §4.1 / §9 #26):

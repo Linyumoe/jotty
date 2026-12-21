@@ -79,7 +79,7 @@ func TestSystemBadgeBuiltInAndRendered(t *testing.T) {
 	}
 
 	// Owner holds and wears it by default.
-	var sysID int64 = sys.ID
+	sysID := sys.ID
 	if !ownerUser.BadgeID.Valid || ownerUser.BadgeID.Int64 != sysID {
 		t.Fatalf("owner badge_id = %+v, want system #%d", ownerUser.BadgeID, sysID)
 	}
@@ -332,12 +332,12 @@ func TestSystemBadgeRules(t *testing.T) {
 		t.Errorf("alice grants after rejected actions = %+v, want none", granted)
 	}
 
-	// --- colour and icon remain editable ---
+	// --- color and icon remain editable ---
 	if code := m5PostCode(t, owner, base+"/admin/badges/action", url.Values{
 		"_csrf": {csrf}, "action": {"update"}, "id": {int64Str(sys.ID)},
 		"name": {"站长"}, "color": {"violet"}, "icon": {"crown"},
 	}, "/admin/badges"); code != "badges_updated" {
-		t.Fatalf("edit system badge colour/icon = %q, want badges_updated", code)
+		t.Fatalf("edit system badge color/icon = %q, want badges_updated", code)
 	}
 	got := systemBadge(t, app)
 	if got.Name != "站长" || got.Color != "violet" || got.Icon != "crown" || !got.System {
@@ -345,7 +345,7 @@ func TestSystemBadgeRules(t *testing.T) {
 	}
 	m5Memo(t, app, ownerUser.ID, "站长徽标改色测试 v0270", "public")
 	_, home := getPage(t, owner, base+"/")
-	m5Want(t, "home recoloured owner chip", home,
+	m5Want(t, "home recolored owner chip", home,
 		`badge-chip badge-chip--violet`, `title="徽标：站长"`, `#i-crown`)
 	// The stored preference for the owner's worn badge is unchanged by edits.
 	if gotBadge := wornBadgeID(t, app, ownerUser.ID); gotBadge != sys.ID {
@@ -363,14 +363,38 @@ func TestIconCatalogExpanded(t *testing.T) {
 	icons := readTemplate(t, "partials/icons.html")
 	seen := map[string]bool{}
 	newKeys := []struct{ key, label string }{
-		{"admin_panel_settings", "管理员"}, {"crown", "皇冠"}, {"trophy", "奖杯"}, {"medal", "奖章"},
-		{"diamond", "钻石"}, {"rocket", "火箭"}, {"flame", "火焰"}, {"cloud", "云朵"},
-		{"moon", "月亮"}, {"sun", "太阳"}, {"coffee", "咖啡"}, {"music_note", "音乐"},
-		{"headphones", "耳机"}, {"book", "书本"}, {"school", "学校"}, {"brush", "画笔"},
-		{"camera", "相机"}, {"movie", "电影"}, {"gamepad", "游戏"}, {"paw", "宠物"},
-		{"flower", "花朵"}, {"compass", "指南针"}, {"map_pin", "定位"}, {"gift", "礼物"},
-		{"bell", "铃铛"}, {"lightbulb", "灯泡"}, {"science", "科学"}, {"terminal", "终端"},
-		{"cake", "蛋糕"}, {"feather", "羽毛"}, {"leaf", "叶子"}, {"bug", "虫子"},
+		{"admin_panel_settings", "管理员"},
+		{"crown", "皇冠"},
+		{"trophy", "奖杯"},
+		{"medal", "奖章"},
+		{"diamond", "钻石"},
+		{"rocket", "火箭"},
+		{"flame", "火焰"},
+		{"cloud", "云朵"},
+		{"moon", "月亮"},
+		{"sun", "太阳"},
+		{"coffee", "咖啡"},
+		{"music_note", "音乐"},
+		{"headphones", "耳机"},
+		{"book", "书本"},
+		{"school", "学校"},
+		{"brush", "画笔"},
+		{"camera", "相机"},
+		{"movie", "电影"},
+		{"gamepad", "游戏"},
+		{"paw", "宠物"},
+		{"flower", "花朵"},
+		{"compass", "指南针"},
+		{"map_pin", "定位"},
+		{"gift", "礼物"},
+		{"bell", "铃铛"},
+		{"lightbulb", "灯泡"},
+		{"science", "科学"},
+		{"terminal", "终端"},
+		{"cake", "蛋糕"},
+		{"feather", "羽毛"},
+		{"leaf", "叶子"},
+		{"bug", "虫子"},
 	}
 	labels := map[string]string{}
 	for _, o := range BadgeIconOptions {
@@ -423,7 +447,9 @@ func TestExportImportSystemBadge(t *testing.T) {
 	_, _ = m4OwnerClient(t, base1)
 	alice1 := m4CreateUser(t, app1, "alice", "爱丽丝", "AlicePass123")
 	owner1, _ := store.GetUserByUsername(ctx, app1.DB(), "owner")
-	sys1 := systemBadge(t, app1)
+	if sys1 := systemBadge(t, app1); sys1.ID == 0 || !sys1.System {
+		t.Fatal("system badge missing on app1")
+	}
 	b1 := seedBadge(t, app1, "机器人", "sky", "smart_toy")
 	if err := store.SaveUserBadges(ctx, app1.DB(), alice1.ID, []int64{b1}, b1, owner1.ID); err != nil {
 		t.Fatal(err)
@@ -474,9 +500,6 @@ func TestExportImportSystemBadge(t *testing.T) {
 		t.Fatalf("import v0270 export = %q, want imported", code)
 	}
 	sys2 := systemBadge(t, app2)
-	if sys2.ID == sys1.ID {
-		// IDs are local; both being 1 is fine, but the row must be the local one.
-	}
 	badges2, _ := store.ListBadges(ctx, app2.DB())
 	if len(badges2) != 2 {
 		t.Fatalf("imported badges = %+v, want 站长 + 机器人", badges2)

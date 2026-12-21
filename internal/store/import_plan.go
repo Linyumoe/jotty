@@ -28,7 +28,7 @@ type ImportUser struct {
 }
 
 // ImportImage is one image row attached to an imported note. The file
-// variants are materialised through ImportHooks.CopyImage.
+// variants are materialized through ImportHooks.CopyImage.
 type ImportImage struct {
 	BaseKey string
 	Mime    string
@@ -66,7 +66,7 @@ type ImportPlan struct {
 	Notes        []ImportNote
 }
 
-// ImportHooks materialises media files referenced by the plan. Both callbacks
+// ImportHooks materializes media files referenced by the plan. Both callbacks
 // are invoked inside the database transaction; the caller is responsible for
 // removing already-written directories when the import fails.
 type ImportHooks struct {
@@ -78,7 +78,7 @@ type ImportHooks struct {
 	CopyAvatar func(avatarKey string) error
 }
 
-// ImportResult summarises what an import changed, for the admin UI summary.
+// ImportResult summarizes what an import changed, for the admin UI summary.
 type ImportResult struct {
 	UsersMatched      int
 	UsersCreated      []string

@@ -42,7 +42,10 @@ func newClient(t *testing.T, follow bool) *http.Client {
 	if err != nil {
 		t.Fatal(err)
 	}
-	c := &http.Client{Jar: jar, Timeout: 10 * time.Second}
+	// 60s, not 10s: under `go test -race` the pure-Go WebP encode of a
+	// 1200x800 upload (three variants) can take ~9s locally and occasionally
+	// more than 10s on a slow CI runner, which used to flake the media tests.
+	c := &http.Client{Jar: jar, Timeout: 60 * time.Second}
 	if !follow {
 		c.CheckRedirect = func(req *http.Request, via []*http.Request) error {
 			return http.ErrUseLastResponse

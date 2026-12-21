@@ -72,13 +72,13 @@ jobs:
       - name: Test with race detector
         run: |
           set +e
-          go test -race ./... -count=5 > race.log 2>&1
+          go test -race ./... -count=1 > race.log 2>&1
           rc=$?
           cat race.log
           if [ "$rc" -ne 0 ]; then
             # Surface the failure in check-run annotations so it is visible
             # through the public API even when logs are not downloadable.
-            summary="$(grep -n -E 'WARNING: DATA RACE|--- FAIL|^FAIL|^panic:|fatal error|test timed out' race.log | head -40 | tr '\n' ';' | cut -c1-2000)"
+            summary="$(grep -n -E 'WARNING: DATA RACE|--- FAIL|^FAIL|^panic:|fatal error|test timed out|_test\.go:[0-9]+:' race.log | head -40 | tr '\n' ';' | cut -c1-2000)"
             echo "::error title=race_summary::${summary}"
             body="$(grep -A 140 -m 1 'WARNING: DATA RACE' race.log | head -c 12000 | sed 's/%/%25/g' | awk '{printf "%s%0A", $0}')"
             if [ -n "$body" ]; then

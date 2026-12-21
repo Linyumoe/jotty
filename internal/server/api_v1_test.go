@@ -118,7 +118,7 @@ func TestSettingsScopedTokensAndAdminIssue(t *testing.T) {
 	ownerClient, ownerCSRF := m4OwnerClient(t, base)
 	aliceClient, aliceCSRF := m5MemberClient(t, base, "alice", "AlicePass123")
 	bobClient, bobCSRF := m5MemberClient(t, base, "bob", "BobPass123")
-	api := &http.Client{Timeout: 10 * time.Second}
+	api := &http.Client{Timeout: 60 * time.Second}
 
 	// Settings form: explicit scopes are stored in canonical form; only the
 	// selected scopes are granted.
@@ -273,7 +273,7 @@ func TestAPIReadWriteFlow(t *testing.T) {
 	alice := m4CreateUser(t, app, "alice", "爱丽丝", "AlicePass123")
 	bob := m4CreateUser(t, app, "bob", "鲍勃", "BobPass123")
 	aliceClient, aliceCSRF := m5MemberClient(t, base, "alice", "AlicePass123")
-	api := &http.Client{Timeout: 10 * time.Second}
+	api := &http.Client{Timeout: 60 * time.Second}
 	allTok := apiTestToken(t, app, alice.ID, "full", store.AllTokenScopes)
 
 	alicePub := apiTestMemo(t, app, alice.ID, "alice 公开 v0240 alpha", "public", []string{"生活"})
@@ -759,7 +759,7 @@ func TestAPIReviewFixesAuthAndQueryParams(t *testing.T) {
 	app, base := m2InstalledApp(t)
 	alice := m4CreateUser(t, app, "alice", "爱丽丝", "AlicePass123")
 	bob := m4CreateUser(t, app, "bob", "鲍勃", "BobPass123")
-	api := &http.Client{Timeout: 10 * time.Second}
+	api := &http.Client{Timeout: 60 * time.Second}
 	tok := apiTestToken(t, app, alice.ID, "full", store.AllTokenScopes)
 	alicePub := apiTestMemo(t, app, alice.ID, "alice 公开 v0291", "public", []string{"生活"})
 	bobPub := apiTestMemo(t, app, bob.ID, "bob 公开 v0291", "public", nil)

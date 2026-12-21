@@ -95,6 +95,7 @@ bash -n install.sh
   - 模板：新增 / 修改按钮必须遵守 `buttons_test.go` 的 `TestButtonContentIsIconPlusSingleTextNode`（`.btn` 内为「可选 icon + 单一文本节点」，不得包 `<span>` 或留隐藏图标占位）；新增图标必须在 `web/templates/partials/icons.html` 定义 `<symbol id="i-…">`，空图标不得输出 icon 节点。
   - 静态守卫：重大重构（移除旧字段 / 旧接口 / 旧模板标记 / 旧 CSS 类）要加字符串级静态守卫测试，防止旧实现回流；同时检查 `manifest`、静态模板和 JS 关键分支。
 - 测试必须**确定性**、可并行、用临时目录与 `httptest`，不依赖外网、不依赖系统时间敏感断言（必要时注入时钟 / 容差）。
+- 测试内 HTTP 客户端超时统一 60s（`newClient` / API 客户端），不要用 10s：图片上传在 `-race` 下编码耗时接近 10s，会在 CI 偶发超时。
 - 旧测试断言因**有意的行为变更**需要更新时，必须同步改文案并保持同等或更强覆盖，不能直接删测试文件；删除前确认其覆盖已被新测试替代并在汇报中说明。
 - JS 纯逻辑放 `core.js` 并在 `tests/js/core.test.js` 用 `node:test` 覆盖；DOM 交互交给 Playwright / smoke 实拍。
 - Go 测试写作细则（表驱动、`got/want` 顺序、`t.Helper()`、`t.Parallel()`、禁止断言库）见 §11.9。
@@ -247,6 +248,7 @@ git add -A && git commit -m "feat: <摘要>"
 - 表驱动 + 子测试 `t.Run`；失败信息写 `t.Errorf("DoThing(%q) = %v, want %v", in, got, want)`（直接给输入、实际值、期望值）。
 - `internal/store` 新功能 / 修 bug 必须有**直接测试**：正常路径 + 拒绝路径 + `errors.Is` 哨兵错误；不得只靠 HTTP 层间接覆盖。覆盖率门禁已纳入 `store / ai / db / updater`，门槛只升不降。
 - HTTP 层与模板静态守卫沿用 §5 既有模式；`TestPjaxGzipBudget`、`TestMD3TokensStaticGuard` 等硬守卫不得放宽。
+- 测试里的 `http.Client` 超时要留足余量：统一用 60s，不要用 10s。媒体上传测试的纯 Go WebP 三档编码在 `go test -race` 下本地约 9s，CI 慢机偶尔超过 10s 会触发 `Client.Timeout exceeded`，曾让 `TestM3UploadAndControlledMedia` 偶发失败（不是数据竞态）。
 
 ### 11.10 规模与可维护性（软规则，评审执行）
 

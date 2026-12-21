@@ -109,7 +109,7 @@ func TestAPITags(t *testing.T) {
 	if _, err := store.CreateAPIToken(ctx, app.DB(), u.ID, "tag api", token[:len(apiTokenPrefix)+8], auth.HashToken(token), store.AllTokenScopes); err != nil {
 		t.Fatalf("CreateAPIToken: %v", err)
 	}
-	api := &http.Client{Timeout: 10 * time.Second}
+	api := &http.Client{Timeout: 60 * time.Second}
 	apiURL := base + "/api/v1/memos"
 
 	// Explicit tags are validated, deduped, and inline #tags merge into them.

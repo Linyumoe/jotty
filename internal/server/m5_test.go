@@ -915,7 +915,7 @@ func TestM5APITokensLifecycle(t *testing.T) {
 	aliceClient, aliceCSRF := m5MemberClient(t, base, "alice", "AlicePass123")
 	bobClient, bobCSRF := m5MemberClient(t, base, "bob", "BobPass123")
 	guest := newClient(t, false)
-	api := &http.Client{Timeout: 10 * time.Second} // no cookie jar at all
+	api := &http.Client{Timeout: 60 * time.Second} // no cookie jar at all
 	apiURL := base + "/api/v1/memos"
 
 	// Settings page: real token section, no M5 placeholder.

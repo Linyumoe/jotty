@@ -130,11 +130,23 @@ func parseAIOutput(raw string, maxRunes int) (text string, err error) {
 		trim = strings.TrimSpace(trim)
 	}
 	if i, j := strings.Index(trim, "{"), strings.LastIndex(trim, "}"); i >= 0 && j > i {
+		// Accept the common aliases different OpenAI-compatible models use for
+		// the reply text. Our prompt asks for "text"; some models answer with
+		// "content" / "message" / "reply" instead, which used to be misread as
+		// an empty reply ("模型未返回可用内容").
 		var obj struct {
-			Text string `json:"text"`
+			Text    string `json:"text"`
+			Content string `json:"content"`
+			Message string `json:"message"`
+			Reply   string `json:"reply"`
 		}
 		if jerr := json.Unmarshal([]byte(trim[i:j+1]), &obj); jerr == nil {
-			text = obj.Text
+			for _, cand := range []string{obj.Text, obj.Content, obj.Message, obj.Reply} {
+				if strings.TrimSpace(cand) != "" {
+					text = cand
+					break
+				}
+			}
 		}
 	}
 	text = strings.TrimSpace(text)
@@ -195,8 +207,13 @@ func (a *App) aiExecuteJob(ctx context.Context, sqlDB *sql.DB, client *ai.Client
 	}
 	text, perr := parseAIOutput(res.Content, maxRunes)
 	if perr != nil {
-		_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, job.MemoID, job.CommentID, false, aiTruncate(perr.Error(), 160), res.PromptTokens, res.CompletionTokens)
-		return "", perr
+		// Keep a short, sanitized snippet of the model's raw reply so a failure
+		// is diagnosable from the admin run log (e.g. a reasoning-only reply or
+		// a JSON object with an unexpected field name). Newlines are collapsed
+		// and the snippet is truncated so it cannot break the log layout.
+		reason := aiFailureReason(perr, res.Raw)
+		_ = store.InsertAIRun(ctx, sqlDB, p.ID, job.Action, job.CueKind, job.MemoID, job.CommentID, false, reason, res.PromptTokens, res.CompletionTokens)
+		return "", errors.New(reason)
 	}
 	switch job.Action {
 	case "post":
@@ -234,6 +251,19 @@ func aiTruncate(s string, n int) string {
 		return string(r)
 	}
 	return string(r[:n]) + "…"
+}
+
+// aiFailureReason appends a compact, single-line snippet of the raw model reply
+// to a parse failure so the admin run log shows why the reply was rejected.
+func aiFailureReason(err error, raw string) string {
+	base := aiTruncate(err.Error(), 80)
+	raw = strings.TrimSpace(raw)
+	if raw == "" {
+		return base
+	}
+	snippet := strings.Join(strings.Fields(raw), " ")
+	snippet = aiTruncate(snippet, 80)
+	return base + "（原始返回：" + snippet + "）"
 }
 
 // aiProcessTrigger handles at most one pending human reply trigger. It returns

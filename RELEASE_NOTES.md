@@ -1,3 +1,33 @@
+# Jotty v0.32.1（AI 回复解析兼容加固）
+
+本版修复 AI 角色偶发「模型未返回可用内容」的误判，属纯容错加固。**无数据库结构变更、无新增接口**，可从 v0.32.0 数据直接升级，无需删库。
+
+## 背景
+用户后台「最近调用记录」出现 `失败：模型未返回可用内容`，且发笔记 / 评论均有发生。探针复现确认两处兼容性缺陷：模型若返回 `{"content":"..."}`（而非约定的 `{"text":"..."}`），或思考链模型把正文放进 `reasoning_content` 而 `content` 为空，原代码会把有内容的回复判为失败并丢弃。
+
+## 修复
+- **client 响应解析**（`internal/ai/client.go`）：`chatResponse.Message` 增加 `reasoning_content` 字段；当 `content` 为空时回退读取 `reasoning_content`，不再丢弃思考链模型的回复。`ChatResult` 新增 `Raw` 字段保留原始返回片段供诊断。
+- **回复解析**（`internal/server/ai_scheduler.go`）：`parseAIOutput` 除 `text` 外兼容 `content` / `message` / `reply` 字段（按优先级取第一个非空），`text` 仍优先。
+- **失败可诊断**：解析失败时把模型原始返回片段（折叠换行、截 80 字）附在错误文案后，写入 `ai_runs` 并在后台调用记录显示，例如「模型未返回可用内容（原始返回：{"content":""}…）」。以后失败一眼可辨是模型格式问题还是真的空回复。
+
+## 规则与边界
+- 无数据结构变更、无权限 / 限流 / 配额变化、无新增接口。
+- 不影响正常回复路径：标准 `{"text":"..."}` 与纯文本回复行为不变；`content` 非空时不会被 `reasoning_content` 覆盖。
+- 从 v0.32.0 直接升级无需删库；从 v0.31.x 或更早升级仍需先删 `data/app.db`（v0.32.0 删除了 `comments.sticker` 列）。
+
+## 文档与测试
+- `README.md` 更新当前版本、手测清单（v0.32.1）与版本历史；`SPEC.md` 升至 v3.46；`docs/API.md` 无接口变化，未改。
+- 新增 `TestChatContentAndReasoningFallback`（client 4 例）、`TestAIRunRoundCompatibleReplies`（端到端 2 例：content 别名字段 / reasoning_content-only 均能成功发帖）；`TestParseAIOutputAndClient` 补别名字段、优先级与失败文案断言。
+
+## 验证
+- `gofmt -l .` 无输出；`go vet ./...` 与 `staticcheck ./...` 均 0 告警。
+- `go test ./... -count=1 -cover` 全部通过；覆盖率门禁通过（internal/ai 65.2%、server 73.6%）。
+- `node --check` 通过；`core.test` 14/14；`pjax.js` gzip 8141 B（预算 8192 B）；`smoke.py` 46/46。
+- Playwright：`v0342` 42/42、`deep_audit` 38/38、`bugfixes` 11/11，均无 pageerror。
+- `CGO_ENABLED=0` linux amd64 / arm64 交叉编译通过；`bash -n install.sh` 通过。
+
+---
+
 # Jotty v0.32.0（徽标按钮修复 + 跳转评论入口 + 移除表情包）
 
 本版修复成员管理页按钮失效问题，新增笔记菜单的评论区入口，并按用户要求彻底移除评论区表情包。**有数据库结构变更（删除 `comments.sticker` 列），无新增接口**。项目不做数据兼容，升级需删 `data/app.db` 重建。

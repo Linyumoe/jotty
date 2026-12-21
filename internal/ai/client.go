@@ -27,8 +27,12 @@ type Message struct {
 }
 
 // ChatResult is the parsed assistant reply plus token usage.
+// Raw keeps the original message content for diagnostics when Content is empty
+// (e.g. a reasoning model returned only reasoning_content, or a malformed JSON
+// reply); it is truncated and never shown to end users without escaping.
 type ChatResult struct {
 	Content          string
+	Raw              string
 	PromptTokens     int
 	CompletionTokens int
 }
@@ -73,7 +77,8 @@ type chatRequest struct {
 type chatResponse struct {
 	Choices []struct {
 		Message struct {
-			Content string `json:"content"`
+			Content          string `json:"content"`
+			ReasoningContent string `json:"reasoning_content"`
 		} `json:"message"`
 	} `json:"choices"`
 	Usage struct {
@@ -134,8 +139,19 @@ func (c *Client) Chat(ctx context.Context, messages []Message, temperature float
 	if len(out.Choices) == 0 {
 		return nil, errors.New("模型响应缺少 choices")
 	}
+	msg := out.Choices[0].Message
+	content := strings.TrimSpace(msg.Content)
+	rawReply := msg.Content
+	if content == "" && strings.TrimSpace(msg.ReasoningContent) != "" {
+		// Some OpenAI-compatible reasoning models put the whole reply in
+		// reasoning_content and leave content empty. Fall back so we don't
+		// discard a usable reply.
+		rawReply = msg.ReasoningContent
+		content = strings.TrimSpace(msg.ReasoningContent)
+	}
 	return &ChatResult{
-		Content:          out.Choices[0].Message.Content,
+		Content:          content,
+		Raw:              rawReply,
 		PromptTokens:     out.Usage.PromptTokens,
 		CompletionTokens: out.Usage.CompletionTokens,
 	}, nil

@@ -3,6 +3,8 @@ package server
 import (
 	"context"
 	"encoding/json"
+	"errors"
+	"fmt"
 	"net/http"
 	"net/http/httptest"
 	"net/url"
@@ -141,8 +143,25 @@ func TestParseAIOutputAndClient(t *testing.T) {
 	if err != nil || text != "just plain text" {
 		t.Fatalf("raw fallback = %q %v", text, err)
 	}
+	// Compatible models may use content/message/reply instead of text.
+	for _, alias := range []string{"content", "message", "reply"} {
+		in := `{"` + alias + `":"别名回复"}`
+		got, e := parseAIOutput(in, 100)
+		if e != nil || got != "别名回复" {
+			t.Errorf("alias %s parse = %q %v", alias, got, e)
+		}
+	}
+	// text still wins when several fields are present.
+	if got, e := parseAIOutput(`{"text":"正文","content":"次要"}`, 100); e != nil || got != "正文" {
+		t.Errorf("text precedence = %q %v", got, e)
+	}
 	if _, err := parseAIOutput(`{"text":""}`, 100); err == nil {
 		t.Fatalf("empty model output should error")
+	}
+	// Failure reason includes a sanitized snippet of the raw reply.
+	reason := aiFailureReason(errors.New("模型未返回可用内容"), " {\"content\":\"\"} \n 多余 ")
+	if !strings.Contains(reason, "原始返回") || strings.Contains(reason, "\n") {
+		t.Errorf("failure reason not diagnosable: %q", reason)
 	}
 	if _, err := ai.NewClient(ai.Config{BaseURL: "ftp://x", Model: "m"}); err == nil {
 		t.Fatalf("non-http base URL should be rejected")
@@ -260,6 +279,52 @@ func TestAIRunRoundWithFakeModel(t *testing.T) {
 	_ = app.updateSettings(ctx, map[string]string{"ai_enabled": "0", "ai_daily_calls": "20"})
 	if outcome, _, _ := app.runAIRound(ctx, "free", 0); outcome != "disabled" {
 		t.Fatalf("disabled outcome = %q", outcome)
+	}
+}
+
+// TestAIRunRoundCompatibleReplies proves the two failure modes from the admin
+// run log are fixed end-to-end: a model that answers with {"content": ...}
+// instead of {"text": ...}, and a reasoning model that leaves content empty
+// and puts the whole reply in reasoning_content.
+func TestAIRunRoundCompatibleReplies(t *testing.T) {
+	for i, tc := range []struct {
+		name string
+		msg  map[string]any
+	}{
+		{"json_content_field", map[string]any{"content": `{"content":"别名字段的回复"}`}},
+		{"reasoning_only", map[string]any{"content": "", "reasoning_content": `{"text":"思考链的回复"}`}},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			app, _, _ := aiTestApp(t)
+			fake := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+				w.Header().Set("Content-Type", "application/json")
+				_ = json.NewEncoder(w).Encode(map[string]any{
+					"choices": []map[string]any{{"message": tc.msg}},
+					"usage":   map[string]any{"prompt_tokens": 1, "completion_tokens": 1},
+				})
+			}))
+			defer fake.Close()
+			ctx := context.Background()
+			if err := app.updateSettings(ctx, map[string]string{
+				"ai_enabled": "1", "ai_api_base": fake.URL + "/v1", "ai_api_key": "sk-test", "ai_model": "fake",
+				"ai_daily_calls": "20", "ai_tick_minutes": "30", "ai_reply_cooldown": "0",
+			}); err != nil {
+				t.Fatal(err)
+			}
+			uid := m4CreateUser(t, app, fmt.Sprintf("bot%d", i), "Bot", "PersonaPass123")
+			persona, err := store.CreatePersona(ctx, app.DB(), uid.ID, "test persona", true, 80, 300, 3, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			outcome, msg, err := app.runAIRound(ctx, "speak", persona.ID)
+			if err != nil || outcome != "posted" {
+				t.Fatalf("compatible reply run = %q %q %v", outcome, msg, err)
+			}
+			runs, _ := store.ListRecentAIRuns(ctx, app.DB(), 5)
+			if len(runs) != 1 || !runs[0].OK {
+				t.Fatalf("run should be recorded OK, got %+v", runs)
+			}
+		})
 	}
 }
 

@@ -1,3 +1,54 @@
+# Jotty v0.37.0（输入框圆角统一 16px + 移动端编辑器工具栏固定 7 格且「更多」就地展开）
+
+本版是一次界面体验更新：全站文本输入框圆角从 4px 统一放宽到 16px（更圆润）；编辑器工具栏取消横向滚动，手机固定 7 列等宽网格一行排满，桌面 / 平板空间不足时换行；「更多」面板与手机「标题」菜单改为在工具栏正下方就地展开，并修复手机点「更多」时整条工具栏往左跳一下再复原的问题。**无数据结构变更、无新增接口、无权限 / 限流 / 配额变化**，可从 v0.36.0 数据直接升级，无需删库。
+
+## 背景
+v0.36.0 发布后用户反馈两点：①「我不是说喜欢圆润吗，后台的输入框还是很方」——之前只把卡片类表面改圆，文本输入框仍按 M3 文本框默认形状取 `--md-shape-xs`（4px）；②「移动端工具栏是可以往上拉的，点『更多』时整个工具栏会往左跳一下然后复原」——手机工具栏原本是横向可滚动 + `scroll-snap` 吸附，点按钮时 `scrollLeft` 被吸附抖动，且「更多」是 `position: fixed` 悬浮弹层。据此做了这一轮改动（v3.61），验收通过后发版。
+
+## 新增 / 优化
+
+### 输入框圆角统一 16px
+- `web/static/css/app.css`：`.text-input` 圆角 `--md-shape-xs`（4）→ `--md-shape-lg`（16），覆盖后台站点 / 成员 / AI 角色 / 外观 / 存储 / 系统 / 更新各表单、账户设置、登录 / 注册、导入导出等全部文本输入框；评论 / 回复输入框 `.comment-form .text-area` `--md-shape-md`（12）→ `--md-shape-lg`（16）；编辑器标签输入 `.editor__tag-input` `--md-shape-sm`（8）→ `--md-shape-md`（12）。小号胶囊输入 `.text-input--sm` 与搜索框仍为全圆角胶囊，不受影响。
+- 仍全部使用 M3 shape scale token，无散值圆角（`TestMD3TokensStaticGuard` 继续通过）。
+
+### 编辑器工具栏不再横向滚动
+- `.toolbar` 去掉 `overflow-x: auto`、`scrollbar-width: none`、`-ms-overflow-style: none`、`scroll-snap-type: x proximity` 与 `::-webkit-scrollbar { display: none }`；`.tool-btn` 去掉 `scroll-snap-align: start`。
+- 桌面 / 平板：`.toolbar` 改 `flex-wrap: wrap`，保留全部 15 个按钮，宽度不足时整枚按钮换行堆叠，不出现横向滚动。
+- 手机 <600px：`.toolbar` 改为固定 7 列等宽网格 `grid-template-columns: repeat(7, minmax(0, 1fr))`、`gap: 0`、分隔符隐藏，一行 7 个主按钮（加粗 / 斜体 / 标题 / 引用 / 行内代码 / 代码块 / 更多），按钮宽 100%、最大 48px、高 40px 居中；其余 9 个低频格式仍在「更多」菜单里。
+
+### 「更多」与标题面板就地在工具栏下方展开（修复点击跳动）
+- 根因：工具栏横向滚动 + scroll-snap 吸附，点「更多」时浏览器把 `scrollLeft` 从 0 吸附到 4px 再复原，看起来就是整条工具栏往左跳一下。
+- `.toolbar-more` 由 `position: fixed` 浮层改为文档流内 2 列网格（`display: grid; grid-template-columns: 1fr 1fr; width: auto; padding: 6px; margin-top: 4px; transform-origin: top center; animation: menu-in`），手机上紧贴工具栏下方、与工具栏等宽就地展开，不遮挡正文，再次点击收起。
+- `.heading-menu` 桌面仍为 `position: fixed` 锚定工具栏的弹出层（`transform-origin: bottom left`）；手机 <600px 改为 `position: static; width: auto; margin-top: 4px; transform-origin: top center`，同样在工具栏下方整宽展开。
+- `web/static/js/app-editor.js` 的 `positionToolbarMenu(menu, anchor)` 开头增加 `if (getComputedStyle(menu).position !== 'fixed') return;`，不再给文档流内的面板写入 fixed 坐标（原本给隐藏元素算出的 left/top 在手机布局下无意义）。
+
+## 规则与边界
+- 无数据结构变更、无新增接口、无权限 / 限流 / 配额 / 导出导入格式变化；`docs/API.md` 无需更新。
+- 工具栏去掉滚动后仍保留全部格式能力：手机上低频按钮在「更多」里、标题级别在「标题」菜单里；长按 420ms 显示 `.toolbar-tip` 不变。
+- 仍遵守 `jotty-motion`：面板出现只用 `transform` / `opacity`（`menu-in` / `menu-up-in`），`prefers-reduced-motion` 降级为瞬间淡入。
+- 从 v0.36.0 直接升级无需删库；从 v0.31.x 或更早版本升级仍需先删 `data/app.db`（v0.32.0 删除了 `comments.sticker` 列）。
+- 版本号只在发版构建通过 `-X main.Version=v0.37.0` 注入，开发构建仍为 `dev`。
+
+## 文档与测试
+- 新增 `internal/server/toolbar_inputs_test.go`（`TestRoundInputsAndToolbarStaticGuard`）：断言 `.text-input` / 评论输入框 `--md-shape-lg`、标签输入 `--md-shape-md`、工具栏相关规则禁止 `overflow-x: auto` / scroll-snap / 隐藏滚动条、桌面 `flex-wrap: wrap`、手机 `repeat(7, minmax(0, 1fr))`、`.toolbar-more` 不设 `position` 且为 2 列 grid、`.heading-menu` 桌面 fixed `bottom left` / 手机 static、`positionToolbarMenu` 保留非 fixed 守卫。
+- 新增 Playwright 验证 `verify_v0361_ui.py`（工作区）：桌面 1440 + 手机 360 / 390 / 412（首页编辑器、内联编辑态、评论页、深色主题、`prefers-reduced-motion`），逐帧采样点「更多」时 `scrollLeft` 恒为 0、工具栏位置不变、面板在工具栏下方等宽展开不遮正文、全部输入框 16px、无横向溢出、无 `pageerror`；同步更新旧回归 `verify_v0352_ui.py`（select 圆角 4 → 16px）、`verify_v0354_ui.py`（评论 textarea 12 → 16px）断言。
+- `SPEC.md` 同步 §3.3 工具栏布局与弹层、§3.10 输入框圆角、§3.13 断点表、§3.21 评论输入框、§3.24 形状例外与组件形状、§10 MD3 偏离；`README.md` 更新功能特性、当前版本、手测清单（v0.37.0）与版本历史；`docs/CHANGELOG.md` 新增 v3.61 并归档 v3.62；`AGENTS.md` §6 发版版本号改为自动判定（补丁 +0.0.1 / 新功能 +0.1，不再反问用户）。
+
+## 验证
+- `golangci-lint fmt --diff` 无输出；`go vet ./...` 通过；`golangci-lint run ./...` 0 issues；`govulncheck ./...` 代码受影响 0 个漏洞；`go mod tidy` 无 diff。
+- `go test ./... -count=1 -cover` 全过；覆盖率门禁 11 包通过：cmd/jotty 76.8%、internal/ai 78.9%、auth 67.0%、config 72.6%、db 71.4%、markdown 87.6%、media 73.3%、ops 70.2%、server 75.8%、store 80.8%、updater 68.4%。
+- `go test -race ./... -count=1` 本地全包通过（server 54.9s、media 9.8s 等）。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14；`TestPjaxGzipBudget`：pjax.js gzip 8141 B（预算 8192 B，余 51 B）。
+- `scripts/e2e/smoke.py` 46/46；Playwright `verify_v0361_ui.py` **213/213**、`verify_v0352_ui.py` **109/109**、`verify_v0354_ui.py` **55/55**；截图见工作区 `shots_v0361_ui/`（桌面标题菜单、后台输入框、手机工具栏「更多」/ 标题菜单 / 内联编辑 / 评论、深色与 reduced-motion）。
+- `CGO_ENABLED=0` linux amd64 / arm64 交叉编译（注入 `v0.37.0`）通过；`bash -n install.sh` 通过。
+
+## 获取升级
+- 新装：`curl -fsSL https://raw.githubusercontent.com/Linyumoe/jotty/main/install.sh | sudo bash`
+- 已装：`sudo jotty` 选 2 更新（自动备份 / 替换 / 重启 / 健康检查 / 失败回滚），或后台「更新」页一键更新。
+- 本版无数据结构变更，升级无需删库；从 v0.31.x 或更早版本升级需先删 `data/app.db` 重建。
+
+---
+
 # Jotty v0.36.0（Go 工程规范落地 + 大函数拆分 + 测试与并发加固）
 
 本版是**纯工程质量版本**：不改任何用户可见行为、界面、接口、数据结构、权限或限流。落地可执行的 Go 开发规范与 CI 门禁，拆分全部超长函数，补齐 store 直接测试（覆盖率 53.5% → 80.8%），修复 AI 随机钩子与每日维护协程的并发 / 生命周期隐患，并修复测试客户端超时导致的 CI 偶发失败。可从 v0.35.0 数据直接升级，无需删库。

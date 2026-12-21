@@ -113,9 +113,9 @@ bash -n install.sh
   2. 重新执行 §4 全量门槛（含 smoke、Playwright 实拍、交叉编译）；
   3. `git add -A && git commit -m "feat: vX.Y.Z <中文摘要>"`（修复发版用 `fix:`）；
   4. `git tag vX.Y.Z && git push origin main && git push origin vX.Y.Z`；
-  5. 等待并核实 GitHub Actions「CI」与「Release」都 success；
-  6. 核验 Release 资产：`jotty-linux-amd64`、`jotty-linux-arm64`、`install.sh`、`jotty.service`、`SHA256SUMS` 齐全且大小 / 哈希与本地同参数构建（`-trimpath -ldflags "-s -w -X main.Version=vX.Y.Z"`）一致；特征字符串（新路由、新错误码、新文案、版本号等）在二进制中存在。若外网下载受限，如实说明「哪些项通过 API / SHA256SUMS / 本地同参数构建核验、哪些未能逐字节核验」，不得含糊；
-  7. 汇报发布结果（commit、tag、run 链接、资产大小 / SHA256），并更新工作区记忆日志。
+  5. 推送后**不等待 / 不轮询** GitHub Actions 的 CI 与 Release 状态（用户 2026-12-22 要求：GitHub API 限流、不必监控）——直接结束并汇报；CI 若出问题由用户另行告知，届时再排查；
+  6. 资产核验（**仅在用户明确要求时执行**，不默认轮询）：必要时核对 Release 资产 `jotty-linux-amd64`、`jotty-linux-arm64`、`install.sh`、`jotty.service`、`SHA256SUMS` 齐全且大小 / 哈希与本地同参数构建（`-trimpath -ldflags "-s -w -X main.Version=vX.Y.Z"`）一致，特征字符串（新路由、新错误码、新文案、版本号等）在二进制中存在；未能逐字节核验时如实说明哪些项通过 API / SHA256SUMS / 本地同参数构建核验；
+  7. 汇报发布结果（commit、tag、本次采用的版本号与判定理由、本地验证数据），并更新工作区记忆日志；未监控时如实说明「未查询 GitHub CI / Release 状态」。
 - 版本语义（0.x 系列，自动判定、不反问用户）：**小修小补**（bug 修复、样式/文案微调、依赖与文档小改等）patch +0.0.1（如 v0.36.0 → v0.36.1）；**新功能或重大更新**（新能力、新页面、显著交互/结构调整、基础规范大改等）minor +0.1（如 v0.36.0 → v0.37.0）；一次发布含新功能即按 minor 计。只有用户明确指定版本号时才以用户指定为准。
 
 ## 7. 文档同步矩阵

@@ -163,6 +163,9 @@ function positionVisMenu(editor) {
 // heading level). Opens above the toolbar; flips below when space is short.
 function positionToolbarMenu(menu, anchor) {
   if (!menu || !anchor || menu.hidden) return;
+  // Mobile lays the toolbar panels out in-flow under the toolbar; only the
+  // desktop heading menu is fixed-position and needs anchoring.
+  if (getComputedStyle(menu).position !== 'fixed') return;
   const r = anchor.getBoundingClientRect();
   const mw = menu.offsetWidth;
   const mh = menu.offsetHeight;

@@ -1,3 +1,52 @@
+# Jotty v0.36.0（Go 工程规范落地 + 大函数拆分 + 测试与并发加固）
+
+本版是**纯工程质量版本**：不改任何用户可见行为、界面、接口、数据结构、权限或限流。落地可执行的 Go 开发规范与 CI 门禁，拆分全部超长函数，补齐 store 直接测试（覆盖率 53.5% → 80.8%），修复 AI 随机钩子与每日维护协程的并发 / 生命周期隐患，并修复测试客户端超时导致的 CI 偶发失败。可从 v0.35.0 数据直接升级，无需删库。
+
+## 背景
+用户提出「用 AI 做项目一开始很爽，到后面连 AI 都难维护」，要求对照 Go 官方规范与成熟开源项目（miniflux / Memos / Gotify）给项目立明确的开发规范并自行拍板落地；随后继续拆分超长函数、提高 store 覆盖率，并排查 CI `go test -race` 偶发失败。全部改动只涉及工程质量，功能行为不变。
+
+## 新增 / 优化
+
+### Go 工程规范与可执行门禁（v3.56）
+- **格式**：全仓 `gofumpt` + `goimports -local github.com/Linyumoe/jotty`（40 个文件重排 import / 空白）；新增 `.golangci.yml`（v2，启用 bodyclose / copyloopvar / depguard / errorlint / forbidigo / gocritic / godot / loggercheck / misspell / nilerr / noctx / nolintlint / perfsprint / revive / rowserrcheck / sqlclosecheck / unconvert / usestdlibvars / whitespace），`depguard` 锁分层依赖（叶子包不依赖 `server`/`store`/`ops`、`ops` 不依赖 `server`、`store` 不依赖 `net/http`、`db` 不依赖 `store`/`server`），`forbidigo` 禁 `log.*` 与 `fmt.Print*`；首跑 102 issues 全部清零。
+- **日志**：12 处 `log.Printf` / `fmt.Printf` 统一迁移到 `log/slog`（英文固定 msg + kv 属性）；`init()` 里的 argon2 dummy 哈希改为 `sync.OnceValue`；`demo.parseNotesFile` 更名 `mustParseNotesFile`。
+- **错误与资源**：`defer tx.Rollback()` 统一显式忽略错误；`rows` 读取检查 `rows.Err()`；补齐 `ExecContext` 与 `net.ListenConfig.Listen(ctx, …)`；`errors.Is` 替代 `==`；`fmt.Errorf` 支持多 `%w`；`SetAvatarKey` 对不存在用户返回 `ErrNotFound`。
+- **包注释与文档**：新增 `internal/store/doc.go`（数据层不变量）、`internal/server/doc.go`、`internal/ai/doc.go`；`AGENTS.md` 新增 §11「Go 开发规范」（依赖方向 / HTTP 与数据访问 / 命名 / 注释 / 格式 / 错误处理 / 并发与 context / slog / 测试 / 规模软规则 / 工具与门禁），§4、§5、§10 同步。
+- **CI 门禁**：新增 `golangci-lint fmt --diff`、`golangci-lint run`、`govulncheck`、`go mod tidy` diff 检查、`go test -race`；`scripts/check-coverage.py` 新增 ai 75% / db 68% / store 50% / updater 65% 门槛；`go mod tidy` 修正 `gen2brain/webp` 与 `golang.org/x/image` 的直接依赖标注。
+
+### 大函数拆分与 store 测试补齐（v3.57）
+- 拆分全部 > 150 行函数（现仓库 0 个）：`ApplyImport`（474 行）→ `importRun` + 分步方法；`buildImportPlan` → `importPlanBuilder`；`importExportZip` / `writeExportZip` → `readImportArchive` / `importCopyTracker` / `collectExportSnapshot` 等；`highlightGeneric` → `genericHighlighter` 按 token 拆分；`flashFor` → 84 条 `flashMessages` 查找表；`handleAdminMembersAction` → `memberAction` 每个 action 一个方法。语义保持不变。
+- 删除 store 死代码 `SetMemoVisibility` / `scopeOf`（无调用方且会把目录名写入只接受 `public` / `private` 的列，调用即触发 CHECK 约束失败）。
+- 新增 `internal/store/store_core_test.go`（6 个测试：用户资料 / 改密 / 会话吊销 / 管理员重置密码、备忘更新删除与列表、图片作用域与配额、头衔徽标统计与佩戴、`ListUsers` / `ListTopicCards`、`ApplyImport` 端到端含幂等与 hooks）；连同 v3.56 的 `store_test.go`（10 个）与 `store_more_test.go`（6 个），store 共 22 个直接测试，覆盖率 **53.5% → 80.8%**，门槛 50% → **75%**。
+
+### 并发与后台生命周期修复（v3.58）
+- `internal/server/ai_scheduler.go`：包级随机钩子 `aiRoll` 改为 `aiRollMu` 保护的 `aiRollFn`，统一走 `aiRollInt(n)`，测试换钩子走 `setAIRoll(fn)`，消除测试与调度器并发读写。
+- `internal/server/app.go`：每日维护 goroutine（立即跑一次 + 24h ticker）改为 `startDailyMaintenance()` / `stopDailyMaintenance()`，`Shutdown()` 在关闭数据库前停止并等待，避免维护任务在数据库关闭后继续运行；与 AI 调度器生命周期一致。
+- CI 竞态步骤失败时通过 `::error` 注解输出失败摘要与 DATA RACE 栈片段（无需日志下载权限即可定位）。
+
+### 测试超时与 CI 偶发失败修复（v3.59）
+- 定位到此前 CI `-race` 偶发失败的真正原因**不是数据竞态**，而是 `TestM3UploadAndControlledMedia` 使用 10s 超时的 `http.Client` 上传 1200×800 PNG：纯 Go WebP 三档编码在 `-race` 下本地单跑约 8.7s，CI 慢机偶尔超过 10s 触发 `Client.Timeout exceeded`。
+- 测试用 `http.Client` 超时统一放宽为 60s（`newClient` 及 `api_v1_test.go` / `m5_test.go` / `tags_render_test.go` 中的 API 客户端；旧监听器探测的 600ms 保留）；CI 恢复 `-count=1`，失败注解摘要补充 `_test.go:行号`。
+
+## 规则与边界
+- 无数据结构变更、无新增接口、无权限 / 限流 / 配额 / 导出导入格式变化、无界面变化。
+- 未引入新的运行时依赖（直接依赖仍保持个位数；未换用 chroma 等高亮库）。
+- 从 v0.35.0 直接升级无需删库；从 v0.31.x 或更早版本升级仍需先删 `data/app.db`（v0.32.0 删除了 `comments.sticker` 列）。
+- 版本号只在发版构建通过 `-X main.Version=v0.36.0` 注入，开发构建仍为 `dev`。
+
+## 文档与测试
+- `README.md` 更新当前版本、手测清单（v0.36.0）与版本历史；`RELEASE_NOTES.md` 顶部新增本段；`SPEC.md` 标题与版本行升至 v3.60；`docs/CHANGELOG.md` 新增 v3.60 并把 v3.56–v3.59 标记为随 v0.36.0 发布；`AGENTS.md` 新增 §11 与测试超时约定；`docs/API.md` 无接口变化，未改。
+
+## 验证
+- `golangci-lint fmt --diff` 无输出；`go vet ./...` 通过；`golangci-lint run ./...` 0 issues；`govulncheck ./...` 代码受影响 0 个漏洞（模块层 9 个未被调用）；`go mod tidy` 无 diff。
+- `go test ./... -count=1 -cover` 全过；覆盖率门禁 11 包通过：cmd/jotty 76.8%、internal/ai 78.9%、auth 67.0%、config 72.6%、db 71.4%、markdown 87.6%、media 73.3%、ops 70.2%、server 75.9%、store 80.8%、updater 68.4%。
+- `go test -race ./... -count=1` 本地全包通过（server 50.9s、media 9.7s、store 1.5s 等）。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 14/14；`TestPjaxGzipBudget`：pjax.js gzip 8141 B（预算 8192 B，余 51 B）。
+- `scripts/e2e/smoke.py` 46/46；Playwright 实拍回归 `verify_v0354_ui.py` 55/55、`verify_v0352_ui.py` 109/109（界面未改，确认无回归）。
+- `CGO_ENABLED=0` linux amd64 / arm64 交叉编译（注入 `v0.36.0`）通过；`bash -n install.sh` 通过。
+
+---
+
 # Jotty v0.35.0（卡片圆角统一 16px + 评论区圆角卡片重做）
 
 本版只动视觉与评论交互：全站卡片类圆角由 12px 统一放宽到 16px（更圆润），并把评论区重做为圆角卡片——圆形头像、pill 文字按钮、整宽回复框（互斥展开 + 自动聚焦）。**无数据库结构变更、无新增接口、无权限 / 限流 / 配额变化**，可从 v0.34.0 数据直接升级，无需删库。

@@ -46,7 +46,8 @@ jobs:
           "$(go env GOPATH)/bin/golangci-lint" run ./...
 
       - name: Vulnerability check
-        run: "$(go env GOPATH)/bin/govulncheck" ./...
+        run: |
+          "$(go env GOPATH)/bin/govulncheck" ./...
 
       - name: Check go.mod / go.sum are tidy
         run: |

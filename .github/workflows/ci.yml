@@ -76,10 +76,14 @@ jobs:
           rc=$?
           cat race.log
           if [ "$rc" -ne 0 ]; then
-            # Surface the failure in the check-run annotation so it is visible
+            # Surface the failure in check-run annotations so it is visible
             # through the public API even when logs are not downloadable.
-            msg="$(tail -c 60000 race.log | sed 's/%/%25/g' | awk '{printf "%s%0A", $0}')"
-            echo "::error title=race-detector failure::${msg}"
+            summary="$(grep -n -E 'WARNING: DATA RACE|--- FAIL|^FAIL|^panic:|fatal error|test timed out' race.log | head -40 | tr '\n' ';' | cut -c1-2000)"
+            echo "::error title=race_summary::${summary}"
+            body="$(grep -A 140 -m 1 'WARNING: DATA RACE' race.log | head -c 12000 | sed 's/%/%25/g' | awk '{printf "%s%0A", $0}')"
+            if [ -n "$body" ]; then
+              echo "::error title=race_report::${body}"
+            fi
             exit 1
           fi
 

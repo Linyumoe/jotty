@@ -148,6 +148,29 @@ document.addEventListener('click', async (e) => {
     return;
   }
 
+  // v3.54: comment reply composer toggle (delegated so pjax swaps keep it).
+  const replyToggle = target.closest('[data-reply-toggle]');
+  if (replyToggle) {
+    e.preventDefault();
+    const comment = replyToggle.closest('.comment');
+    const form = comment ? $('.comment-form--reply', comment) : null;
+    if (!form) return;
+    const opening = form.hidden;
+    $$('.comment-form--reply').forEach((other) => {
+      if (other === form || other.hidden) return;
+      other.hidden = true;
+      const otherToggle = other.closest('.comment') ? $('[data-reply-toggle]', other.closest('.comment')) : null;
+      if (otherToggle) otherToggle.setAttribute('aria-expanded', 'false');
+    });
+    form.hidden = !opening;
+    replyToggle.setAttribute('aria-expanded', opening ? 'true' : 'false');
+    if (opening) {
+      const ta = $('textarea', form);
+      if (ta) ta.focus();
+    }
+    return;
+  }
+
   // v3.37: one-click copy for rendered code blocks (cards, details, preview).
   const codeCopyEl = target.closest('[data-copy-code]');
   if (codeCopyEl) {

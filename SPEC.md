@@ -1,6 +1,6 @@
-# Jotty（小记）· 碎片笔记站 — 需求规格（SPEC v3.53）
+# Jotty（小记）· 碎片笔记站 — 需求规格（SPEC v3.54）
 
-> **版本**：v3.53（2026-12-21，随 v0.34.0 发布）｜**线上试看**：https://www.malaoer.top/
+> **版本**：v3.54（2026-12-21，工作区改动，待发布）｜**线上试看**：https://www.malaoer.top/
 > **唯一需求来源**：本文件（功能需求）。与聊天记忆、旧摘要冲突时以本文件为准；**开发流程 / 验证门槛 / 发版权限**以 `AGENTS.md` 为准（流程冲突按 AGENTS.md，功能冲突按本文件）。
 > **视觉权威**：所有界面**严格遵循 Material Design 3**，见 §3.24；本文其它条款与 M3 冲突时以 M3 为准。
 > **本文件只写「当前有效需求」**：历史演变归档在 `docs/CHANGELOG.md`（除追溯外不必读）；没用的内容一律不留。
@@ -293,7 +293,7 @@
 - **入口与权限**：只在详情页 `/m/{id}` 正文下方（`section.comments#comments`）；卡片 / 详情 ⋮ 菜单有「查看评论」（`<a href="{DetailURL}#comments">`，pjax 处理同页锚点与跨页）。**只限登录账号可评**（站长、注册成员、AI 角色绑定账号）；访客只见「登录后即可评论」提示条 + 登录按钮（`/login?next=/m/{id}`）；未登录 POST 303 到登录页。评论 1–500 字符（rune 计，去首尾空白），空 / 超长 400 并回填草稿与错误；每用户限流 30 条/小时（`comment:u:{id}`，429 + `Retry-After`）；表单走全局 CSRF。
 - **层级**：最多 1 层回复。顶层 `parent_id NULL`；回复必须挂在本笔记的顶层评论上，回复「回复」或跨笔记父评论 400（`ErrBadParent`）；回复楼层的「回复」表单 `parent_id` 取 `ThreadID`（所在顶层评论），不会形成第二层；删除顶层评论回复级联删除。
 - **显示**：头像 / 显示名 / 头衔 / 徽标复用身份组件；相对时间 + 悬停绝对时间；正文纯文本转义（不渲染 Markdown，`white-space: pre-wrap`）；AI 评论带 `ai-tag`「AI」（`data-ai="1"`）；**纯文本，无表情包**。
-- **视觉（硬性，紧凑论坛楼层）**：**扁平楼层列表**，不是卡片集合——评论区透明背景、无圆角、无阴影、无缩进引导线，只保留顶部与楼层间 1px hairline；楼层行 = 头像 + 正文列，桌面 `padding: 18px 0`、手机 `14px 0`，回复楼层不缩进。顺序由 `DetailPage.FlatComments` 给出（「顶层 + 其回复」连续排列），全帖连续编号 `Floor`，楼层号 `#N` 右对齐；回复楼层显示引用行「回复 @<父作者显示名>」（左侧 3px 主线 + 轻背景），顶层不显示。操作行 `grid: minmax(0,1fr) auto` 固定右下角，「回复 / 删除」为 24px 高小文字按钮（透明、无圆角、hover 下划线）；闭合 `<details>` 固定 24px、展开才增高且删除按钮顶边不漂移；访客态不输出空操作行（模板 `{{if or $.CanComment .CanDelete}}` + CSS `:empty` 兜底）。AI 评论头像保留主色细环与 `ai-tag`。发表表单仅底部 hairline、`:focus-within` 变色不变卡片，与首楼层之间 ≥28px 有效留白；手机 360 / 390 / 412px 单独收紧且无横向滚动；reduced-motion 取消操作按钮过渡。`comments_floor_test.go` 守卫旧卡片语言不回流。
+- **视觉（硬性，v3.54 圆角卡片 + 论坛楼层）**：评论区是详情页正文下方的一张 surface 卡片（与笔记卡片同底色 / 1px 边框 / `--md-shape-lg` 16px 圆角 / elevation 1），不再是透明裸列表；楼层之间用 1px hairline 分隔（`.comment` 顶部边框）。楼层行 = 圆形头像（桌面 34px、手机 32px，`--md-shape-full`）+ 内容列（meta / 引用 / 正文 / 操作区）。顺序由 `DetailPage.FlatComments` 给出（「顶层 + 其回复」连续排列），全帖连续编号 `Floor`，楼层号 `#N`（`label-medium`、`outline` 色）右对齐；回复楼层显示引用行「回复 @<父作者显示名>」（左侧 3px 主线 + 轻背景 + `body-small`），顶层不显示。评论输入框与回复输入框共用风格：`--md-shape-md`（12px）圆角、浅容器底、聚焦主色描边 + 淡主色环；主发表按钮内容宽度右对齐（手机不再通栏）。操作区在楼层左下方：「回复」「删除」为全圆角 pill 文字按钮（`label-medium`、字重 500，高 ≥32px、手机 ≥34px，左侧与正文对齐，悬停 8% 状态层；回复主色、删除 `on-surface-variant` 悬停转 `error`），两按钮同行且顺序「回复 → 删除」。「回复」是 `button[data-reply-toggle]`（`aria-expanded` / `aria-controls`），点击在操作行下方展开**整宽**回复表单（不是 `<details>`）：`--md-shape-lg` 圆角容器 + 轻容器底 + 内嵌 `surface` 底 textarea + 右下内容宽度 `btn--filled` 「发送回复」，打开时自动聚焦 textarea，同一时刻只展开一个，再次点击收起；切换逻辑在 `app-notes.js` 用文档级事件委托（pjax 换页后仍生效），表单默认 `hidden` 且 `[hidden] { display: none; }` 兜底。访客态不输出操作区（模板 `{{if or $.CanComment .CanDelete}}`）。AI 评论头像保留主色细环与 `ai-tag`。手机 360 / 390 / 412px 无横向滚动；`prefers-reduced-motion` 取消按钮过渡。`comments_floor_test.go` 守卫旧卡片语言与旧操作行不回流。
 - **删除**：`POST /memo/{id}/comments/{cid}/delete`；站长可删任意，成员仅删自己的；303 回 `/m/{id}#comments`，`Accept: application/json` 返回 JSON（`ok/message`）；站长删他人评论写 `admin_log` `comment.delete`。
 - **实现约束**：`detail.html` 以 `FlatComments` 为唯一渲染数据源（嵌套 `Comments` / `Replies` 仅内部组装与统计），`CommentView` 含 `Floor` / `ReplyTo` / `ThreadID`。
 
@@ -325,13 +325,13 @@
 - **组件**：一律使用 M3 组件的形态与变体（filled / tonal / outlined / text / elevated 按钮、FAB、导航栏 / rail / 抽屉、Menu、Dialog、Snackbar、Chip、TextField、Switch、Card、List、Tabs、Tooltip、进度指示、Badge 等）及其标准高度 / 内边距 / 图标位；不得手写与 M3 形态不符的仿制品，不得自造组件变体。
 - **颜色**：只用 M3 color roles（`primary` / `on-primary` / `primary-container` / … / `surface` / `surface-container-lowest…highest` / `surface-variant` / `outline` / `outline-variant` / `error` 等），明暗两套 role 必须齐全对应；动态取色由种子生成整套 role。**禁止硬编码 hex 或自造语义色**（确需扩展的 success / warn 必须成对提供 container / on / outline 角色并按明暗两套定义）。组件默认配色取 M3 默认角色映射（如 filled 按钮 `primary` / `on-primary`）。
 - **字阶**：只用 M3 type scale——`display` / `headline` / `title` / `body` / `label` × `large` / `medium` / `small` 共 15 级，字号 / 行高 / 字重 / 字距取 token；**不自造字号档**。
-- **形状**：只用 M3 shape scale——`extra-small 4` / `small 8` / `medium 12` / `large 16` / `extra-large 28` / `full 9999`（px）；组件取其 M3 默认形状（卡片 `medium`、对话框 `extra-large`、按钮 `full`、文本框 `extra-small` 等）；**禁止 6 / 10 / 13 / 14 / 18 / 20 / 22 / 24px 这类散值**。
+- **形状**：只用 M3 shape scale——`extra-small 4` / `small 8` / `medium 12` / `large 16` / `extra-large 28` / `full 9999`（px）；组件取其 M3 默认形状（对话框 `extra-large`、按钮 / 图标按钮 / 胶囊 / 头像 `full`、文本框 `extra-small` 等）；**例外（产品偏好：更圆润，v3.54）**：卡片、编辑器、tile、提示条、菜单外框、评论卡片等原本取 `medium` 的表面统一取 `large 16`，菜单项取 `medium 12`，评论输入框 / 引用块取 `small 8`–`medium 12`；**禁止 6 / 10 / 13 / 14 / 18 / 20 / 22 / 24px 这类散值**。
 - **层级**：M3 elevation level 0–5（surface tint + shadow），按组件默认 level 使用；不得随意叠阴影。
 - **状态层**：hover 0.08 / focus 0.10 / pressed 0.10 / dragged 0.16（用当前前景色叠加）；焦点指示为 M3 focus indicator（2–3px）。
 - **动效**：M3 Expressive 组件动效为 motion physics（spring tokens：`spatial` / `effects` × `fast` / `default` / `slow`，在 CSS 用 `linear()` 或 WAAPI spring 拟合，不自定 stiffness / damping）；转场用 M3 easing / duration tokens——easing：`emphasized`（CSS 无此值时按官方说明回退 `standard`）、`emphasized decelerate` `cubic-bezier(0.05,0.7,0.1,1)`、`emphasized accelerate` `cubic-bezier(0.3,0,0.8,0.15)`、`standard` `cubic-bezier(0.2,0,0,1)`、`standard decelerate` `cubic-bezier(0,0,0,1)`、`standard accelerate` `cubic-bezier(0.3,0,1,1)`；duration：`short1–4` 50/100/150/200ms、`medium1–4` 250/300/350/400ms、`long1–4` 450/500/550/600ms、`extra-long1–4` 700/800/900/1000ms。**禁止自造曲线**（MD2 的 `0.4,0,0.2,1`、无 spec 依据的弹跳曲线如 `0.34,1.56,0.64,1` 都不得新增）。
 - **可访问性**：触控目标 ≥48px（视觉可小，热区不得小）；文本对比度 ≥ WCAG AA（正文 4.5:1，大字 / 图形 3:1）。
 - **允许的有意偏离**（产品决策，不算违规）：① 三端无顶部应用栏；② 自定义侧栏 / 抽屉（宽 288–320px，非标准 NavigationDrawer 宽度）；③ 评论区为紧凑论坛楼层（§3.21）；④ 卡片内联编辑器的底部操作行布局（§3.3）。除这 4 条外不得偏离。
-- **存量收敛（已清零）**：`web/static/css/app.css` 的 `:root` 定义全套 `--md-*` token——字阶 `--md-type-<display|headline|title|body|label>-<large|medium|small>-{size,line,weight,track}`、形状 `--md-shape-{none,xs,sm,md,lg,xl,full}`、层级 `--md-elevation-0..5`（M3 官方 box-shadow，主题无关）、动效 `--md-ease-*` 与 `--md-dur-*`（取值见上）；语义别名 `--r-*` / `--dur-*` / `--ease-*` 一律指向 `--md-*`。散值圆角、非 M3 字号 / 字重 / 字距、非 token 时长、旧缓动曲线（含内联 `cubic-bezier`）与原始阴影均已换成 token（状态层统一 hover 8% / pressed 10%），新代码不得再写散值——**包含允许偏离 ③ 的评论区块**（v3.49 紧凑论坛楼层的样式文字：楼层头像 36px 取 `--md-shape-md`、32/28px 取 `--md-shape-sm`，楼层号 / 时间 `label-medium`、作者名 `title-small`、正文 `body-medium`、引用 / 游客 / 空态 `body-small`、AI 标签 `label-small`，行高取对应字阶 token，操作按钮字重 500）。两个组件实现细节：① 自定义 `<select>` 按 M3 exposed dropdown 呈现（隐藏原生箭头，尾部 `expand_more` 图标，包装 `.select-field`）；② 多列表单（如 `/admin/ai` 创建 / 编辑人设）用 CSS subgrid 让「标签 / 输入 / 错误」共享行轨道，标签折行不再把该字段输入框挤离同行基线（`@supports not (grid-template-rows: subgrid)` 回退为标签底对齐）。
+- **存量收敛（已清零）**：`web/static/css/app.css` 的 `:root` 定义全套 `--md-*` token——字阶 `--md-type-<display|headline|title|body|label>-<large|medium|small>-{size,line,weight,track}`、形状 `--md-shape-{none,xs,sm,md,lg,xl,full}`、层级 `--md-elevation-0..5`（M3 官方 box-shadow，主题无关）、动效 `--md-ease-*` 与 `--md-dur-*`（取值见上）；语义别名 `--r-*` / `--dur-*` / `--ease-*` 一律指向 `--md-*`。散值圆角、非 M3 字号 / 字重 / 字距、非 token 时长、旧缓动曲线（含内联 `cubic-bezier`）与原始阴影均已换成 token（状态层统一 hover 8% / pressed 10%），新代码不得再写散值——**包含允许偏离 ③ 的评论区块**（v3.54：评论卡片 `--md-shape-lg`、圆形头像 `--md-shape-full`、操作 pill 按钮 `label-medium`、回复表单内嵌容器；正文 `body-medium`、引用 / 时间 / 游客 / 空态 `body-small`、楼层号 `label-medium`、作者名 / 小节标题 `title-small` / `title-medium`、AI 标签 `label-small`）。组件形状（v3.54 起）：卡片 `.surface-card` / `.editor` / `.note-card` / `.admin-card` / `.stat-card` / `.ai-persona` 等 `--md-shape-lg`（16）；菜单 `.menu` 外框 `--md-shape-lg`、`.menu__item` `--md-shape-md`（12）；文本框 `.text-input` `--md-shape-xs`（4）；FAB `--md-shape-lg`（16）；对话框 `--md-shape-xl`（28）；按钮 / 图标按钮 / 胶囊 `full`。两个组件实现细节：① 自定义 `<select>` 按 M3 exposed dropdown 呈现（隐藏原生箭头，尾部 `expand_more` 图标，包装 `.select-field`）；② 多列表单（如 `/admin/ai` 创建 / 编辑人设）用 CSS subgrid 让「标签 / 输入 / 错误」共享行轨道，标签折行不再把该字段输入框挤离同行基线（`@supports not (grid-template-rows: subgrid)` 回退为标签底对齐）。
 
 ## 4. 权限与安全
 
@@ -452,7 +452,7 @@
 - **头衔 / 徽标防冒充**：均不改变权限；避免「官方 / 管理员」等名称；纯文本转义 + 白名单；后台固定提示「头衔 / 徽标仅作展示，不代表任何权限」。
 - **AI 角色**：模型输出可能夹带思考过程或非 JSON，已有字段兼容与原始返回记录，但无法百分百杜绝；每日调用上限含失败；API Key 只写不读；AI 评论不触发 AI 防循环。
 - **评论区**：纯文本、单层回复；XSS 依赖模板自动转义；`parent_id` 归属与层级由 store 强制（`ErrBadParent`）。
-- **MD3 偏离**：仅保留 §3.24 的 4 条允许偏离；`app.css` 全部规则（含评论区块）已 token 化、无散值，新界面一律用 `--md-*` token。
+- **MD3 偏离**：仅保留 §3.24 的 4 条允许偏离；`app.css` 全部规则（含评论区块）已 token 化、无散值，卡片表面统一 `--md-shape-lg`（16，v3.54 起，比 M3 卡片默认 `medium` 更圆润），新界面一律用 `--md-*` token。
 
 ## 11. 变更记录
 

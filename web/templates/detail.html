@@ -47,24 +47,26 @@
           {{if .ReplyTo}}<div class="comment__quote">回复 @{{.ReplyTo}}</div>{{end}}
           <div class="comment__body">{{.Content}}</div>
           {{if or $.CanComment .CanDelete}}
-          <div class="comment__actions">
-            {{if $.CanComment}}
-            <details class="comment__reply">
-              <summary class="link-btn">回复</summary>
-              <form class="comment-form comment-form--reply" method="post" action="{{$.CommentAction}}" data-comment-form>
+          <div class="comment__foot">
+            <div class="comment__acts">
+              {{if $.CanComment}}
+              <button class="comment__act" type="button" data-reply-toggle aria-expanded="false" aria-controls="reply-{{.ID}}" aria-label="回复 {{.Author.DisplayName}}">回复</button>
+              {{end}}
+              {{if .CanDelete}}
+              <form class="comment__del" method="post" action="/memo/{{$.Note.ID}}/comments/{{.ID}}/delete" data-comment-delete>
                 {{template "csrf_field" $}}
-                <input type="hidden" name="parent_id" value="{{.ThreadID}}">
-                <textarea class="text-input text-area" name="content" rows="2" maxlength="500" required aria-label="回复 {{.Author.DisplayName}}" placeholder="回复 {{.Author.DisplayName}}…"></textarea>
-                <div class="comment__actions">
-                  <button class="btn btn--tonal btn--sm" type="submit">{{icon "send" "icon--sm"}}发送回复</button>
-                </div>
+                <button class="comment__act comment__act--danger" type="submit">删除</button>
               </form>
-            </details>
-            {{end}}
-            {{if .CanDelete}}
-            <form class="comment__del" method="post" action="/memo/{{$.Note.ID}}/comments/{{.ID}}/delete" data-comment-delete>
+              {{end}}
+            </div>
+            {{if $.CanComment}}
+            <form class="comment-form comment-form--reply" id="reply-{{.ID}}" method="post" action="{{$.CommentAction}}" data-comment-form hidden>
               {{template "csrf_field" $}}
-              <button class="link-btn link-btn--danger" type="submit">删除</button>
+              <input type="hidden" name="parent_id" value="{{.ThreadID}}">
+              <textarea class="text-input text-area" name="content" rows="2" maxlength="500" required aria-label="回复 {{.Author.DisplayName}}" placeholder="回复 {{.Author.DisplayName}}…"></textarea>
+              <div class="comment-form__send">
+                <button class="btn btn--filled btn--sm" type="submit">{{icon "send" "icon--sm"}}发送回复</button>
+              </div>
             </form>
             {{end}}
           </div>

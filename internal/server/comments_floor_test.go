@@ -9,9 +9,10 @@ import (
 	"github.com/Linyumoe/jotty/internal/store"
 )
 
-// SPEC v3.49 — the discussion is a flat forum floor list, not nested cards.
-// These guards keep the removed card language / indentation rails from coming
-// back through a CSS or template edit.
+// SPEC v3.49 / v3.54 — the discussion is a flat forum floor list inside one
+// rounded surface card: circular avatars, pill text actions and a full-width
+// reply composer toggled by 回复. These guards keep the removed card language /
+// indentation rails from coming back through a CSS or template edit.
 func TestForumFloorLayoutStaticGuards(t *testing.T) {
 	css := readStatic(t, "css/app.css")
 	tpl := readTemplate(t, "detail.html")
@@ -19,17 +20,21 @@ func TestForumFloorLayoutStaticGuards(t *testing.T) {
 	for _, gone := range []string{
 		".comment__row", ".comment-replies", ".comment__spine",
 		".comments { padding: 14px 13px; border-radius: 20px; }",
+		".comment__actions", ".comment__reply > summary", ".comment__reply[open]",
 	} {
 		if strings.Contains(css, gone) {
-			t.Errorf("app.css still contains removed card/rail rule %q", gone)
+			t.Errorf("app.css still contains removed card/rail/action rule %q", gone)
 		}
 	}
 	for _, want := range []string{
-		"v3.49 replaces the card language entirely with a compact forum floor list",
+		"v3.54 wraps it in the same",
 		".comment__floor {", ".comment__quote {",
-		"grid-template-columns: minmax(0, 1fr) auto;",
-		".comment__reply[open] { display: flex; flex-direction: column; width: 100%; height: auto; }",
-		"border-top: 1px solid color-mix(in srgb, var(--md-outline-variant) 55%, transparent);",
+		".comment__act {", ".comment__act--danger {",
+		".comment__act[aria-expanded=\"true\"] {",
+		".comment-form--reply[hidden] { display: none; }",
+		".comment-form__send { display: flex; justify-content: flex-end; }",
+		"  border-radius: var(--md-shape-lg);\n  box-shadow: var(--surface-raised-shadow);\n}",
+		"border-radius: var(--md-shape-full); font-size: var(--md-type-body-medium-size); }",
 	} {
 		if !strings.Contains(css, want) {
 			t.Errorf("app.css missing forum floor rule %q", want)
@@ -38,9 +43,11 @@ func TestForumFloorLayoutStaticGuards(t *testing.T) {
 	for _, gone := range []string{
 		"class=\"comment__row\"", "comment-replies", "{{range .Comments}}", "{{range .Replies}}",
 		"name=\"parent_id\" value=\"{{.ID}}\"",
+		"<details class=\"comment__reply\">", "<summary class=\"link-btn\">回复</summary>",
+		"link-btn link-btn--danger", "btn btn--tonal btn--sm\" type=\"submit\"",
 	} {
 		if strings.Contains(tpl, gone) {
-			t.Errorf("detail.html still contains removed nested-card markup %q", gone)
+			t.Errorf("detail.html still contains removed nested-card / old action markup %q", gone)
 		}
 	}
 	for _, want := range []string{
@@ -48,6 +55,13 @@ func TestForumFloorLayoutStaticGuards(t *testing.T) {
 		"comment__quote", "回复 @{{.ReplyTo}}",
 		"name=\"parent_id\" value=\"{{.ThreadID}}\"",
 		"{{if or $.CanComment .CanDelete}}",
+		"class=\"comment__foot\"", "class=\"comment__acts\"",
+		"data-reply-toggle aria-expanded=\"false\" aria-controls=\"reply-{{.ID}}\"",
+		"class=\"comment-form comment-form--reply\" id=\"reply-{{.ID}}\"",
+		"<form class=\"comment-form comment-form--reply\" id=\"reply-{{.ID}}\" method=\"post\" action=\"{{$.CommentAction}}\" data-comment-form hidden>",
+		"class=\"comment-form__send\"",
+		"class=\"btn btn--filled btn--sm\" type=\"submit\">{{icon \"send\" \"icon--sm\"}}发送回复</button>",
+		"class=\"comment__act comment__act--danger\" type=\"submit\">删除</button>",
 	} {
 		if !strings.Contains(tpl, want) {
 			t.Errorf("detail.html missing forum floor markup %q", want)

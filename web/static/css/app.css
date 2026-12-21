@@ -39,6 +39,7 @@
   --code-attr: #a03a8c;
 
   --note-card-bg: var(--md-surface-container-lowest);
+  --comment-card: var(--md-surface-container-low);
   --surface-raised-shadow: 0 1px 2px rgba(0, 0, 0, 0.06), 0 2px 10px rgba(0, 0, 0, 0.04);
   --surface-hover-shadow: 0 4px 14px rgba(0, 0, 0, 0.12), 0 2px 4px rgba(0, 0, 0, 0.06);
   --menu-shadow: 0 8px 28px rgba(0, 0, 0, 0.18), 0 2px 6px rgba(0, 0, 0, 0.08);
@@ -59,6 +60,7 @@
   --code-fn: #9fd0ff;
   --code-attr: #ffa8d8;
   --note-card-bg: var(--md-surface-container-low);
+  --comment-card: var(--md-surface-container);
   --surface-raised-shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 10px rgba(0, 0, 0, 0.28);
   --surface-hover-shadow: 0 6px 18px rgba(0, 0, 0, 0.5), 0 2px 5px rgba(0, 0, 0, 0.35);
   --menu-shadow: 0 12px 34px rgba(0, 0, 0, 0.6), 0 2px 8px rgba(0, 0, 0, 0.4);
@@ -2710,57 +2712,203 @@ body.sidebar-open .sidebar-scrim {
 
 }
 
-/* v3.42: comments under a note (login-only, max one reply level) */
+/* v3.42 / v3.47: comments under a note (login-only, max one reply level).
+   v3.47 turns the discussion into a soft timeline: one surface per comment,
+   a visible spine between comments, and pill-shaped action affordances. */
 .comments {
-  display: flex; flex-direction: column; gap: 14px;
-  padding: 18px 20px; border-radius: var(--r-lg);
-  background: var(--note-card-bg);
+  position: relative;
+  display: flex; flex-direction: column; gap: 18px;
+  padding: 22px 22px 20px; border-radius: var(--r-lg);
+  background:
+    radial-gradient(120% 90% at 100% 0%, color-mix(in srgb, var(--md-primary) 7%, transparent), transparent 62%),
+    var(--note-card-bg);
   border: 1px solid color-mix(in srgb, var(--md-outline-variant) 45%, transparent);
   box-shadow: var(--surface-raised-shadow);
 }
-.comments__head { display: flex; align-items: center; gap: 8px; }
+.comments::before {
+  content: ""; position: absolute; inset: 0 0 auto; height: 3px; pointer-events: none;
+  border-radius: var(--r-lg) var(--r-lg) 0 0;
+  background: linear-gradient(90deg, var(--md-primary), color-mix(in srgb, var(--md-tertiary) 75%, var(--md-primary)), transparent 78%);
+  opacity: 0.55;
+}
+.comments__head {
+  display: flex; align-items: center; gap: 10px;
+  padding-bottom: 12px; border-bottom: 1px solid color-mix(in srgb, var(--md-outline-variant) 42%, transparent);
+}
+.comments__head .section-title { margin: 0; }
 .comments__count {
-  display: inline-flex; align-items: center; justify-content: center; min-width: 22px; height: 22px;
-  padding: 0 7px; border-radius: var(--r-full); font-size: 12px; font-weight: 700;
-  background: var(--md-surface-container-high); color: var(--md-on-surface-variant);
+  display: inline-flex; align-items: center; justify-content: center; min-width: 24px; height: 24px;
+  padding: 0 8px; border-radius: var(--r-full); font-size: 12px; font-weight: 700;
+  background: var(--md-primary-container); color: var(--md-on-primary-container);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--md-primary) 18%, transparent);
 }
 .comments__guest {
   display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap;
-  padding: 12px 14px; border-radius: 14px; background: var(--md-surface-container);
+  padding: 12px 14px; border-radius: var(--r-md); background: var(--comment-card);
+  border: 1px dashed color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
   font-size: 13px; color: var(--md-on-surface-variant);
 }
 .comments__guest p { margin: 0; }
-.comments__empty { margin: 0; padding: 6px 2px 2px; font-size: 13px; color: var(--md-on-surface-variant); }
+.comments__empty {
+  margin: 0; padding: 18px 16px; border-radius: var(--r-md); text-align: center;
+  background: color-mix(in srgb, var(--comment-card) 65%, transparent);
+  border: 1px dashed color-mix(in srgb, var(--md-outline-variant) 42%, transparent);
+  font-size: 13px; color: var(--md-on-surface-variant);
+}
 
 .comment-form { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
 .comment-form .form-actions { margin-top: 0; }
+.comment-form:not(.comment-form--reply) {
+  padding: 14px 16px 12px; border-radius: var(--r-md);
+  background: color-mix(in srgb, var(--md-surface-container-low) 72%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
+}
+.comment-form:not(.comment-form--reply):focus-within {
+  border-color: color-mix(in srgb, var(--md-primary) 60%, transparent);
+  box-shadow: var(--focus-ring);
+}
+.comment-form:not(.comment-form--reply) .field__label { margin-bottom: 6px; }
+.comment-form:not(.comment-form--reply) .form-actions { display: flex; justify-content: flex-end; }
 .comment-form--reply { margin-top: 8px; gap: 8px; }
-.comment-list, .comment-replies { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 12px; }
-.comment-replies { margin-top: 10px; padding-left: 12px; border-left: 2px solid color-mix(in srgb, var(--md-outline-variant) 45%, transparent); gap: 10px; }
-.comment { display: flex; gap: 10px; min-width: 0; }
+
+.comment-list, .comment-replies { list-style: none; display: flex; flex-direction: column; }
+.comment-list {
+  position: relative; margin: 2px 0 0; padding: 0 0 0 18px; gap: 14px;
+}
+.comment-list::before {
+  content: ""; position: absolute; left: 5px; top: 8px; bottom: 10px; width: 2px;
+  border-radius: var(--r-full);
+  background: linear-gradient(180deg, color-mix(in srgb, var(--md-primary) 46%, transparent), color-mix(in srgb, var(--md-outline-variant) 35%, transparent));
+}
+.comment-list > .comment {
+  position: relative; padding: 14px 16px; border-radius: var(--r-md);
+  background: var(--comment-card);
+  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 38%, transparent);
+  box-shadow: var(--surface-raised-shadow);
+  transition: transform var(--dur-micro) var(--ease-standard);
+}
+.comment-list > .comment:hover { transform: translateY(-1px); }
+.comment-list > .comment::before {
+  content: ""; position: absolute; left: -18px; top: 28px; width: 10px; height: 10px;
+  border-radius: var(--r-full); background: var(--md-surface);
+  border: 2px solid var(--md-primary);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-primary) 10%, transparent);
+}
+.comment-list > .comment[data-ai="1"]::before {
+  background: var(--md-primary); box-shadow: 0 0 0 4px color-mix(in srgb, var(--md-primary) 16%, transparent);
+}
+
+.comment { display: flex; gap: 12px; min-width: 0; }
 .comment__avatar { flex: 0 0 auto; }
-.comment__main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.comment .avatar { width: 38px; height: 38px; border-radius: 12px; }
+.comment--reply .avatar { width: 30px; height: 30px; border-radius: 10px; font-size: 12.5px; }
+.comment[data-ai="1"] > .comment__avatar .avatar { box-shadow: 0 0 0 3px color-mix(in srgb, var(--md-primary) 18%, transparent); }
+.comment__main { flex: 1 1 auto; min-width: 0; display: flex; flex-direction: column; gap: 5px; }
 .comment__meta { display: flex; align-items: center; flex-wrap: wrap; gap: 3px 6px; min-width: 0; }
 .comment__name { font-size: 13.5px; font-weight: 700; color: var(--md-on-surface); text-decoration: none; overflow-wrap: anywhere; }
 .comment__name:hover { color: var(--md-primary); text-decoration: none; }
 .comment__time { font-size: 12px; color: var(--md-on-surface-variant); text-decoration: none; }
+.comment__time::before { content: "·"; margin-right: 6px; color: var(--md-outline); }
 .comment__time:hover { color: var(--md-primary); text-decoration: underline; text-underline-offset: 2px; }
-.comment__body { font-size: 14px; line-height: 1.65; overflow-wrap: anywhere; white-space: pre-wrap; }
-.comment__actions { display: flex; align-items: center; flex-wrap: wrap; gap: 4px 10px; }
-.comment__actions .link-btn { font-size: 12.5px; padding: 3px 8px; min-height: 30px; }
-.comment__reply { display: inline-flex; flex-direction: column; gap: 6px; min-width: 0; }
+.comment__body { font-size: 14px; line-height: 1.7; overflow-wrap: anywhere; white-space: pre-wrap; }
+
+/* Grid keeps 回复 and 删除 on the same top line even when the reply details
+   expands: 回复 owns the flexible column, 删除 stays pinned to the right. */
+.comment__actions {
+  display: grid; grid-template-columns: minmax(0, 1fr) auto;
+  align-items: start; column-gap: 8px; row-gap: 4px;
+  min-height: 30px; margin-top: 2px;
+}
+.comment-form--reply .comment__actions { display: flex; justify-content: flex-end; }
+.comment__actions .link-btn,
+.comment__reply > summary {
+  display: inline-flex; align-items: center; justify-content: center; gap: 5px;
+  font-size: 12.5px; font-weight: 600; line-height: 1;
+  padding: 3px 9px; min-height: 30px; height: 30px;
+  border-radius: var(--r-xs); color: var(--md-primary);
+  background: transparent; border: 1px solid transparent;
+  transition: transform var(--dur-micro) var(--ease-standard);
+}
+.comment__actions .link-btn:hover,
+.comment__reply > summary:hover {
+  transform: translateY(-1px);
+  background: color-mix(in srgb, var(--md-primary) 9%, transparent);
+  border-color: color-mix(in srgb, var(--md-primary) 18%, transparent);
+}
+.comment__actions .link-btn:active,
+.comment__reply > summary:active { transform: translateY(0); }
+/* Keep the closed <details> exactly as tall as the delete pill so the two
+   action affordances stay on one baseline; only the open state grows. */
+.comment__reply { grid-column: 1; display: inline-flex; flex-direction: column; gap: 6px; min-width: 0; height: 30px; }
 .comment__reply > summary { list-style: none; cursor: pointer; }
 .comment__reply > summary::-webkit-details-marker { display: none; }
-.comment__reply[open] { display: flex; flex-direction: column; width: 100%; }
-.comment__del { display: inline-flex; margin: 0; }
+.comment__reply[open] { display: flex; flex-direction: column; width: 100%; height: auto; }
+.comment__del { grid-column: 2; display: inline-flex; margin: 0; }
+/* Keep both affordances pinned to the top of the flex line: when the reply
+   details expands, align-items:center would otherwise push 删除 to its middle. */
+.comment__reply, .comment__del { align-self: flex-start; }
 .link-btn--danger { color: var(--md-error); }
-.link-btn--danger:hover { background: color-mix(in srgb, var(--md-error) 10%, transparent); }
+.link-btn--danger:hover {
+  background: color-mix(in srgb, var(--md-error) 10%, transparent);
+  border-color: color-mix(in srgb, var(--md-error) 22%, transparent);
+}
+
+.comment-replies {
+  position: relative; margin: 12px 0 0; padding: 0 0 0 18px; gap: 10px;
+}
+.comment-replies::before {
+  content: ""; position: absolute; left: 0; top: 0; bottom: 12px; width: 2px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--md-outline-variant) 55%, transparent);
+}
+.comment-replies::after {
+  content: ""; position: absolute; left: 0; top: 0; width: 18px; height: 2px;
+  border-radius: var(--r-full);
+  background: color-mix(in srgb, var(--md-primary) 45%, transparent);
+}
+.comment--reply {
+  position: relative; padding: 10px 12px; border-radius: var(--r-sm);
+  background: color-mix(in srgb, var(--md-surface-container) 62%, transparent);
+  border: 1px solid color-mix(in srgb, var(--md-outline-variant) 32%, transparent);
+}
+.comment--reply::before {
+  content: ""; position: absolute; left: -18px; top: 24px; width: 16px; height: 1px;
+  background: color-mix(in srgb, var(--md-outline-variant) 65%, transparent);
+}
+
 .ai-tag {
   display: inline-flex; align-items: center; gap: 2px; padding: 1px 7px; border-radius: var(--r-full);
   font-size: 11px; font-weight: 700; line-height: 1.6; white-space: nowrap;
-  background: color-mix(in srgb, var(--md-primary) 13%, transparent); color: var(--md-primary);
+  background: var(--md-primary-container); color: var(--md-on-primary-container);
 }
 .ai-tag .icon { width: 13px; height: 13px; }
+
+@media (max-width: 599px) {
+  .comments { gap: 16px; padding: 18px 14px 16px; }
+  .comments__head { padding-bottom: 10px; }
+  .comment-form:not(.comment-form--reply) { padding: 12px 12px 10px; }
+  .comment-list { padding-left: 14px; }
+  .comment-list::before { left: 4px; }
+  .comment-list > .comment { padding: 12px; }
+  .comment-list > .comment::before { left: -14px; top: 25px; width: 9px; height: 9px; }
+  .comment { gap: 10px; }
+  .comment .avatar { width: 34px; height: 34px; border-radius: 11px; }
+  .comment--reply .avatar { width: 28px; height: 28px; border-radius: 9px; }
+  .comment__body { font-size: 13.5px; }
+  .comment-replies { padding-left: 14px; }
+  .comment-replies::after { width: 14px; }
+  .comment--reply::before { left: -14px; width: 14px; top: 22px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .comment-list > .comment,
+  .comment__actions .link-btn,
+  .comment__reply > summary { transition: none; }
+  .comment-list > .comment:hover,
+  .comment__actions .link-btn:hover,
+  .comment__reply > summary:hover,
+  .comment__actions .link-btn:active,
+  .comment__reply > summary:active { transform: none; }
+}
 
 /* v3.42: admin AI roles page */
 .ai-personas { display: flex; flex-direction: column; gap: 12px; min-width: 0; }

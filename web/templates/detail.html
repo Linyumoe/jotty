@@ -47,7 +47,7 @@
           <div class="comment__actions">
             {{if $.CanComment}}
             <details class="comment__reply">
-              <summary class="link-btn">回复</summary>
+              <summary class="link-btn">{{icon "reply" "icon--xs"}}<span>回复</span></summary>
               <form class="comment-form comment-form--reply" method="post" action="{{$.CommentAction}}" data-comment-form>
                 {{template "csrf_field" $}}
                 <input type="hidden" name="parent_id" value="{{.ID}}">
@@ -61,7 +61,7 @@
             {{if .CanDelete}}
             <form class="comment__del" method="post" action="/memo/{{$.Note.ID}}/comments/{{.ID}}/delete" data-comment-delete>
               {{template "csrf_field" $}}
-              <button class="link-btn link-btn--danger" type="submit">删除</button>
+              <button class="link-btn link-btn--danger" type="submit">{{icon "delete" "icon--xs"}}<span>删除</span></button>
             </form>
             {{end}}
           </div>
@@ -82,7 +82,7 @@
                 <div class="comment__actions">
                   <form class="comment__del" method="post" action="/memo/{{$.Note.ID}}/comments/{{.ID}}/delete" data-comment-delete>
                     {{template "csrf_field" $}}
-                    <button class="link-btn link-btn--danger" type="submit">删除</button>
+                    <button class="link-btn link-btn--danger" type="submit">{{icon "delete" "icon--xs"}}<span>删除</span></button>
                   </form>
                 </div>
                 {{end}}

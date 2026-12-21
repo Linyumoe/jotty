@@ -132,9 +132,12 @@
       <div class="form-row">
         <label class="field field--grow">
           <span class="field__label">成员</span>
-          <select class="text-input" name="user_id" required>
-            {{range .Members}}<option value="{{.ID}}">@{{.Username}} · {{.DisplayName}}（ID #{{.ID}}）</option>{{end}}
-          </select>
+          <span class="select-field">
+            <select class="text-input select-field__input" name="user_id" required>
+              {{range .Members}}<option value="{{.ID}}">@{{.Username}} · {{.DisplayName}}（ID #{{.ID}}）</option>{{end}}
+            </select>
+            {{icon "expand_more" "icon--sm" "select-field__icon"}}
+          </span>
         </label>
         <label class="field field--grow">
           <span class="field__label">令牌名称 <em>1–40 字符</em></span>

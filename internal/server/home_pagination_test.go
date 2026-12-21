@@ -477,7 +477,7 @@ func TestHomeTimelineStaticWiring(t *testing.T) {
 	css := readStatic(t, "css/app.css")
 	for _, needle := range []string{
 		".timeline__more[hidden]", ".timeline__more-status:empty",
-		".note-card.is-entering.is-batch", "animation-duration: 320ms",
+		".note-card.is-entering.is-batch", "animation-duration: 300ms",
 	} {
 		if !strings.Contains(css, needle) {
 			t.Errorf("app.css missing timeline pagination style %q", needle)

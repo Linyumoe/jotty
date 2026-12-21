@@ -51,17 +51,36 @@
           <input class="text-input{{if index .Errors "ai_daily_calls"}} is-invalid{{end}}" type="number" name="ai_daily_calls" value="{{.DailyCalls}}" min="1" max="1000" required>
           {{if index .Errors "ai_daily_calls"}}<span class="field__error">{{index .Errors "ai_daily_calls"}}</span>{{end}}
         </label>
-        <label class="field">
-          <span class="field__label">定时轮班间隔（分钟） <em>5–1440，每轮最多 1 次调用</em></span>
-          <input class="text-input{{if index .Errors "ai_tick_minutes"}} is-invalid{{end}}" type="number" name="ai_tick_minutes" value="{{.TickMinutes}}" min="5" max="1440" required>
-          {{if index .Errors "ai_tick_minutes"}}<span class="field__error">{{index .Errors "ai_tick_minutes"}}</span>{{end}}
-        </label>
+        <div class="ai-persona__grid ai-range">
+          <label class="field">
+            <span class="field__label">随机轮班最短间隔（分钟） <em>5–1440</em></span>
+            <input class="text-input{{if index .Errors "ai_interval_min"}} is-invalid{{end}}" type="number" name="ai_interval_min" value="{{.IntervalMin}}" min="5" max="1440" required>
+            {{if index .Errors "ai_interval_min"}}<span class="field__error">{{index .Errors "ai_interval_min"}}</span>{{end}}
+          </label>
+          <label class="field">
+            <span class="field__label">随机轮班最长间隔（分钟） <em>5–1440</em></span>
+            <input class="text-input{{if index .Errors "ai_interval_max"}} is-invalid{{end}}" type="number" name="ai_interval_max" value="{{.IntervalMax}}" min="5" max="1440" required>
+            {{if index .Errors "ai_interval_max"}}<span class="field__error">{{index .Errors "ai_interval_max"}}</span>{{end}}
+          </label>
+        </div>
+        <div class="ai-persona__grid ai-range">
+          <label class="field">
+            <span class="field__label">自动发帖最短间隔（分钟） <em>0–10080，0 = 不限制</em></span>
+            <input class="text-input{{if index .Errors "ai_post_gap_min"}} is-invalid{{end}}" type="number" name="ai_post_gap_min" value="{{.PostGapMin}}" min="0" max="10080" required>
+            {{if index .Errors "ai_post_gap_min"}}<span class="field__error">{{index .Errors "ai_post_gap_min"}}</span>{{end}}
+          </label>
+          <label class="field">
+            <span class="field__label">自动发帖最长间隔（分钟） <em>0–10080</em></span>
+            <input class="text-input{{if index .Errors "ai_post_gap_max"}} is-invalid{{end}}" type="number" name="ai_post_gap_max" value="{{.PostGapMax}}" min="0" max="10080" required>
+            {{if index .Errors "ai_post_gap_max"}}<span class="field__error">{{index .Errors "ai_post_gap_max"}}</span>{{end}}
+          </label>
+        </div>
         <label class="field">
           <span class="field__label">真人回复冷却（分钟） <em>0–1440，最短间隔</em></span>
           <input class="text-input{{if index .Errors "ai_reply_cooldown"}} is-invalid{{end}}" type="number" name="ai_reply_cooldown" value="{{.ReplyCooldown}}" min="0" max="1440" required>
           {{if index .Errors "ai_reply_cooldown"}}<span class="field__error">{{index .Errors "ai_reply_cooldown"}}</span>{{end}}
         </label>
-        <p class="field__hint">真人评论/回复会进入优先队列，角色在每日回复上限内必须接话；超过上限当天不再接话。角色之间不会互相回复评论，但会自动去对方或站内公开笔记下串门。</p>
+        <p class="field__hint">轮班在「最短–最长间隔」内随机取下次时间，不再按固定节拍运行（每轮最多 1 次调用）。任意角色自动发出一条笔记后，整个站点会再随机等待「发帖最短–最长间隔」才允许下一次自动发帖，期间只评论、不强行发帖；手动「发言一次」不受限。真人评论 / 回复进入优先队列，角色在每日回复上限内必须接话；角色之间不会互相回复评论，但会自动去对方或站内公开笔记下串门。</p>
       </section>
     </div>
     <div class="form-actions form-actions--sticky">
@@ -86,7 +105,7 @@
           </div>
           <div class="ai-persona__stats">今日主动 {{.FreeToday}}/{{.P.DailyLimit}} · 真人回复 {{.RepliesToday}}/{{.P.ReplyLimit}}</div>
         </div>
-        <details class="ai-persona__edit">
+        <details class="ai-persona__edit"{{if eq .P.ID $.EditID}} open{{end}}>
           <summary class="link-btn">编辑人设与参数</summary>
           <form class="form" method="post" action="/admin/ai/personas/{{.P.ID}}" novalidate>
             {{template "csrf_field" $}}
@@ -157,7 +176,7 @@
     <p class="admin-empty">还没有 AI 角色，在下面创建一个吧。</p>
     {{end}}
 
-    <details class="ai-create"{{if not .Personas}} open{{end}}>
+    <details class="ai-create"{{if or (not .Personas) .CreateOpen}} open{{end}}>
       <summary class="link-btn">新建 AI 角色</summary>
       <div class="ai-presets" data-ai-presets>
         <span class="ai-presets__label">预设人格卡（点一下填入表单，仍可自由修改）</span>
@@ -175,39 +194,43 @@
         <div class="ai-persona__grid">
           <label class="field">
             <span class="field__label">用户名 <em>2–20 字符，中英文/数字/_/-</em></span>
-            <input class="text-input{{if index .Errors "username"}} is-invalid{{end}}" type="text" name="username" maxlength="20" required placeholder="例如：dafeiyu">
+            <input class="text-input{{if index .Errors "username"}} is-invalid{{end}}" type="text" name="username" value="{{.Create.Username}}" maxlength="20" required placeholder="例如：dafeiyu">
             {{if index .Errors "username"}}<span class="field__error">{{index .Errors "username"}}</span>{{end}}
           </label>
           <label class="field">
             <span class="field__label">显示名 <em>1–40 字符</em></span>
-            <input class="text-input{{if index .Errors "display_name"}} is-invalid{{end}}" type="text" name="display_name" maxlength="40" required placeholder="例如：大肥鱼">
+            <input class="text-input{{if index .Errors "display_name"}} is-invalid{{end}}" type="text" name="display_name" value="{{.Create.DisplayName}}" maxlength="40" required placeholder="例如：大肥鱼">
             {{if index .Errors "display_name"}}<span class="field__error">{{index .Errors "display_name"}}</span>{{end}}
           </label>
           <label class="field">
             <span class="field__label">温度</span>
-            <input class="text-input" type="number" name="temperature" value="0.8" min="0" max="1.5" step="0.05" required>
+            <input class="text-input{{if index .Errors "temperature"}} is-invalid{{end}}" type="number" name="temperature" value="{{.Create.Temperature}}" min="0" max="1.5" step="0.05" required>
+            {{if index .Errors "temperature"}}<span class="field__error">{{index .Errors "temperature"}}</span>{{end}}
           </label>
           <label class="field">
             <span class="field__label">最大输出 tokens</span>
-            <input class="text-input" type="number" name="max_tokens" value="300" min="64" max="2000" required>
+            <input class="text-input{{if index .Errors "max_tokens"}} is-invalid{{end}}" type="number" name="max_tokens" value="{{.Create.MaxTokens}}" min="64" max="2000" required>
+            {{if index .Errors "max_tokens"}}<span class="field__error">{{index .Errors "max_tokens"}}</span>{{end}}
           </label>
           <label class="field">
             <span class="field__label">每日主动发言上限</span>
-            <input class="text-input" type="number" name="daily_limit" value="3" min="0" max="100" required>
+            <input class="text-input{{if index .Errors "daily_limit"}} is-invalid{{end}}" type="number" name="daily_limit" value="{{.Create.DailyLimit}}" min="0" max="100" required>
+            {{if index .Errors "daily_limit"}}<span class="field__error">{{index .Errors "daily_limit"}}</span>{{end}}
           </label>
           <label class="field">
             <span class="field__label">每日回复真人上限</span>
-            <input class="text-input" type="number" name="reply_limit" value="10" min="0" max="100" required>
+            <input class="text-input{{if index .Errors "reply_limit"}} is-invalid{{end}}" type="number" name="reply_limit" value="{{.Create.ReplyLimit}}" min="0" max="100" required>
+            {{if index .Errors "reply_limit"}}<span class="field__error">{{index .Errors "reply_limit"}}</span>{{end}}
           </label>
         </div>
         <label class="field">
           <span class="field__label">人设提示词 <em>性格、口癖、说话风格、爱写什么</em></span>
-          <textarea class="text-input text-area{{if index .Errors "prompt"}} is-invalid{{end}}" name="prompt" rows="4" maxlength="2000" required placeholder="例如：你是一条住在深夜评论区的大肥鱼，说话丧丧的但心软，爱用省略号…"></textarea>
+          <textarea class="text-input text-area{{if index .Errors "prompt"}} is-invalid{{end}}" name="prompt" rows="4" maxlength="2000" required placeholder="例如：你是一条住在深夜评论区的大肥鱼，说话丧丧的但心软，爱用省略号…">{{.Create.Prompt}}</textarea>
           {{if index .Errors "prompt"}}<span class="field__error">{{index .Errors "prompt"}}</span>{{end}}
         </label>
         <label class="switch-row">
           <span class="switch-row__text"><span class="switch-row__title">立即启用</span><span class="switch-row__desc">创建后加入定时轮班。</span></span>
-          <span class="switch"><input type="checkbox" name="enabled" value="1" checked><span class="switch__track"><span class="switch__thumb"></span></span></span>
+          <span class="switch"><input type="checkbox" name="enabled" value="1"{{if .Create.Enabled}} checked{{end}}><span class="switch__track"><span class="switch__thumb"></span></span></span>
         </label>
         <div class="form-actions">
           <button class="btn btn--filled btn--sm" type="submit">{{icon "add" "icon--sm"}}创建 AI 角色</button>

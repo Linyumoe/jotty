@@ -27,6 +27,89 @@ type aiJob struct {
 	Material  string
 }
 
+// aiRoll is the single randomness hook for the scheduler, so tests can force
+// the comment / post branch deterministically.
+var aiRoll = rand.Intn
+
+const (
+	// aiCommentShare is the percentage of free rounds that prefer dropping a
+	// comment on someone else's note instead of publishing a new note.
+	aiCommentShare = 75
+)
+
+// aiRollRange returns a random integer in [lo, hi] through the aiRoll hook.
+// When hi <= lo it returns lo. Tests that force the comment / post branch via
+// aiRoll see lo for the rolling helpers as well, which keeps them stable.
+func aiRollRange(lo, hi int) int {
+	if hi <= lo {
+		return lo
+	}
+	return lo + aiRoll(hi-lo+1)
+}
+
+// aiRoundDelay picks the wait before the next automatic round from the
+// configured [ai_interval_min, ai_interval_max] window (minutes), so rounds
+// land at random times instead of a fixed cadence.
+func aiRoundDelay(st map[string]string) time.Duration {
+	lo := store.SettingInt(st, "ai_interval_min", 30)
+	hi := store.SettingInt(st, "ai_interval_max", 180)
+	if lo < 1 {
+		lo = 1
+	}
+	if hi < lo {
+		hi = lo
+	}
+	if hi > 1440 {
+		hi = 1440
+	}
+	if lo > hi {
+		lo = hi
+	}
+	return time.Duration(aiRollRange(lo, hi)) * time.Minute
+}
+
+// aiPostGap picks the randomized wait inserted after every successful
+// automatic post (site-wide, across all personas). While the gap is active
+// free rounds only comment; they never publish a second note early.
+func aiPostGap(st map[string]string) time.Duration {
+	lo := store.SettingInt(st, "ai_post_gap_min", 240)
+	hi := store.SettingInt(st, "ai_post_gap_max", 720)
+	if lo < 0 {
+		lo = 0
+	}
+	if hi < lo {
+		hi = lo
+	}
+	if hi > 10080 {
+		hi = 10080
+	}
+	if lo > hi {
+		lo = hi
+	}
+	return time.Duration(aiRollRange(lo, hi)) * time.Minute
+}
+
+// aiPostAllowed reports whether the automatic post cooldown has elapsed.
+// An empty / unparsable value means posting is allowed (first post).
+func aiPostAllowed(st map[string]string, now time.Time) bool {
+	at := strings.TrimSpace(st["ai_next_post_at"])
+	if at == "" {
+		return true
+	}
+	t, err := time.Parse(db.TimeLayout, at)
+	if err != nil {
+		return true
+	}
+	return !now.Before(t)
+}
+
+// aiScheduleNextPost stores the randomized next allowed automatic post time
+// so the gap survives restarts. Manual "speak" rounds never call this.
+func (a *App) aiScheduleNextPost(ctx context.Context, st map[string]string, now time.Time) {
+	next := now.Add(aiPostGap(st)).UTC().Format(db.TimeLayout)
+	_ = a.updateSettings(ctx, map[string]string{"ai_next_post_at": next})
+}
+
 func personaName(p *store.AIPersona) string {
 	if strings.TrimSpace(p.DisplayName) != "" {
 		return p.DisplayName
@@ -81,26 +164,32 @@ func (a *App) stopAIScheduler() {
 	a.aiDone = nil
 }
 
-// aiMaybeScheduled runs one automatic round when the tick interval elapsed.
+// aiMaybeScheduled runs one automatic round once the randomized next-round
+// time is due, then re-rolls the wait for the following round. It is polled
+// every minute so a randomized schedule needs no timer bookkeeping.
 func (a *App) aiMaybeScheduled(now time.Time) {
 	if a.DB() == nil || !a.Installed() {
 		return
 	}
 	st := a.Settings()
 	if !store.SettingBool(st, "ai_enabled") {
-		return
-	}
-	tick := store.SettingInt(st, "ai_tick_minutes", 30)
-	if tick < 1 {
-		tick = 30
-	}
-	a.aiMu.Lock()
-	last := a.aiLastTick
-	if !last.IsZero() && now.Sub(last) < time.Duration(tick)*time.Minute {
+		// Forget the pending slot so re-enabling schedules a fresh random time.
+		a.aiMu.Lock()
+		a.aiNextRound = time.Time{}
 		a.aiMu.Unlock()
 		return
 	}
-	a.aiLastTick = now
+	a.aiMu.Lock()
+	next := a.aiNextRound
+	if next.IsZero() {
+		a.aiNextRound = now.Add(aiRoundDelay(st))
+		a.aiMu.Unlock()
+		return
+	}
+	if now.Before(next) {
+		a.aiMu.Unlock()
+		return
+	}
 	a.aiMu.Unlock()
 
 	ctx, cancel := context.WithTimeout(context.Background(), 90*time.Second)
@@ -110,6 +199,9 @@ func (a *App) aiMaybeScheduled(now time.Time) {
 			fmt.Printf("jotty: AI 自动轮次失败: %s (%v)\n", msg, err)
 		}
 	}
+	a.aiMu.Lock()
+	a.aiNextRound = time.Now().Add(aiRoundDelay(a.Settings()))
+	a.aiMu.Unlock()
 }
 
 func startOfAIDay(now time.Time, loc *time.Location) string {
@@ -332,7 +424,7 @@ func (a *App) aiProcessTrigger(ctx context.Context, sqlDB *sql.DB, st map[string
 // aiPostJob picks the topic cue for a free note: topic card > recently seen
 // public note > free-form time prompt, all from cheap local material.
 func (a *App) aiPostJob(ctx context.Context, sqlDB *sql.DB, p *store.AIPersona, cueKind, manualHint string) aiJob {
-	roll := rand.Intn(100)
+	roll := aiRoll(100)
 	if cueKind != "manual" && roll < 60 {
 		if card, err := store.PickRandomTopicCard(ctx, sqlDB); err == nil {
 			return aiJob{
@@ -400,10 +492,15 @@ func (a *App) aiFreeAction(ctx context.Context, sqlDB *sql.DB, st map[string]str
 	if len(candidates) == 0 {
 		return "none", "", nil
 	}
-	p := candidates[rand.Intn(len(candidates))]
-	// Half of the free rounds drop a top-level comment on another public note
-	// (including other personas' notes) when such a note exists.
-	if rand.Intn(2) == 0 {
+	p := candidates[aiRoll(len(candidates))]
+	// A site-wide randomized post gap keeps personas from publishing notes
+	// back to back: while it is active free rounds only comment, and when no
+	// public note is available they skip instead of forcing a post. Manual
+	// "speak" rounds bypass this check in the branch above.
+	postAllowed := aiPostAllowed(st, now)
+	// Most free rounds drop a top-level comment on another public note
+	// (including other personas' notes) instead of publishing a new note.
+	if aiRoll(100) < aiCommentShare || !postAllowed {
 		if cue, cerr := store.PickRandomPublicMemo(ctx, sqlDB, p.UserID); cerr == nil {
 			job := aiJob{
 				Action:   "comment",
@@ -419,12 +516,16 @@ func (a *App) aiFreeAction(ctx context.Context, sqlDB *sql.DB, st map[string]str
 			}
 			return "commented", msg, nil
 		}
+		if !postAllowed {
+			return "cooldown", "", nil
+		}
 	}
 	job := a.aiPostJob(ctx, sqlDB, p, "free", "")
 	msg, xerr := a.aiExecuteJob(ctx, sqlDB, client, p, job, 2000, now)
 	if xerr != nil {
 		return "failed", xerr.Error(), xerr
 	}
+	a.aiScheduleNextPost(ctx, st, now)
 	return "posted", msg, nil
 }
 

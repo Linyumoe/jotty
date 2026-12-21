@@ -43,6 +43,19 @@ type AdminAIRunView struct {
 	MemoID      int64
 }
 
+// AdminAIPersonaCreateForm keeps the raw values typed into the "new persona"
+// form so a validation error re-renders them instead of wiping the form.
+type AdminAIPersonaCreateForm struct {
+	Username    string
+	DisplayName string
+	Temperature string
+	MaxTokens   string
+	DailyLimit  string
+	ReplyLimit  string
+	Prompt      string
+	Enabled     bool
+}
+
 // AdminAIPage is the AI roles management page model.
 type AdminAIPage struct {
 	PageBase
@@ -51,13 +64,19 @@ type AdminAIPage struct {
 	Model         string
 	APIKeySet     bool
 	DailyCalls    int
-	TickMinutes   int
+	IntervalMin   int
+	IntervalMax   int
+	PostGapMin    int
+	PostGapMax    int
 	ReplyCooldown int
 	Errors        map[string]string
 	Personas      []AdminAIPersonaView
 	Cards         []*store.TopicCard
 	Runs          []AdminAIRunView
 	Presets       []ai.PersonaPreset
+	Create        AdminAIPersonaCreateForm
+	CreateOpen    bool
+	EditID        int64
 }
 
 func aiActionLabel(action string) string {
@@ -103,10 +122,20 @@ func (a *App) buildAdminAIPage(r *http.Request, ok string, errs map[string]strin
 		Model:         st["ai_model"],
 		APIKeySet:     strings.TrimSpace(st["ai_api_key"]) != "",
 		DailyCalls:    store.SettingInt(st, "ai_daily_calls", 20),
-		TickMinutes:   store.SettingInt(st, "ai_tick_minutes", 30),
+		IntervalMin:   store.SettingInt(st, "ai_interval_min", 30),
+		IntervalMax:   store.SettingInt(st, "ai_interval_max", 180),
+		PostGapMin:    store.SettingInt(st, "ai_post_gap_min", 240),
+		PostGapMax:    store.SettingInt(st, "ai_post_gap_max", 720),
 		ReplyCooldown: store.SettingInt(st, "ai_reply_cooldown", 2),
 		Errors:        errs,
 		Presets:       ai.PersonaPresets,
+		Create: AdminAIPersonaCreateForm{
+			Temperature: "0.8",
+			MaxTokens:   "300",
+			DailyLimit:  "3",
+			ReplyLimit:  "10",
+			Enabled:     true,
+		},
 	}
 	sqlDB := a.DB()
 	if sqlDB == nil {
@@ -184,10 +213,35 @@ func (a *App) handleAdminAISettingsPost(w http.ResponseWriter, r *http.Request) 
 	} else {
 		page.DailyCalls = n
 	}
-	if n, err := parseAIInt(r.PostFormValue("ai_tick_minutes")); err != nil || n < 5 || n > 1440 {
-		page.Errors["ai_tick_minutes"] = "轮班间隔需为 5–1440 分钟的整数"
+	if n, err := parseAIInt(r.PostFormValue("ai_interval_min")); err != nil || n < 5 || n > 1440 {
+		page.Errors["ai_interval_min"] = "轮班最短间隔需为 5–1440 分钟的整数"
 	} else {
-		page.TickMinutes = n
+		page.IntervalMin = n
+	}
+	if n, err := parseAIInt(r.PostFormValue("ai_interval_max")); err != nil || n < 5 || n > 1440 {
+		page.Errors["ai_interval_max"] = "轮班最长间隔需为 5–1440 分钟的整数"
+	} else {
+		page.IntervalMax = n
+	}
+	if _, bad := page.Errors["ai_interval_min"]; !bad {
+		if _, badMax := page.Errors["ai_interval_max"]; !badMax && page.IntervalMax < page.IntervalMin {
+			page.Errors["ai_interval_max"] = "轮班最长间隔不能小于最短间隔"
+		}
+	}
+	if n, err := parseAIInt(r.PostFormValue("ai_post_gap_min")); err != nil || n < 0 || n > 10080 {
+		page.Errors["ai_post_gap_min"] = "发帖最短间隔需为 0–10080 分钟的整数"
+	} else {
+		page.PostGapMin = n
+	}
+	if n, err := parseAIInt(r.PostFormValue("ai_post_gap_max")); err != nil || n < 0 || n > 10080 {
+		page.Errors["ai_post_gap_max"] = "发帖最长间隔需为 0–10080 分钟的整数"
+	} else {
+		page.PostGapMax = n
+	}
+	if _, bad := page.Errors["ai_post_gap_min"]; !bad {
+		if _, badMax := page.Errors["ai_post_gap_max"]; !badMax && page.PostGapMax < page.PostGapMin {
+			page.Errors["ai_post_gap_max"] = "发帖最长间隔不能小于最短间隔"
+		}
 	}
 	if n, err := parseAIInt(r.PostFormValue("ai_reply_cooldown")); err != nil || n < 0 || n > 1440 {
 		page.Errors["ai_reply_cooldown"] = "回复冷却需为 0–1440 分钟的整数"
@@ -216,7 +270,10 @@ func (a *App) handleAdminAISettingsPost(w http.ResponseWriter, r *http.Request) 
 		"ai_api_key":        newKey,
 		"ai_model":          page.Model,
 		"ai_daily_calls":    strconv.Itoa(page.DailyCalls),
-		"ai_tick_minutes":   strconv.Itoa(page.TickMinutes),
+		"ai_interval_min":   strconv.Itoa(page.IntervalMin),
+		"ai_interval_max":   strconv.Itoa(page.IntervalMax),
+		"ai_post_gap_min":   strconv.Itoa(page.PostGapMin),
+		"ai_post_gap_max":   strconv.Itoa(page.PostGapMax),
 		"ai_reply_cooldown": strconv.Itoa(page.ReplyCooldown),
 	}
 	if err := a.updateSettings(r.Context(), vals); err != nil {
@@ -224,7 +281,7 @@ func (a *App) handleAdminAISettingsPost(w http.ResponseWriter, r *http.Request) 
 		a.render(w, r, "admin_ai", http.StatusInternalServerError, page)
 		return
 	}
-	a.adminLog(r, "ai.settings", fmt.Sprintf("更新 AI 设置：开关=%s 模型=%s 每日上限=%d 间隔=%d 分钟", boolBit(page.Enabled), page.Model, page.DailyCalls, page.TickMinutes))
+	a.adminLog(r, "ai.settings", fmt.Sprintf("更新 AI 设置：开关=%s 模型=%s 每日上限=%d 轮班间隔=%d–%d 分钟 发帖间隔=%d–%d 分钟", boolBit(page.Enabled), page.Model, page.DailyCalls, page.IntervalMin, page.IntervalMax, page.PostGapMin, page.PostGapMax))
 	http.Redirect(w, r, "/admin/ai?ok=ai_saved", http.StatusSeeOther)
 }
 
@@ -250,12 +307,37 @@ func parsePersonaForm(r *http.Request, page *AdminAIPage) (prompt string, enable
 	if replyLimit, err = parseAIInt(r.PostFormValue("reply_limit")); err != nil || replyLimit < 0 || replyLimit > 100 {
 		page.Errors["reply_limit"] = "每日回复真人的上限需为 0–100 的整数"
 	}
+	if len(page.Errors) > 0 {
+		// Edit forms live in per-persona <details> blocks without per-field
+		// error slots, so mirror the first error into the general banner:
+		// an invalid persona save must never fail silently.
+		if _, has := page.Errors["general"]; !has {
+			for _, key := range []string{"prompt", "temperature", "max_tokens", "daily_limit", "reply_limit"} {
+				if msg, ok := page.Errors[key]; ok {
+					page.Errors["general"] = msg
+					break
+				}
+			}
+		}
+	}
 	return prompt, enabled, temp, maxTokens, dailyLimit, replyLimit, len(page.Errors) == 0
 }
 
 func (a *App) handleAdminAIPersonaCreate(w http.ResponseWriter, r *http.Request) {
 	_ = r.ParseForm()
 	page := a.buildAdminAIPage(r, "", map[string]string{})
+	// Keep what the owner typed so a validation error does not wipe the form.
+	page.Create = AdminAIPersonaCreateForm{
+		Username:    strings.TrimSpace(r.PostFormValue("username")),
+		DisplayName: strings.TrimSpace(r.PostFormValue("display_name")),
+		Temperature: strings.TrimSpace(r.PostFormValue("temperature")),
+		MaxTokens:   strings.TrimSpace(r.PostFormValue("max_tokens")),
+		DailyLimit:  strings.TrimSpace(r.PostFormValue("daily_limit")),
+		ReplyLimit:  strings.TrimSpace(r.PostFormValue("reply_limit")),
+		Prompt:      strings.TrimSpace(r.PostFormValue("prompt")),
+		Enabled:     r.PostFormValue("enabled") == "1",
+	}
+	page.CreateOpen = true
 	sqlDB := a.DB()
 	if sqlDB == nil {
 		http.Error(w, "数据库尚未初始化", http.StatusInternalServerError)
@@ -298,6 +380,8 @@ func (a *App) handleAdminAIPersonaCreate(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if _, err := store.CreatePersona(r.Context(), sqlDB, u.ID, prompt, enabled, temp, maxTokens, dailyLimit, replyLimit); err != nil {
+		// Do not leave an orphaned account behind when the persona row failed.
+		_, _, _, _ = store.DeleteUserCascade(r.Context(), sqlDB, u.ID)
 		page.Errors["general"] = "创建 AI 角色失败，请稍后重试"
 		a.render(w, r, "admin_ai", http.StatusInternalServerError, page)
 		return
@@ -332,6 +416,8 @@ func (a *App) handleAdminAIPersonaUpdate(w http.ResponseWriter, r *http.Request)
 	}
 	prompt, enabled, temp, maxTokens, dailyLimit, replyLimit, valid := parsePersonaForm(r, page)
 	if !valid {
+		// Re-open the failing persona's editor so the error is visible in place.
+		page.EditID = id
 		a.render(w, r, "admin_ai", http.StatusBadRequest, page)
 		return
 	}
@@ -388,6 +474,8 @@ func (a *App) aiManualRedirect(w http.ResponseWriter, r *http.Request, action, l
 			dest = "/admin/ai?err=ai_busy"
 		case "none":
 			dest = "/admin/ai?err=ai_noone"
+		case "cooldown":
+			dest = "/admin/ai?err=ai_cooldown"
 		}
 	}
 	http.Redirect(w, r, dest, http.StatusSeeOther)

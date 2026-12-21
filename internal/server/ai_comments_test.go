@@ -195,7 +195,7 @@ func TestAIRunRoundWithFakeModel(t *testing.T) {
 	ctx := context.Background()
 	if err := app.updateSettings(ctx, map[string]string{
 		"ai_enabled": "1", "ai_api_base": fake.URL + "/v1", "ai_api_key": "sk-test", "ai_model": "fake-model",
-		"ai_daily_calls": "20", "ai_tick_minutes": "30", "ai_reply_cooldown": "0",
+		"ai_daily_calls": "20", "ai_interval_min": "30", "ai_interval_max": "180", "ai_post_gap_min": "240", "ai_post_gap_max": "720", "ai_reply_cooldown": "0",
 	}); err != nil {
 		t.Fatalf("updateSettings: %v", err)
 	}
@@ -307,7 +307,7 @@ func TestAIRunRoundCompatibleReplies(t *testing.T) {
 			ctx := context.Background()
 			if err := app.updateSettings(ctx, map[string]string{
 				"ai_enabled": "1", "ai_api_base": fake.URL + "/v1", "ai_api_key": "sk-test", "ai_model": "fake",
-				"ai_daily_calls": "20", "ai_tick_minutes": "30", "ai_reply_cooldown": "0",
+				"ai_daily_calls": "20", "ai_interval_min": "30", "ai_interval_max": "180", "ai_post_gap_min": "240", "ai_post_gap_max": "720", "ai_reply_cooldown": "0",
 			}); err != nil {
 				t.Fatal(err)
 			}
@@ -348,7 +348,7 @@ func TestAdminAIPageSettingsAndPersonas(t *testing.T) {
 	// Settings: missing CSRF, invalid base, then valid save.
 	form := url.Values{
 		"ai_enabled": {"1"}, "ai_api_base": {"https://api.example.com/v1"}, "ai_api_key": {"sk-secret-123"},
-		"ai_model": {"deepseek-chat"}, "ai_daily_calls": {"25"}, "ai_tick_minutes": {"15"}, "ai_reply_cooldown": {"3"},
+		"ai_model": {"deepseek-chat"}, "ai_daily_calls": {"25"}, "ai_interval_min": {"15"}, "ai_interval_max": {"90"}, "ai_post_gap_min": {"120"}, "ai_post_gap_max": {"360"}, "ai_reply_cooldown": {"3"},
 	}
 	if resp, _ := postForm(t, owner, base+"/admin/ai/settings", cloneValues(form)); resp.StatusCode != http.StatusForbidden {
 		t.Fatalf("settings without CSRF = %d", resp.StatusCode)
@@ -364,7 +364,7 @@ func TestAdminAIPageSettingsAndPersonas(t *testing.T) {
 	if resp.StatusCode != http.StatusSeeOther || resp.Header.Get("Location") != "/admin/ai?ok=ai_saved" {
 		t.Fatalf("valid settings = %d location=%q", resp.StatusCode, resp.Header.Get("Location"))
 	}
-	if st := app.Settings(); st["ai_enabled"] != "1" || st["ai_api_key"] != "sk-secret-123" || st["ai_model"] != "deepseek-chat" || st["ai_daily_calls"] != "25" {
+	if st := app.Settings(); st["ai_enabled"] != "1" || st["ai_api_key"] != "sk-secret-123" || st["ai_model"] != "deepseek-chat" || st["ai_daily_calls"] != "25" || st["ai_interval_min"] != "15" || st["ai_interval_max"] != "90" || st["ai_post_gap_max"] != "360" {
 		t.Fatalf("saved settings mismatch: %+v", st)
 	}
 	// Page never echoes the stored key but marks it as set.

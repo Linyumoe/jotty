@@ -168,6 +168,7 @@ type DetailPage struct {
 	Note          NoteView
 	Related       []NoteView
 	Comments      []CommentView
+	FlatComments  []CommentView // v3.49: forum floor list (top-level + replies in display order)
 	CommentCount  int
 	CanComment    bool
 	CommentAction string

@@ -66,10 +66,12 @@ type App struct {
 	activeListen string
 
 	// v3.42 AI persona runtime: one serialized round at a time.
-	aiMu       sync.Mutex
-	aiLastTick time.Time
-	aiStop     chan struct{}
-	aiDone     chan struct{}
+	// aiNextRound is when the next randomized automatic round is due; it is
+	// re-rolled after every round so the cadence never looks mechanical.
+	aiMu        sync.Mutex
+	aiNextRound time.Time
+	aiStop      chan struct{}
+	aiDone      chan struct{}
 
 	// oneTimePwd holds a freshly reset temporary password shown once on the
 	// next members page render (M4). Keyed by owner user id; never persisted.

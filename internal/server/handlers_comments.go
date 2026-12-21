@@ -21,6 +21,9 @@ const (
 // CommentView is one comment/reply rendered under a note.
 type CommentView struct {
 	ID        int64
+	Floor     int    // 1-based floor number across the whole thread (v3.49 forum layout)
+	ReplyTo   string // parent author's display name for a reply ("回复 @某某" quote)
+	ThreadID  int64  // top-level comment id used as parent_id when replying from any floor
 	Author    AuthorView
 	Content   string
 	IsAI      bool
@@ -88,7 +91,9 @@ func (a *App) buildCommentViews(rows []*store.Comment, viewer *ViewerView, now t
 	for _, c := range rows {
 		if c.ParentID.Valid {
 			if i, ok := index[c.ParentID.Int64]; ok {
-				top[i].Replies = append(top[i].Replies, mk(c))
+				cv := mk(c)
+				cv.ReplyTo = top[i].Author.DisplayName
+				top[i].Replies = append(top[i].Replies, cv)
 			}
 		}
 	}
@@ -135,11 +140,26 @@ func (a *App) buildDetailPage(r *http.Request, id int64, commentErr, draft strin
 		title = "笔记 #" + int64Str(note.ID)
 	}
 	comments, total := a.detailComments(r.Context(), id, viewer, now)
+	flat := make([]CommentView, 0, total)
+	for _, top := range comments {
+		cv := top
+		cv.Floor = len(flat) + 1
+		cv.ThreadID = top.ID
+		cv.Replies = nil
+		flat = append(flat, cv)
+		for _, reply := range top.Replies {
+			rv := reply
+			rv.Floor = len(flat) + 1
+			rv.ThreadID = top.ID
+			flat = append(flat, rv)
+		}
+	}
 	page := &DetailPage{
 		PageBase:      a.newBase(r, "detail", title, "home"),
 		Note:          *note,
 		Related:       related,
 		Comments:      comments,
+		FlatComments:  flat,
 		CommentCount:  total,
 		CanComment:    viewer != nil,
 		CommentAction: "/memo/" + int64Str(id) + "/comments",

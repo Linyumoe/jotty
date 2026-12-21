@@ -29,7 +29,11 @@ var DefaultSettings = map[string]string{
 	"ai_api_key":               "",
 	"ai_model":                 "deepseek-chat",
 	"ai_daily_calls":           "20",
-	"ai_tick_minutes":          "30",
+	"ai_interval_min":          "30",
+	"ai_interval_max":          "180",
+	"ai_post_gap_min":          "240",
+	"ai_post_gap_max":          "720",
+	"ai_next_post_at":          "",
 	"ai_reply_cooldown":        "2",
 }
 

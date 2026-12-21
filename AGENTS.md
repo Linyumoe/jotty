@@ -4,7 +4,7 @@
 
 - `SPEC.md`：唯一需求来源（产品规格、验收条款、设计决策；与本文件冲突时，功能需求以 `SPEC.md` 为准，开发流程与发布权限以本文件为准）。
 - `.workbuddy/skills/jotty-motion/SKILL.md`：涉及任何页面动效、过渡、抽屉、菜单、pjax 改动前必须加载。
-- `README.md`：部署、配置、功能特性与「服务器手测清单」；`RELEASE_NOTES.md`：各版本详细改动与验证记录；`docs/API.md`：`/api/v1` 端点与作用域。
+- `README.md`：部署、配置、功能特性与「服务器手测清单」；`RELEASE_NOTES.md`：各版本详细改动与验证记录；`docs/API.md`：`/api/v1` 端点与作用域；`docs/CHANGELOG.md`：SPEC 需求变更历史（只追加，日常开发不必读）。
 
 ## 1. 最高优先级规则（不得绕过）
 
@@ -21,7 +21,7 @@
 
 ## 2. 技术栈与目录地图
 
-- **形态**：Go 单二进制（`cmd/jotty`），`chi v5` 路由 + `html/template` SSR（`//go:embed` 内嵌）+ 原生 JS（无构建步骤）+ MD3 CSS；SQLite 单文件（`modernc.org/sqlite`，WAL；单份最终结构 DDL 直接建表，无迁移历史与旧数据兼容层）；Go 版本以 `go.mod` 为准（当前 `go 1.27.5`）。
+- **形态**：Go 单二进制（`cmd/jotty`）+ `chi v5` 路由 + `html/template` SSR（`//go:embed`）+ 原生 JS（无构建步骤）+ MD3 CSS；SQLite 单文件（`modernc.org/sqlite`，WAL，单份最终 DDL，无迁移与兼容层）；选型细节见 `SPEC.md` §5，Go 版本以 `go.mod` 为准。
 - `internal/db/`：打开数据库、设置 PRAGMA 并按单份最终结构 `schemaDDL` 建表（`db.go`）；`schema_test.go` 验证全新库一次建全表、已有库不被改动。不做迁移也不兼容旧库：改表结构直接改 `schemaDDL`，旧库删除 `data/app.db` 重建。
 - `internal/store/`：数据访问与不变量（事务、唯一约束、权限边界、导入合并 `ApplyImport`）；业务规则优先在 store 层强制，HTTP 层再做错误码 / 提示映射。
 - `internal/server/`：handler、视图模型（`view*.go`）、路由（`app.go` / `routes.go`）、中间件（`middleware.go`）、渲染（`render.go`）、限流、审计、闪信 `flashFor`；测试辅助集中在 `m2*` / `m4*` / `m5*` / `test_helpers_test.go` 及 `readTemplate`，行为测试按功能命名（`api_v1_test.go`、`badges_test.go`、`export_import_test.go` 等），不再新增版本号命名的守卫文件。
@@ -37,7 +37,7 @@
 按「**代码质量 + 逻辑审查 + 后续改进**」推进：
 
 1. **澄清**：需求含糊或存在多种合理方案时，先用简明问题确认关键决策（AskUserQuestion），不靠猜；已确认的决策写进 `SPEC.md`。
-2. **对齐 SPEC**：定位 `SPEC.md` 对应章节与验收条款；需要新增 / 修改规格时同步更新并追加 §11 变更记录（`v3.xx`）。
+2. **对齐 SPEC**：定位 `SPEC.md` 对应章节与验收条款；需要新增 / 修改规格时同步更新该文件（只写当前有效需求）并在 `docs/CHANGELOG.md` 顶部追加一条 `v3.xx` 变更记录。
 3. **设计**：给出最小可行方案，明确数据结构变化（直接改 `schemaDDL`，不写迁移兼容）、store 不变量、HTTP 接口、错误码 / 闪信、审计、模板 / JS / CSS、导出导入影响。
 4. **实现**：小步、可审查；代码风格与周围一致；新增函数 / 测试遵循现有命名（行为测试按功能命名，如 `TestAPIReviewFixesAuthAndQueryParams`、`TestSidebarCalendarFutureDatesDisabled`，不再使用版本号命名）。
 5. **逻辑审查**：自查边界与越权——空值 / 不存在 / 非 owner / 未授予 / 已删除 / 重复提交 / 并发 / 旧库与旧数据（不保留兼容层）/ 导入导出往返 / 演示模式 / 移动端 360px / 深色主题 / reduced-motion。
@@ -102,7 +102,7 @@ bash -n install.sh
   1. 更新文档版本引用：
      - `README.md`：顶部「当前版本」、特性说明、导出 / 限流 / 后台说明、新增「服务器手测清单（vX.Y.Z）」逐项清单、版本历史顶部条目；
      - `RELEASE_NOTES.md`：顶部新增该版本完整段落（背景 / 新增 / 规则与边界 / 文档与测试 / **真实验证数据** / 获取升级），按时间倒序保留历史；
-     - `SPEC.md`：标题与版本行升 `v3.xx`、受影响条款同步、§11 变更记录顶部新增条目；
+     - `SPEC.md`：标题与版本行升 `v3.xx`、受影响条款同步（只写当前有效需求）；`docs/CHANGELOG.md` 顶部新增该版本条目；
      - `docs/API.md`：仅当 API 变化时更新；
   2. 重新执行 §4 全量门槛（含 smoke、Playwright 实拍、交叉编译）；
   3. `git add -A && git commit -m "feat: vX.Y.Z <中文摘要>"`（修复发版用 `fix:`）；
@@ -116,15 +116,15 @@ bash -n install.sh
 
 | 改动类型 | 必须同步 |
 |---|---|
-| 新功能 / 行为变化 | `SPEC.md` 对应章节 + §11 变更记录；`README.md` 功能特性；必要时 `docs/API.md` |
+| 新功能 / 行为变化 | `SPEC.md` 对应章节 + `docs/CHANGELOG.md` 顶部条目；`README.md` 功能特性；必要时 `docs/API.md` |
 | 限制 / 配额 / 限流 / 上限 | `SPEC.md` §4.2 与 §9、`README.md`「配额与限流」、相关报错文案与测试 |
 | 新增 / 修改接口或错误码 | `SPEC.md` 对应条款、`docs/API.md`（`/api/v1`）、handler 测试、`flashFor` / 错误码测试 |
-| 数据库结构 | 直接改 `internal/db/db.go` 的单份 `schemaDDL` + `schema_test.go`；`SPEC.md` 数据模型与变更记录（不写迁移；旧库删 `data/app.db` 重建） |
+| 数据库结构 | 直接改 `internal/db/db.go` 的单份 `schemaDDL` + `schema_test.go`；`SPEC.md` 数据模型 + `docs/CHANGELOG.md`（不写迁移；旧库删 `data/app.db` 重建） |
 | 导出 / 导入格式 | `SPEC.md` §3.20 与导出说明、`README.md`「备份、恢复与更新」、往返 / 伪造包测试（只接受 `jotty-export-v2`） |
 | 后台 / 成员管理 / 审计 | `SPEC.md` §3.10、§4.1、§4.2；`README.md` 后台管理与操作日志；审计测试 |
 | 新增内置图标 | `web/templates/partials/icons.html`、`BadgeIconOptions`（`internal/server/view.go`）及各自标签、静态守卫测试、文档中的数量说明（数量以代码为准，不凭记忆写） |
-| UI / 动效 | `jotty-motion` 技能 + `SPEC.md` 界面条款 + Playwright 双端实拍（reduced-motion、无横向滚动） |
-| 仅发版 | `README.md` 手测清单与版本历史、`RELEASE_NOTES.md` 顶部段落、`SPEC.md` 版本行与变更记录（需批准） |
+| UI / 动效 | `jotty-motion` 技能 + `SPEC.md` §3.24（MD3 硬性）与界面条款 + Playwright 双端实拍（reduced-motion、无横向滚动） |
+| 仅发版 | `README.md` 手测清单与版本历史、`RELEASE_NOTES.md` 顶部段落、`SPEC.md` 版本行 + `docs/CHANGELOG.md`（需批准） |
 
 文档里的数字（图标数、上限、检查项数、覆盖率、gzip 字节数等）必须来自实际运行 / 代码统计，不沿用旧值；写完后用测试或命令复核。
 
@@ -136,7 +136,7 @@ bash -n install.sh
 - **限流与审计**：新增敏感写接口复用现有按用户 / IP 限流与 `admin_logs` 审计模式，并在文档列出。
 - **模板安全**：依赖 `html/template` 自动转义，不引入 `template.HTML` 拼接用户输入；Markdown 走既有清洗链路；外链 `rel="noopener noreferrer"`。
 - **前端**：原生 JS、无构建步骤、无外部 CDN / 追踪；DOM 更新使用既有 helper（`$` / `$$` / `bindOnce` 等）；交互需可键盘访问、有 `aria-*`；遵循 `prefers-reduced-motion`；状态用 `data-*` 约定不破坏 pjax morph（`pjax.js` 有 8192 B 预算）。
-- **样式**：MD3 token，不硬编码主题相关颜色；三端响应式（桌面 ≥1024、平板 600–1023、手机 <600），手机 360px 无横向滚动；动效只动 `transform` / `opacity`，可打断，时长与缓动遵循 `jotty-motion`。
+- **样式与视觉**：**严格遵循 Material Design 3**（`SPEC.md` §3.24 为硬性条款：M3 组件及其变体、color roles、type scale、shape scale、elevation、状态层、M3 motion tokens）；不硬编码主题相关颜色，不自造缓动曲线与散值圆角；三端响应式（桌面 ≥1024、平板 600–1023、手机 <600），手机 360px 无横向滚动；动效只动 `transform` / `opacity`，可打断，时长与缓动见 `jotty-motion` 与 §3.24。
 - **依赖**：尽量不新增依赖（尤其前端 / 运行时依赖）；确需新增时先说明理由与体积 / 安全影响，经用户同意后更新 `go.mod` / `go.sum`。
 - **错误处理**：Go 错误必须处理或显式忽略并注明原因；后台任务 / HTTP 响应写失败要记录；不静默吞错。
 - **命名与文案**：界面文案用简体中文、与全站语气一致；错误码小写下划线（如 `badge_system`、`badge_taken`），与 `flashFor` / 测试断言统一。
@@ -158,14 +158,9 @@ go build -o jotty ./cmd/jotty
   --site-url http://127.0.0.1:28080 --username admin --password 'Passw0rd!234' --display-name '站长'
 ./jotty serve --data-dir ./data
 
-# 只跑某类测试（按测试名正则）
+# 定向测试（全量门槛见 §4）
 go test ./internal/server -run TestAPIReviewFixes -v -count=1
-
-# 建表 / schema 测试
 go test ./internal/db -count=1
-
-# 查看变更
-git status --short && git diff --stat
 
 # 提交（未获批发版时不要带 vX.Y.Z）
 git add -A && git commit -m "feat: <摘要>"

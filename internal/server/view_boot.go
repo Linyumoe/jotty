@@ -64,7 +64,7 @@ func flashKindFor(code string) string {
 		"note_missing", "note_trash_missing",
 		"token_name_invalid", "token_scope_invalid", "token_limit", "token_missing", "token_error",
 		"export_failed", "import_missing", "import_too_large", "import_invalid", "import_failed",
-		"ai_failed", "ai_disabled", "ai_noconfig", "ai_budget", "ai_busy", "ai_noone",
+		"ai_failed", "ai_disabled", "ai_noconfig", "ai_budget", "ai_busy", "ai_noone", "ai_cooldown",
 		"ai_avatar_bad", "ai_avatar_failed":
 		return "error"
 	}
@@ -112,6 +112,8 @@ func flashFor(code string) string {
 		return "AI 正在生成中，请稍后再试"
 	case "ai_noone":
 		return "没有可发言的角色（未启用或已达今日配额）"
+	case "ai_cooldown":
+		return "自动发帖间隔冷却中（随机等待未结束）且暂无可评论的公开笔记，本轮跳过"
 	case "ai_avatar_saved":
 		return "角色头像已更新"
 	case "ai_avatar_reset":

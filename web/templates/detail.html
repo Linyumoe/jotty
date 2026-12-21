@@ -31,10 +31,10 @@
       <a class="btn btn--tonal btn--sm" href="/login?next={{.Note.DetailURL}}">登录</a>
     </div>
     {{end}}
-    {{if .Comments}}
+    {{if .FlatComments}}
     <ol class="comment-list">
-      {{range .Comments}}
-      <li class="comment" id="comment-{{.ID}}" data-comment-id="{{.ID}}" data-ai="{{if .IsAI}}1{{else}}0{{end}}">
+      {{range .FlatComments}}
+      <li class="comment{{if .ReplyTo}} comment--reply{{end}}" id="comment-{{.ID}}" data-comment-id="{{.ID}}" data-ai="{{if .IsAI}}1{{else}}0{{end}}">
         <div class="comment__avatar">{{template "avatar" .Author.Avatar}}</div>
         <div class="comment__main">
           <div class="comment__meta">
@@ -42,15 +42,18 @@
             {{template "title_chip" .Author.Title}}{{template "badge_chip" .Author.Badge}}
             {{if .IsAI}}<span class="ai-tag" title="AI 角色">{{icon "smart_toy" "icon--xs"}}<span>AI</span></span>{{end}}
             <a class="comment__time" href="#comment-{{.ID}}" title="{{.TimeAbs}}"><time datetime="{{.TimeISO}}">{{.TimeText}}</time></a>
+            <span class="comment__floor">#{{.Floor}}</span>
           </div>
+          {{if .ReplyTo}}<div class="comment__quote">回复 @{{.ReplyTo}}</div>{{end}}
           <div class="comment__body">{{.Content}}</div>
+          {{if or $.CanComment .CanDelete}}
           <div class="comment__actions">
             {{if $.CanComment}}
             <details class="comment__reply">
-              <summary class="link-btn">{{icon "reply" "icon--xs"}}<span>回复</span></summary>
+              <summary class="link-btn">回复</summary>
               <form class="comment-form comment-form--reply" method="post" action="{{$.CommentAction}}" data-comment-form>
                 {{template "csrf_field" $}}
-                <input type="hidden" name="parent_id" value="{{.ID}}">
+                <input type="hidden" name="parent_id" value="{{.ThreadID}}">
                 <textarea class="text-input text-area" name="content" rows="2" maxlength="500" required aria-label="回复 {{.Author.DisplayName}}" placeholder="回复 {{.Author.DisplayName}}…"></textarea>
                 <div class="comment__actions">
                   <button class="btn btn--tonal btn--sm" type="submit">{{icon "send" "icon--sm"}}发送回复</button>
@@ -61,35 +64,10 @@
             {{if .CanDelete}}
             <form class="comment__del" method="post" action="/memo/{{$.Note.ID}}/comments/{{.ID}}/delete" data-comment-delete>
               {{template "csrf_field" $}}
-              <button class="link-btn link-btn--danger" type="submit">{{icon "delete" "icon--xs"}}<span>删除</span></button>
+              <button class="link-btn link-btn--danger" type="submit">删除</button>
             </form>
             {{end}}
           </div>
-          {{if .Replies}}
-          <ol class="comment-replies">
-            {{range .Replies}}
-            <li class="comment comment--reply" id="comment-{{.ID}}" data-comment-id="{{.ID}}" data-ai="{{if .IsAI}}1{{else}}0{{end}}">
-              <div class="comment__avatar">{{template "avatar" .Author.Avatar}}</div>
-              <div class="comment__main">
-                <div class="comment__meta">
-                  <a class="comment__name" href="{{.Author.ProfileURL}}">{{.Author.DisplayName}}</a>
-                  {{template "title_chip" .Author.Title}}{{template "badge_chip" .Author.Badge}}
-                  {{if .IsAI}}<span class="ai-tag" title="AI 角色">{{icon "smart_toy" "icon--xs"}}<span>AI</span></span>{{end}}
-                  <a class="comment__time" href="#comment-{{.ID}}" title="{{.TimeAbs}}"><time datetime="{{.TimeISO}}">{{.TimeText}}</time></a>
-                </div>
-                <div class="comment__body">{{.Content}}</div>
-                {{if .CanDelete}}
-                <div class="comment__actions">
-                  <form class="comment__del" method="post" action="/memo/{{$.Note.ID}}/comments/{{.ID}}/delete" data-comment-delete>
-                    {{template "csrf_field" $}}
-                    <button class="link-btn link-btn--danger" type="submit">{{icon "delete" "icon--xs"}}<span>删除</span></button>
-                  </form>
-                </div>
-                {{end}}
-              </div>
-            </li>
-            {{end}}
-          </ol>
           {{end}}
         </div>
       </li>

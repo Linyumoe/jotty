@@ -70,7 +70,18 @@ jobs:
           python3 scripts/check-coverage.py coverage.txt
 
       - name: Test with race detector
-        run: go test -race ./... -count=1
+        run: |
+          set +e
+          go test -race ./... -count=1 > race.log 2>&1
+          rc=$?
+          cat race.log
+          if [ "$rc" -ne 0 ]; then
+            # Surface the failure in the check-run annotation so it is visible
+            # through the public API even when logs are not downloadable.
+            msg="$(tail -c 60000 race.log | sed 's/%/%25/g' | awk '{printf "%s%0A", $0}')"
+            echo "::error title=race-detector failure::${msg}"
+            exit 1
+          fi
 
       - name: Build linux/amd64
         env:

@@ -74,6 +74,11 @@ type App struct {
 	aiStop      chan struct{}
 	aiDone      chan struct{}
 
+	// Daily maintenance goroutine (pending images, trash retention, stats
+	// pruning). Stopped and awaited in Shutdown so it never outlives the App.
+	maintStop chan struct{}
+	maintDone chan struct{}
+
 	// oneTimePwd holds a freshly reset temporary password shown once on the
 	// next members page render (M4). Keyed by owner user id; never persisted.
 	oneTimeMu  sync.Mutex
@@ -291,14 +296,7 @@ func (a *App) Start(addr string) error {
 	// M3: daily reaper for pending (unpublished) images older than 24h.
 	// M5: same daily pass expires 7-day-old recycle-bin notes and prunes
 	// statistics (90-day totals, next-day UV hashes) — SPEC §3.16 / §9 #26.
-	go func() {
-		a.runDailyMaintenance(time.Now())
-		t := time.NewTicker(24 * time.Hour)
-		defer t.Stop()
-		for range t.C {
-			a.runDailyMaintenance(time.Now())
-		}
-	}()
+	a.startDailyMaintenance()
 	a.srvMu.Lock()
 	a.ln = ln
 	a.httpSrv = srv
@@ -320,9 +318,54 @@ func (a *App) ActiveListen() string {
 	return a.activeListen
 }
 
+// startDailyMaintenance launches the daily maintenance ticker. It is started
+// from App.Start and stopped in Shutdown.
+func (a *App) startDailyMaintenance() {
+	a.maintStop = make(chan struct{})
+	a.maintDone = make(chan struct{})
+	stop := a.maintStop
+	done := a.maintDone
+	go func() {
+		defer close(done)
+		a.runDailyMaintenance(time.Now())
+		t := time.NewTicker(24 * time.Hour)
+		defer t.Stop()
+		for {
+			select {
+			case <-stop:
+				return
+			case <-t.C:
+				a.runDailyMaintenance(time.Now())
+			}
+		}
+	}()
+}
+
+// stopDailyMaintenance stops the maintenance goroutine and waits for it so no
+// background work touches the database after Shutdown closes it.
+func (a *App) stopDailyMaintenance() {
+	if a.maintStop == nil {
+		return
+	}
+	select {
+	case <-a.maintStop:
+	default:
+		close(a.maintStop)
+	}
+	if a.maintDone != nil {
+		select {
+		case <-a.maintDone:
+		case <-time.After(3 * time.Second):
+		}
+	}
+	a.maintStop = nil
+	a.maintDone = nil
+}
+
 // Shutdown gracefully stops the active HTTP server.
 func (a *App) Shutdown(ctx context.Context) error {
 	a.stopAIScheduler()
+	a.stopDailyMaintenance()
 	a.srvMu.Lock()
 	srv := a.httpSrv
 	a.srvMu.Unlock()

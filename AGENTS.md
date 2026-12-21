@@ -230,7 +230,8 @@ git add -A && git commit -m "feat: <摘要>"
 
 - `context.Context` 必须是第一参数、命名 `ctx`；不存进 struct、不包进自定义类型、不传 `nil`（确无 ctx 用 `context.Background()` 并说明）。
 - 每个 goroutine 有明确退出条件（ctx 取消 / channel 关闭 / ticker 停止）；应用启停由 `cmd/jotty` 统一 `Shutdown`，业务包不自行拉起后台进程。
-- 共享可变状态用 mutex / channel / 原子操作保护，不靠「约定单线程」；`go test -race ./...` 必过。
+- 共享可变状态用 mutex / channel / 原子操作保护，不靠「约定单线程」；包级可变全局（如测试随机钩子 `aiRollFn`，经 `setAIRoll` 加锁）同样如此；`go test -race ./...` 必过。
+- 后台 goroutine（AI 调度器、每日维护）必须有停止信号并在 `App.Shutdown` 里停止 + 等待（`aiStop`/`aiDone`、`maintStop`/`maintDone`），不得在关闭数据库后仍运行。
 - 初始化重活（哈希、解析嵌入资源、模板）用 `sync.OnceValue` / `sync.OnceFunc` 惰性执行；禁止在 `init()` 里做可能失败却被忽略的操作（`dummyHash` 已从 `init()` 改为 `sync.OnceValue`）。
 
 ### 11.8 日志（`log/slog`）

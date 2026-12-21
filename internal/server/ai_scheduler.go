@@ -9,6 +9,7 @@ import (
 	"log/slog"
 	"math/rand"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/Linyumoe/jotty/internal/ai"
@@ -28,9 +29,30 @@ type aiJob struct {
 	Material  string
 }
 
-// aiRoll is the single randomness hook for the scheduler, so tests can force
-// the comment / post branch deterministically.
-var aiRoll = rand.Intn
+// aiRollFn is the single randomness hook for the scheduler, so tests can
+// force the comment / post branch deterministically. It is guarded by aiRollMu
+// because a running scheduler goroutine may roll while a test swaps the hook.
+var (
+	aiRollMu sync.RWMutex
+	aiRollFn = rand.Intn
+)
+
+// aiRollInt returns a random integer in [0, n) through the current hook.
+func aiRollInt(n int) int {
+	aiRollMu.RLock()
+	fn := aiRollFn
+	aiRollMu.RUnlock()
+	return fn(n)
+}
+
+// setAIRoll swaps the randomness hook and returns the previous one.
+func setAIRoll(fn func(int) int) func(int) int {
+	aiRollMu.Lock()
+	prev := aiRollFn
+	aiRollFn = fn
+	aiRollMu.Unlock()
+	return prev
+}
 
 const (
 	// aiCommentShare is the percentage of free rounds that prefer dropping a
@@ -45,7 +67,7 @@ func aiRollRange(lo, hi int) int {
 	if hi <= lo {
 		return lo
 	}
-	return lo + aiRoll(hi-lo+1)
+	return lo + aiRollInt(hi-lo+1)
 }
 
 // aiRoundDelay picks the wait before the next automatic round from the
@@ -425,7 +447,7 @@ func (a *App) aiProcessTrigger(ctx context.Context, sqlDB *sql.DB, st map[string
 // aiPostJob picks the topic cue for a free note: topic card > recently seen
 // public note > free-form time prompt, all from cheap local material.
 func (a *App) aiPostJob(ctx context.Context, sqlDB *sql.DB, p *store.AIPersona, cueKind, manualHint string) aiJob {
-	roll := aiRoll(100)
+	roll := aiRollInt(100)
 	if cueKind != "manual" && roll < 60 {
 		if card, err := store.PickRandomTopicCard(ctx, sqlDB); err == nil {
 			return aiJob{
@@ -493,7 +515,7 @@ func (a *App) aiFreeAction(ctx context.Context, sqlDB *sql.DB, st map[string]str
 	if len(candidates) == 0 {
 		return "none", "", nil
 	}
-	p := candidates[aiRoll(len(candidates))]
+	p := candidates[aiRollInt(len(candidates))]
 	// A site-wide randomized post gap keeps personas from publishing notes
 	// back to back: while it is active free rounds only comment, and when no
 	// public note is available they skip instead of forcing a post. Manual
@@ -501,7 +523,7 @@ func (a *App) aiFreeAction(ctx context.Context, sqlDB *sql.DB, st map[string]str
 	postAllowed := aiPostAllowed(st, now)
 	// Most free rounds drop a top-level comment on another public note
 	// (including other personas' notes) instead of publishing a new note.
-	if aiRoll(100) < aiCommentShare || !postAllowed {
+	if aiRollInt(100) < aiCommentShare || !postAllowed {
 		if cue, cerr := store.PickRandomPublicMemo(ctx, sqlDB, p.UserID); cerr == nil {
 			job := aiJob{
 				Action:   "comment",

@@ -80,8 +80,7 @@ func aiCountRuns(t *testing.T, app *App, personaID int64, action string) int {
 
 func aiWithRoll(t *testing.T, value int) {
 	t.Helper()
-	old := aiRoll
-	aiRoll = func(n int) int {
+	old := setAIRoll(func(n int) int {
 		if n <= 1 {
 			return 0
 		}
@@ -89,16 +88,15 @@ func aiWithRoll(t *testing.T, value int) {
 			return n - 1
 		}
 		return value
-	}
-	t.Cleanup(func() { aiRoll = old })
+	})
+	t.Cleanup(func() { setAIRoll(old) })
 }
 
 // aiWithRollFunc swaps the randomness hook for the duration of one test.
 func aiWithRollFunc(t *testing.T, fn func(n int) int) {
 	t.Helper()
-	old := aiRoll
-	aiRoll = fn
-	t.Cleanup(func() { aiRoll = old })
+	old := setAIRoll(fn)
+	t.Cleanup(func() { setAIRoll(old) })
 }
 
 // TestAIFreeActionPrefersComments pins the comment branch: free rounds should

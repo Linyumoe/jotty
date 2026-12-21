@@ -37,242 +37,307 @@ func isHashCommentStart(src string, i int, hashWord, lineStart bool) bool {
 }
 
 func highlightGeneric(src string, sp *codeSpec) string {
-	var b strings.Builder
-	b.Grow(len(src) + len(src)/5)
-	n := len(src)
-	i := 0
-	lineStart := true
-	braceDepth := 0
-	for i < n {
-		c := src[i]
+	h := &genericHighlighter{src: src, sp: sp, lineStart: true}
+	h.b.Grow(len(src) + len(src)/5)
+	h.run()
+	return h.b.String()
+}
+
+// genericHighlighter tokenizes one code block for the generic (non-markup)
+// language family. Each consume* method reports whether it handled the token
+// at the current offset; run dispatches in priority order.
+type genericHighlighter struct {
+	src        string
+	sp         *codeSpec
+	b          strings.Builder
+	i          int
+	lineStart  bool
+	braceDepth int
+}
+
+func (h *genericHighlighter) run() {
+	n := len(h.src)
+	for h.i < n {
+		c := h.src[h.i]
 		if c == '\n' {
-			b.WriteByte('\n')
-			i++
-			lineStart = true
+			h.b.WriteByte('\n')
+			h.i++
+			h.lineStart = true
 			continue
 		}
 		if c == ' ' || c == '\t' || c == '\r' {
-			b.WriteByte(c)
-			i++
+			h.b.WriteByte(c)
+			h.i++
 			continue
 		}
-		// Line comments.
-		if len(sp.lineComment) > 0 {
-			matched := ""
-			for _, lc := range sp.lineComment {
-				if strings.HasPrefix(src[i:], lc) {
-					if lc == "#" && !isHashCommentStart(src, i, sp.hashWord, lineStart) {
-						continue
-					}
-					matched = lc
-					break
-				}
-			}
-			if matched != "" {
-				j := i + len(matched)
-				for j < n && src[j] != '\n' {
-					j++
-				}
-				writeCodeToken(&b, "tok-com", src[i:j])
-				i = j
-				continue
-			}
-		}
-		// Block comments.
-		if sp.blockOpen != "" && strings.HasPrefix(src[i:], sp.blockOpen) {
-			j := n
-			if k := strings.Index(src[i+len(sp.blockOpen):], sp.blockClose); k >= 0 {
-				j = i + len(sp.blockOpen) + k + len(sp.blockClose)
-			}
-			writeCodeToken(&b, "tok-com", src[i:j])
-			i = j
-			lineStart = false
+		switch {
+		case h.consumeLineComment(),
+			h.consumeBlockComment(),
+			h.consumeAtWord("tok-fn", h.sp.decorators),
+			h.consumeAtWord("tok-kw", h.sp.cssProps),
+			h.consumeHexColor(),
+			h.consumeDollarVar(),
+			h.consumeString(),
+			h.consumeNumber(),
+			h.consumeIdent():
 			continue
 		}
-		// Python decorators.
-		if sp.decorators && c == '@' && i+1 < n && isCodeIdentStart(src[i+1]) {
-			j := i + 1
-			for j < n && isCodeIdentPart(src[j]) {
-				j++
-			}
-			writeCodeToken(&b, "tok-fn", src[i:j])
-			i = j
-			lineStart = false
-			continue
-		}
-		// CSS at-rules.
-		if sp.cssProps && c == '@' && i+1 < n && isCodeIdentStart(src[i+1]) {
-			j := i + 1
-			for j < n && isCodeIdentPart(src[j]) {
-				j++
-			}
-			writeCodeToken(&b, "tok-kw", src[i:j])
-			i = j
-			lineStart = false
-			continue
-		}
-		// CSS hex colors.
-		if sp.hexNumber && c == '#' && i+1 < n && isHexDigit(src[i+1]) {
-			j := i + 1
-			for j < n && isHexDigit(src[j]) {
-				j++
-			}
-			writeCodeToken(&b, "tok-num", src[i:j])
-			i = j
-			lineStart = false
-			continue
-		}
-		// Shell variables ($VAR, ${VAR}, $1...).
-		if sp.dollarVars && c == '$' {
-			j := i + 1
-			if j < n && src[j] == '{' {
-				if k := strings.IndexByte(src[j:], '}'); k >= 0 {
-					j = j + k + 1
-				}
-			} else if j < n && (src[j] == '?' || src[j] == '#' || src[j] == '@' || src[j] == '*' || src[j] == '$' || src[j] == '!' || isAsciiDigit(src[j])) {
-				j++
-			} else {
-				for j < n && isCodeIdentPart(src[j]) {
-					j++
-				}
-			}
-			if j > i+1 {
-				writeCodeToken(&b, "tok-attr", src[i:j])
-				i = j
-				lineStart = false
-				continue
-			}
-		}
-		// Strings (including Python triple quotes and JS template literals).
-		if sp.quotes != "" && strings.IndexByte(sp.quotes, c) >= 0 {
-			start := i
-			if sp.triple && i+2 < n && src[i+1] == c && src[i+2] == c {
-				i += 3
-				for i < n {
-					if src[i] == '\\' && i+1 < n {
-						i += 2
-						continue
-					}
-					if i+2 < n && src[i] == c && src[i+1] == c && src[i+2] == c {
-						i += 3
-						break
-					}
-					i++
-				}
-			} else {
-				raw := sp.backtickRaw && c == '`'
-				i++
-				for i < n {
-					ch := src[i]
-					if ch == '\\' && !raw && i+1 < n {
-						i += 2
-						continue
-					}
-					if ch == c {
-						i++
-						break
-					}
-					if ch == '\n' && c != '`' {
-						break
-					}
-					i++
-				}
-			}
-			if i > n {
-				i = n
-			}
-			class := "tok-str"
-			if sp.jsonKeys {
-				k := i
-				for k < n && (src[k] == ' ' || src[k] == '\t') {
-					k++
-				}
-				if k < n && src[k] == ':' {
-					class = "tok-attr"
-				}
-			}
-			writeCodeToken(&b, class, src[start:i])
-			lineStart = false
-			continue
-		}
-		// Numbers.
-		if isAsciiDigit(c) || (c == '.' && i+1 < n && isAsciiDigit(src[i+1])) {
-			start := i
-			i++
-			for i < n {
-				ch := src[i]
-				if isAsciiLetter(ch) || isAsciiDigit(ch) || ch == '_' || ch == '.' {
-					i++
-					continue
-				}
-				if (ch == '+' || ch == '-') && (src[i-1] == 'e' || src[i-1] == 'E') {
-					i++
-					continue
-				}
-				break
-			}
-			if sp.units && i < n && src[i] == '%' {
-				i++
-			}
-			writeCodeToken(&b, "tok-num", src[start:i])
-			lineStart = false
-			continue
-		}
-		// Identifiers, keywords, function calls, types.
-		r, size := utf8.DecodeRuneInString(src[i:])
-		if unicode.IsLetter(r) || r == '_' || (sp.dollarVars && r == '$') {
-			start := i
-			i += size
-			for i < n {
-				r2, s2 := utf8.DecodeRuneInString(src[i:])
-				if unicode.IsLetter(r2) || unicode.IsDigit(r2) || r2 == '_' || r2 == '$' || (sp.cssProps && r2 == '-') {
-					i += s2
-					continue
-				}
-				break
-			}
-			word := src[start:i]
-			lower := word
-			if sp.caseInsens {
-				lower = strings.ToLower(word)
-			}
-			next := i
-			for next < n && (src[next] == ' ' || src[next] == '\t') {
-				next++
-			}
-			isCall := next < n && src[next] == '('
-			class := ""
-			switch {
-			case sp.keywords[lower]:
-				class = "tok-kw"
-			case sp.cssProps && braceDepth > 0 && next < n && src[next] == ':' &&
-				(next+1 >= n || src[next+1] != ':') && !isCall:
-				class = "tok-attr"
-			case isCall && (unicode.IsLetter(r) || r == '_'):
-				class = "tok-fn"
-			case sp.types[lower]:
-				class = "tok-attr"
-			}
-			if class != "" {
-				writeCodeToken(&b, class, word)
-			} else {
-				b.WriteString(html.EscapeString(word))
-			}
-			lineStart = false
-			continue
-		}
-		// Punctuation and everything else.
-		if c == '{' && sp.cssProps {
-			braceDepth++
-		} else if c == '}' && sp.cssProps && braceDepth > 0 {
-			braceDepth--
-		}
-		if size == 0 {
-			size = 1
-		}
-		b.WriteString(html.EscapeString(src[i : i+size]))
-		i += size
-		lineStart = false
+		h.consumePunct(c)
 	}
-	return b.String()
+}
+
+// consumeLineComment handles the language's single-line comment prefixes.
+func (h *genericHighlighter) consumeLineComment() bool {
+	if len(h.sp.lineComment) == 0 {
+		return false
+	}
+	matched := ""
+	for _, lc := range h.sp.lineComment {
+		if strings.HasPrefix(h.src[h.i:], lc) {
+			if lc == "#" && !isHashCommentStart(h.src, h.i, h.sp.hashWord, h.lineStart) {
+				continue
+			}
+			matched = lc
+			break
+		}
+	}
+	if matched == "" {
+		return false
+	}
+	j := h.i + len(matched)
+	for j < len(h.src) && h.src[j] != '\n' {
+		j++
+	}
+	writeCodeToken(&h.b, "tok-com", h.src[h.i:j])
+	h.i = j
+	return true
+}
+
+// consumeBlockComment handles /* ... */ style comments (unterminated runs to
+// the end of the block).
+func (h *genericHighlighter) consumeBlockComment() bool {
+	if h.sp.blockOpen == "" || !strings.HasPrefix(h.src[h.i:], h.sp.blockOpen) {
+		return false
+	}
+	j := len(h.src)
+	if k := strings.Index(h.src[h.i+len(h.sp.blockOpen):], h.sp.blockClose); k >= 0 {
+		j = h.i + len(h.sp.blockOpen) + k + len(h.sp.blockClose)
+	}
+	writeCodeToken(&h.b, "tok-com", h.src[h.i:j])
+	h.i = j
+	h.lineStart = false
+	return true
+}
+
+// consumeAtWord handles @decorators (Python) and @at-rules (CSS) as one
+// identifier token after the @.
+func (h *genericHighlighter) consumeAtWord(class string, enabled bool) bool {
+	n := len(h.src)
+	if !enabled || h.src[h.i] != '@' || h.i+1 >= n || !isCodeIdentStart(h.src[h.i+1]) {
+		return false
+	}
+	j := h.i + 1
+	for j < n && isCodeIdentPart(h.src[j]) {
+		j++
+	}
+	writeCodeToken(&h.b, class, h.src[h.i:j])
+	h.i = j
+	h.lineStart = false
+	return true
+}
+
+// consumeHexColor handles CSS #rgb / #rrggbb style tokens.
+func (h *genericHighlighter) consumeHexColor() bool {
+	n := len(h.src)
+	if !h.sp.hexNumber || h.src[h.i] != '#' || h.i+1 >= n || !isHexDigit(h.src[h.i+1]) {
+		return false
+	}
+	j := h.i + 1
+	for j < n && isHexDigit(h.src[j]) {
+		j++
+	}
+	writeCodeToken(&h.b, "tok-num", h.src[h.i:j])
+	h.i = j
+	h.lineStart = false
+	return true
+}
+
+// consumeDollarVar handles shell variables ($VAR, ${VAR}, $1, $? ...).
+func (h *genericHighlighter) consumeDollarVar() bool {
+	if !h.sp.dollarVars || h.src[h.i] != '$' {
+		return false
+	}
+	n := len(h.src)
+	j := h.i + 1
+	if j < n && h.src[j] == '{' {
+		if k := strings.IndexByte(h.src[j:], '}'); k >= 0 {
+			j = j + k + 1
+		}
+	} else if j < n && (h.src[j] == '?' || h.src[j] == '#' || h.src[j] == '@' || h.src[j] == '*' || h.src[j] == '$' || h.src[j] == '!' || isAsciiDigit(h.src[j])) {
+		j++
+	} else {
+		for j < n && isCodeIdentPart(h.src[j]) {
+			j++
+		}
+	}
+	if j <= h.i+1 {
+		return false
+	}
+	writeCodeToken(&h.b, "tok-attr", h.src[h.i:j])
+	h.i = j
+	h.lineStart = false
+	return true
+}
+
+// consumeString handles quoted strings, including Python triple quotes and
+// JS template literals, and classifies JSON object keys as attributes.
+func (h *genericHighlighter) consumeString() bool {
+	c := h.src[h.i]
+	n := len(h.src)
+	if h.sp.quotes == "" || strings.IndexByte(h.sp.quotes, c) < 0 {
+		return false
+	}
+	start := h.i
+	if h.sp.triple && h.i+2 < n && h.src[h.i+1] == c && h.src[h.i+2] == c {
+		h.i += 3
+		for h.i < n {
+			if h.src[h.i] == '\\' && h.i+1 < n {
+				h.i += 2
+				continue
+			}
+			if h.i+2 < n && h.src[h.i] == c && h.src[h.i+1] == c && h.src[h.i+2] == c {
+				h.i += 3
+				break
+			}
+			h.i++
+		}
+	} else {
+		raw := h.sp.backtickRaw && c == '`'
+		h.i++
+		for h.i < n {
+			ch := h.src[h.i]
+			if ch == '\\' && !raw && h.i+1 < n {
+				h.i += 2
+				continue
+			}
+			if ch == c {
+				h.i++
+				break
+			}
+			if ch == '\n' && c != '`' {
+				break
+			}
+			h.i++
+		}
+	}
+	if h.i > n {
+		h.i = n
+	}
+	class := "tok-str"
+	if h.sp.jsonKeys {
+		k := h.i
+		for k < n && (h.src[k] == ' ' || h.src[k] == '\t') {
+			k++
+		}
+		if k < n && h.src[k] == ':' {
+			class = "tok-attr"
+		}
+	}
+	writeCodeToken(&h.b, class, h.src[start:h.i])
+	h.lineStart = false
+	return true
+}
+
+// consumeNumber handles decimal / exponent / unit-suffixed numbers.
+func (h *genericHighlighter) consumeNumber() bool {
+	c := h.src[h.i]
+	n := len(h.src)
+	if !isAsciiDigit(c) && (c != '.' || h.i+1 >= n || !isAsciiDigit(h.src[h.i+1])) {
+		return false
+	}
+	start := h.i
+	h.i++
+	for h.i < n {
+		ch := h.src[h.i]
+		if isAsciiLetter(ch) || isAsciiDigit(ch) || ch == '_' || ch == '.' {
+			h.i++
+			continue
+		}
+		if (ch == '+' || ch == '-') && (h.src[h.i-1] == 'e' || h.src[h.i-1] == 'E') {
+			h.i++
+			continue
+		}
+		break
+	}
+	if h.sp.units && h.i < n && h.src[h.i] == '%' {
+		h.i++
+	}
+	writeCodeToken(&h.b, "tok-num", h.src[start:h.i])
+	h.lineStart = false
+	return true
+}
+
+// consumeIdent handles identifiers, keywords, CSS properties, function calls
+// and known type names.
+func (h *genericHighlighter) consumeIdent() bool {
+	n := len(h.src)
+	r, size := utf8.DecodeRuneInString(h.src[h.i:])
+	if !unicode.IsLetter(r) && r != '_' && (!h.sp.dollarVars || r != '$') {
+		return false
+	}
+	start := h.i
+	h.i += size
+	for h.i < n {
+		r2, s2 := utf8.DecodeRuneInString(h.src[h.i:])
+		if unicode.IsLetter(r2) || unicode.IsDigit(r2) || r2 == '_' || r2 == '$' || (h.sp.cssProps && r2 == '-') {
+			h.i += s2
+			continue
+		}
+		break
+	}
+	word := h.src[start:h.i]
+	lower := word
+	if h.sp.caseInsens {
+		lower = strings.ToLower(word)
+	}
+	next := h.i
+	for next < n && (h.src[next] == ' ' || h.src[next] == '\t') {
+		next++
+	}
+	isCall := next < n && h.src[next] == '('
+	class := ""
+	switch {
+	case h.sp.keywords[lower]:
+		class = "tok-kw"
+	case h.sp.cssProps && h.braceDepth > 0 && next < n && h.src[next] == ':' &&
+		(next+1 >= n || h.src[next+1] != ':') && !isCall:
+		class = "tok-attr"
+	case isCall && (unicode.IsLetter(r) || r == '_'):
+		class = "tok-fn"
+	case h.sp.types[lower]:
+		class = "tok-attr"
+	}
+	if class != "" {
+		writeCodeToken(&h.b, class, word)
+	} else {
+		h.b.WriteString(html.EscapeString(word))
+	}
+	h.lineStart = false
+	return true
+}
+
+// consumePunct writes one escaped punctuation rune and tracks CSS brace depth.
+func (h *genericHighlighter) consumePunct(c byte) {
+	if c == '{' && h.sp.cssProps {
+		h.braceDepth++
+	} else if c == '}' && h.sp.cssProps && h.braceDepth > 0 {
+		h.braceDepth--
+	}
+	_, size := utf8.DecodeRuneInString(h.src[h.i:])
+	if size == 0 {
+		size = 1
+	}
+	h.b.WriteString(html.EscapeString(h.src[h.i : h.i+size]))
+	h.i += size
+	h.lineStart = false
 }

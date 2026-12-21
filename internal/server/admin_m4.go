@@ -180,37 +180,90 @@ type exportCounts struct {
 // password hashes, session tokens or API token hashes.
 func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, error) {
 	var counts exportCounts
-	sqlDB := a.DB()
-	if sqlDB == nil {
+	if a.DB() == nil {
 		return counts, errors.New("database unavailable")
 	}
-	zw := zip.NewWriter(w)
-	addJSON := func(name string, v any) error {
-		f, err := zw.Create(name)
-		if err != nil {
-			return err
-		}
-		enc := json.NewEncoder(f)
-		enc.SetEscapeHTML(false)
-		enc.SetIndent("", "  ")
-		return enc.Encode(v)
-	}
-
-	memos, err := store.ListAllMemosForExport(ctx, sqlDB)
+	snap, err := a.collectExportSnapshot(ctx)
 	if err != nil {
 		return counts, err
+	}
+	zw := zip.NewWriter(w)
+	writeExportMedia(zw, a.DataDir())
+
+	manifest := exportManifest{
+		Format:          exportFormatV2,
+		Version:         a.version,
+		GeneratedAt:     time.Now().UTC().Format(time.RFC3339),
+		IncludesPrivate: true,
+		Counts: map[string]int{
+			"notes":  len(snap.notes),
+			"users":  len(snap.users),
+			"images": snap.imageCount,
+			"titles": len(snap.titles),
+			"badges": len(snap.badges),
+		},
+		Notice: "导出包含非公开笔记、图片、头像与头衔 / 徽标库，不含密码哈希、会话令牌或 API 令牌。",
+	}
+	counts = exportCounts{Notes: len(snap.notes), Users: len(snap.users), Images: snap.imageCount, Avatars: len(snap.avatarKeys)}
+	for _, doc := range []struct {
+		name string
+		v    any
+	}{
+		{"manifest.json", manifest},
+		{"notes.json", snap.notes},
+		{"users_public.json", snap.users},
+		{"titles.json", snap.titles},
+		{"badges.json", snap.badges},
+	} {
+		if err := writeZipJSON(zw, doc.name, doc.v); err != nil {
+			return counts, err
+		}
+	}
+	if err := zw.Close(); err != nil {
+		return counts, err
+	}
+	return counts, nil
+}
+
+func writeZipJSON(zw *zip.Writer, name string, v any) error {
+	f, err := zw.Create(name)
+	if err != nil {
+		return err
+	}
+	enc := json.NewEncoder(f)
+	enc.SetEscapeHTML(false)
+	enc.SetIndent("", "  ")
+	return enc.Encode(v)
+}
+
+type exportSnapshot struct {
+	notes      []exportNote
+	users      []exportUser
+	titles     []exportTitle
+	badges     []exportBadge
+	imageCount int
+	avatarKeys map[string]bool
+}
+
+// collectExportSnapshot loads every exported entity from the database and
+// builds the JSON documents written into the archive.
+func (a *App) collectExportSnapshot(ctx context.Context) (*exportSnapshot, error) {
+	sqlDB := a.DB()
+	memos, err := store.ListAllMemosForExport(ctx, sqlDB)
+	if err != nil {
+		return nil, err
 	}
 	images, err := store.ListAllImages(ctx, sqlDB)
 	if err != nil {
-		return counts, err
+		return nil, err
 	}
 	reactions, err := store.ListAllReactionCounts(ctx, sqlDB)
 	if err != nil {
-		return counts, err
+		return nil, err
 	}
 	users, err := store.ListUsers(ctx, sqlDB)
 	if err != nil {
-		return counts, err
+		return nil, err
 	}
 
 	imagesByMemo := map[int64][]exportNoteImage{}
@@ -307,11 +360,11 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 	// fresh site can be restored with the same identity catalog.
 	titleList, terr := store.ListTitles(ctx, sqlDB)
 	if terr != nil {
-		return counts, terr
+		return nil, terr
 	}
 	badgeList, berr := store.ListBadges(ctx, sqlDB)
 	if berr != nil {
-		return counts, berr
+		return nil, berr
 	}
 	titlesExport := make([]exportTitle, 0, len(titleList))
 	for _, t := range titleList {
@@ -322,10 +375,23 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 		badgesExport = append(badgesExport, exportBadge{ID: b.ID, Name: b.Name, Color: b.Color, Icon: b.Icon, System: b.System})
 	}
 
+	return &exportSnapshot{
+		notes:      notes,
+		users:      exports,
+		titles:     titlesExport,
+		badges:     badgesExport,
+		imageCount: len(images),
+		avatarKeys: avatarKeys,
+	}, nil
+}
+
+// writeExportMedia streams images/ and avatars/ entries into the archive.
+// Best-effort: unreadable media files are skipped, matching the old export.
+func writeExportMedia(zw *zip.Writer, dataDir string) {
 	// images/: every variant directory (public + private + pending).
 	addedImages := map[string]bool{}
 	for _, root := range []string{"uploads", "private_uploads"} {
-		base := filepath.Join(a.DataDir(), root)
+		base := filepath.Join(dataDir, root)
 		_ = media.CopyAll(base, func(rel string, r io.Reader) error {
 			rel = filepath.ToSlash(rel)
 			parts := strings.SplitN(rel, "/", 2)
@@ -346,12 +412,12 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 		})
 	}
 	// avatars/: only directories that actually exist on disk.
-	if entries, derr := os.ReadDir(filepath.Join(a.DataDir(), "avatars")); derr == nil {
+	if entries, derr := os.ReadDir(filepath.Join(dataDir, "avatars")); derr == nil {
 		for _, e := range entries {
 			if !e.IsDir() || !media.ValidateKey(e.Name()) {
 				continue
 			}
-			_ = media.CopyAll(filepath.Join(a.DataDir(), "avatars", e.Name()), func(rel string, r io.Reader) error {
+			_ = media.CopyAll(filepath.Join(dataDir, "avatars", e.Name()), func(rel string, r io.Reader) error {
 				rel = filepath.ToSlash(rel)
 				if !media.SafeName(rel) {
 					return nil
@@ -365,42 +431,6 @@ func (a *App) writeExportZip(ctx context.Context, w io.Writer) (exportCounts, er
 			})
 		}
 	}
-
-	manifest := exportManifest{
-		Format:          exportFormatV2,
-		Version:         a.version,
-		GeneratedAt:     time.Now().UTC().Format(time.RFC3339),
-		IncludesPrivate: true,
-		Counts: map[string]int{
-			"notes":  len(notes),
-			"users":  len(exports),
-			"images": len(images),
-			"titles": len(titlesExport),
-			"badges": len(badgesExport),
-		},
-		Notice: "导出包含非公开笔记、图片、头像与头衔 / 徽标库，不含密码哈希、会话令牌或 API 令牌。",
-	}
-	counts = exportCounts{Notes: len(notes), Users: len(exports), Images: len(images), Avatars: len(avatarKeys)}
-
-	if err := addJSON("manifest.json", manifest); err != nil {
-		return counts, err
-	}
-	if err := addJSON("notes.json", notes); err != nil {
-		return counts, err
-	}
-	if err := addJSON("users_public.json", exports); err != nil {
-		return counts, err
-	}
-	if err := addJSON("titles.json", titlesExport); err != nil {
-		return counts, err
-	}
-	if err := addJSON("badges.json", badgesExport); err != nil {
-		return counts, err
-	}
-	if err := zw.Close(); err != nil {
-		return counts, err
-	}
-	return counts, nil
 }
 
 // handleAdminExportPost builds the ZIP into a system temp file (streamed to

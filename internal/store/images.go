@@ -288,46 +288,6 @@ func DeleteImagesForMemo(ctx context.Context, sqlDB *sql.DB, memoID, userID int6
 	return keys, nil
 }
 
-// SetMemoVisibility updates a memo and migrates all its images' storage_scope
-// atomically. Files are moved by the caller around this transaction; on any DB
-// error the caller moves them back (best-effort rollback).
-func SetMemoVisibility(ctx context.Context, sqlDB *sql.DB, memoID, userID int64, visibility string) (from, to string, err error) {
-	if visibility != "public" && visibility != "login" && visibility != "private" {
-		return "", "", errors.New("invalid visibility")
-	}
-	tx, err := sqlDB.BeginTx(ctx, nil)
-	if err != nil {
-		return "", "", err
-	}
-	defer func() { _ = tx.Rollback() }()
-	var current string
-	if err := tx.QueryRowContext(ctx, `SELECT visibility FROM memos WHERE id = ? AND user_id = ?`, memoID, userID).Scan(&current); err != nil {
-		return "", "", err
-	}
-	from = scopeOf(current)
-	to = scopeOf(visibility)
-	if _, err := tx.ExecContext(ctx, `UPDATE memos SET visibility = ?, updated_at = ? WHERE id = ? AND user_id = ?`,
-		visibility, db.Now(), memoID, userID); err != nil {
-		return "", "", err
-	}
-	if from != to {
-		if _, err := tx.ExecContext(ctx, `UPDATE memo_images SET storage_scope = ? WHERE memo_id = ? AND user_id = ?`, to, memoID, userID); err != nil {
-			return "", "", err
-		}
-	}
-	if err := tx.Commit(); err != nil {
-		return "", "", err
-	}
-	return from, to, nil
-}
-
-func scopeOf(visibility string) string {
-	if visibility == "public" {
-		return "uploads"
-	}
-	return "private_uploads"
-}
-
 // ExpiredPending returns pending image keys older than the cutoff.
 func ExpiredPending(ctx context.Context, q interface {
 	QueryContext(context.Context, string, ...any) (*sql.Rows, error)

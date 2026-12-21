@@ -83,7 +83,7 @@ bash -n install.sh
 - **UI 改动**必须做真实浏览器实拍验证（Playwright，桌面 1440×900 + 手机 390×844），覆盖改动路径并断言：无横向滚动（`scrollWidth ≤ clientWidth`）、无 `pageerror`、关键文案 / 状态 / 持久化 / 权限分支正确，并保留截图作为交付证据；**若用户要求或用真机手测清单验收，需在汇报中提醒用户手测项**。
 - **CI 必须通过**：push 到 `main` 后查看 GitHub Actions（CI 与 Release 仅在已批准发版时才有）结论并写进汇报。
 - Windows / Git Bash 下若 `go`、`node`、`python` 不在 PATH，使用本机安装路径；命令语义与上表一致即可。
-- 覆盖率门禁下限见 `scripts/check-coverage.py`（当前最低：cmd/jotty 70%、ai 75%、auth 65%、config 70%、db 68%、markdown 85%、media 70%、ops 68%、server 70%、store 50%、updater 65%）；门禁只升不降，禁止通过删测试 / 跳过断言来「过门禁」。
+- 覆盖率门禁下限见 `scripts/check-coverage.py`（当前最低：cmd/jotty 70%、ai 75%、auth 65%、config 70%、db 68%、markdown 85%、media 70%、ops 68%、server 70%、store 75%、updater 65%）；门禁只升不降，禁止通过删测试 / 跳过断言来「过门禁」。
 
 ## 5. 测试规范
 
@@ -249,7 +249,7 @@ git add -A && git commit -m "feat: <摘要>"
 
 ### 11.10 规模与可维护性（软规则，评审执行）
 
-- 单函数 > 80 行：评审必须说明为何不拆；> 150 行：必须拆（已知大户 `ApplyImport` / `buildImportPlan` / `importExportZip` 列入后续拆分清单）。
+- 单函数 > 80 行：评审必须说明为何不拆；> 150 行：必须拆（当前无 > 150 行函数；后续新增超出须当场拆分）。
 - 单文件 > 1000 行考虑按职责拆；`server` 包新功能新增 `handlers_*` / `admin_*` / `view_*` 文件，不往 `app.go` 里堆。
 - 函数参数 > 5 个或 bool 参数 > 1 个时考虑改配置 struct；导出面尽量小，只在跨包确实需要时导出。
 - 不留兼容层与死代码：旧路径直接删（遵循「不为兼容而兼容」）；删除前确认无模板 / JS / 测试引用。

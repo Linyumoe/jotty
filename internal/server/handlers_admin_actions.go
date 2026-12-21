@@ -70,142 +70,157 @@ func (a *App) handleAdminMembersAction(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	m := &memberAction{app: a, r: r, owner: owner, sqlDB: sqlDB, target: target}
+	var code string
 	switch action {
 	case "enable", "disable":
-		status := "active"
-		if action == "disable" {
-			status = "disabled"
-		}
-		username, err := store.SetUserStatus(r.Context(), sqlDB, targetID, status)
-		if err != nil {
-			redirect(memberErrCode(err))
-			return
-		}
-		if action == "disable" {
-			a.adminLog(r, "member.disable", fmt.Sprintf("禁用成员 @%s（ID #%d）并吊销其全部会话", username, targetID))
-			redirect("member_disabled")
-		} else {
-			a.adminLog(r, "member.enable", fmt.Sprintf("启用成员 @%s（ID #%d）", username, targetID))
-			redirect("member_enabled")
-		}
-
+		code = m.setStatus(action)
 	case "reset_password":
-		if target.IsOwner() {
-			redirect("member_protected")
-			return
-		}
-		tmp, err := auth.GeneratePassword(16)
-		if err != nil {
-			redirect("member_error")
-			return
-		}
-		hash, err := auth.HashPassword(tmp)
-		if err != nil {
-			redirect("member_error")
-			return
-		}
-		username, err := store.AdminResetPassword(r.Context(), sqlDB, targetID, hash)
-		if err != nil {
-			redirect(memberErrCode(err))
-			return
-		}
-		a.putOneTimeSecret(owner.ID, username, tmp)
-		a.adminLog(r, "member.reset_password", fmt.Sprintf("重置成员 @%s（ID #%d）密码为一次性临时密码并吊销全部会话", username, targetID))
-		redirect("member_reset")
-
+		code = m.resetPassword()
 	case "delete":
-		username, avatarKey, images, err := store.DeleteUserCascade(r.Context(), sqlDB, targetID)
-		if err != nil {
-			redirect(memberErrCode(err))
-			return
-		}
-		for _, im := range images {
-			_ = media.RemoveDir(a.DataDir(), im.Scope, im.Key)
-		}
-		if avatarKey != "" {
-			_ = media.RemoveDir(a.DataDir(), "avatars", avatarKey)
-		}
-		a.adminLog(r, "member.delete", fmt.Sprintf("删除成员 @%s（ID #%d）及其笔记、图片文件、头像、授予记录与会话", username, targetID))
-		redirect("member_deleted")
-
+		code = m.deleteUser()
 	case "quota":
-		if target.IsOwner() {
-			redirect("member_protected")
-			return
-		}
-		raw := strings.TrimSpace(r.PostFormValue("quota_mb"))
-		if raw == "" {
-			if err := store.SetUserQuotaOverride(r.Context(), sqlDB, targetID, sql.NullInt64{}); err != nil {
-				redirect(memberErrCode(err))
-				return
-			}
-			a.adminLog(r, "member.quota", fmt.Sprintf("恢复成员 @%s（ID #%d）为默认配额", target.Username, targetID))
-			redirect("member_quota_reset")
-			return
-		}
-		mb, err := strconv.Atoi(raw)
-		if err != nil || mb < 1 || mb > 102400 {
-			redirect("member_quota_invalid")
-			return
-		}
-		quota := sql.NullInt64{Int64: int64(mb) * 1024 * 1024, Valid: true}
-		if err := store.SetUserQuotaOverride(r.Context(), sqlDB, targetID, quota); err != nil {
-			redirect(memberErrCode(err))
-			return
-		}
-		a.adminLog(r, "member.quota", fmt.Sprintf("设置成员 @%s（ID #%d）配额为 %d MB", target.Username, targetID, mb))
-		redirect("member_quota")
-
+		code = m.setQuota()
 	case "titles":
-		ids, ok := parseIDCSV(r.PostFormValue("granted"))
-		if !ok {
-			redirect("titles_invalid")
-			return
-		}
-		wear, _ := strconv.ParseInt(strings.TrimSpace(r.PostFormValue("title_id")), 10, 64)
-		if wear < 0 {
-			wear = 0
-		}
-		if err := store.SaveUserTitles(r.Context(), sqlDB, targetID, ids, wear, owner.ID); err != nil {
-			redirect(memberErrCode(err))
-			return
-		}
-		wearText := "不佩戴"
-		if wear > 0 {
-			if t, err := store.GetTitleByID(r.Context(), sqlDB, wear); err == nil {
-				wearText = t.Name
-			}
-		}
-		a.adminLog(r, "member.titles", fmt.Sprintf("更新成员 @%s（ID #%d）头衔授予（%d 个），当前佩戴：%s", target.Username, targetID, len(ids), wearText))
-		redirect("granted")
-
+		code = m.saveTitles()
 	case "badges":
-		ids, ok := parseIDCSV(r.PostFormValue("granted"))
-		if !ok {
-			redirect("badges_invalid")
-			return
-		}
-		wear, _ := strconv.ParseInt(strings.TrimSpace(r.PostFormValue("badge_id")), 10, 64)
-		if wear < 0 {
-			wear = 0
-		}
-		if err := store.SaveUserBadges(r.Context(), sqlDB, targetID, ids, wear, owner.ID); err != nil {
-			redirect(memberErrCode(err))
-			return
-		}
-		wearText := "不佩戴"
-		if wear > 0 {
-			if b, err := store.GetBadgeByID(r.Context(), sqlDB, wear); err == nil {
-				wearText = b.Name
-			}
-		}
-		detail := fmt.Sprintf("更新成员 @%s（ID #%d）徽标授予（%d 个），当前佩戴：%s", target.Username, targetID, len(ids), wearText)
-		a.adminLog(r, "member.badges", detail)
-		redirect("badges_granted")
-
+		code = m.saveBadges()
 	default:
-		redirect("member_error")
+		code = "member_error"
 	}
+	redirect(code)
+}
+
+// memberAction executes one POST /admin/members/action for a resolved target
+// and returns the flash code to redirect with.
+type memberAction struct {
+	app    *App
+	r      *http.Request
+	owner  *store.User
+	sqlDB  *sql.DB
+	target *store.User
+}
+
+func (m *memberAction) setStatus(action string) string {
+	status := "active"
+	if action == "disable" {
+		status = "disabled"
+	}
+	username, err := store.SetUserStatus(m.r.Context(), m.sqlDB, m.target.ID, status)
+	if err != nil {
+		return memberErrCode(err)
+	}
+	if action == "disable" {
+		m.app.adminLog(m.r, "member.disable", fmt.Sprintf("禁用成员 @%s（ID #%d）并吊销其全部会话", username, m.target.ID))
+		return "member_disabled"
+	}
+	m.app.adminLog(m.r, "member.enable", fmt.Sprintf("启用成员 @%s（ID #%d）", username, m.target.ID))
+	return "member_enabled"
+}
+
+func (m *memberAction) resetPassword() string {
+	if m.target.IsOwner() {
+		return "member_protected"
+	}
+	tmp, err := auth.GeneratePassword(16)
+	if err != nil {
+		return "member_error"
+	}
+	hash, err := auth.HashPassword(tmp)
+	if err != nil {
+		return "member_error"
+	}
+	username, err := store.AdminResetPassword(m.r.Context(), m.sqlDB, m.target.ID, hash)
+	if err != nil {
+		return memberErrCode(err)
+	}
+	m.app.putOneTimeSecret(m.owner.ID, username, tmp)
+	m.app.adminLog(m.r, "member.reset_password", fmt.Sprintf("重置成员 @%s（ID #%d）密码为一次性临时密码并吊销全部会话", username, m.target.ID))
+	return "member_reset"
+}
+
+func (m *memberAction) deleteUser() string {
+	username, avatarKey, images, err := store.DeleteUserCascade(m.r.Context(), m.sqlDB, m.target.ID)
+	if err != nil {
+		return memberErrCode(err)
+	}
+	for _, im := range images {
+		_ = media.RemoveDir(m.app.DataDir(), im.Scope, im.Key)
+	}
+	if avatarKey != "" {
+		_ = media.RemoveDir(m.app.DataDir(), "avatars", avatarKey)
+	}
+	m.app.adminLog(m.r, "member.delete", fmt.Sprintf("删除成员 @%s（ID #%d）及其笔记、图片文件、头像、授予记录与会话", username, m.target.ID))
+	return "member_deleted"
+}
+
+func (m *memberAction) setQuota() string {
+	if m.target.IsOwner() {
+		return "member_protected"
+	}
+	raw := strings.TrimSpace(m.r.PostFormValue("quota_mb"))
+	if raw == "" {
+		if err := store.SetUserQuotaOverride(m.r.Context(), m.sqlDB, m.target.ID, sql.NullInt64{}); err != nil {
+			return memberErrCode(err)
+		}
+		m.app.adminLog(m.r, "member.quota", fmt.Sprintf("恢复成员 @%s（ID #%d）为默认配额", m.target.Username, m.target.ID))
+		return "member_quota_reset"
+	}
+	mb, err := strconv.Atoi(raw)
+	if err != nil || mb < 1 || mb > 102400 {
+		return "member_quota_invalid"
+	}
+	quota := sql.NullInt64{Int64: int64(mb) * 1024 * 1024, Valid: true}
+	if err := store.SetUserQuotaOverride(m.r.Context(), m.sqlDB, m.target.ID, quota); err != nil {
+		return memberErrCode(err)
+	}
+	m.app.adminLog(m.r, "member.quota", fmt.Sprintf("设置成员 @%s（ID #%d）配额为 %d MB", m.target.Username, m.target.ID, mb))
+	return "member_quota"
+}
+
+func (m *memberAction) saveTitles() string {
+	ids, ok := parseIDCSV(m.r.PostFormValue("granted"))
+	if !ok {
+		return "titles_invalid"
+	}
+	wear, _ := strconv.ParseInt(strings.TrimSpace(m.r.PostFormValue("title_id")), 10, 64)
+	if wear < 0 {
+		wear = 0
+	}
+	if err := store.SaveUserTitles(m.r.Context(), m.sqlDB, m.target.ID, ids, wear, m.owner.ID); err != nil {
+		return memberErrCode(err)
+	}
+	wearText := "不佩戴"
+	if wear > 0 {
+		if t, err := store.GetTitleByID(m.r.Context(), m.sqlDB, wear); err == nil {
+			wearText = t.Name
+		}
+	}
+	m.app.adminLog(m.r, "member.titles", fmt.Sprintf("更新成员 @%s（ID #%d）头衔授予（%d 个），当前佩戴：%s", m.target.Username, m.target.ID, len(ids), wearText))
+	return "granted"
+}
+
+func (m *memberAction) saveBadges() string {
+	ids, ok := parseIDCSV(m.r.PostFormValue("granted"))
+	if !ok {
+		return "badges_invalid"
+	}
+	wear, _ := strconv.ParseInt(strings.TrimSpace(m.r.PostFormValue("badge_id")), 10, 64)
+	if wear < 0 {
+		wear = 0
+	}
+	if err := store.SaveUserBadges(m.r.Context(), m.sqlDB, m.target.ID, ids, wear, m.owner.ID); err != nil {
+		return memberErrCode(err)
+	}
+	wearText := "不佩戴"
+	if wear > 0 {
+		if b, err := store.GetBadgeByID(m.r.Context(), m.sqlDB, wear); err == nil {
+			wearText = b.Name
+		}
+	}
+	detail := fmt.Sprintf("更新成员 @%s（ID #%d）徽标授予（%d 个），当前佩戴：%s", m.target.Username, m.target.ID, len(ids), wearText)
+	m.app.adminLog(m.r, "member.badges", detail)
+	return "badges_granted"
 }
 
 // handleAdminTitlesAction handles POST /admin/titles/action.

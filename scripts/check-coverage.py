@@ -22,7 +22,7 @@ THRESHOLDS = {
     "internal/media": 70.0,
     "internal/ops": 68.0,
     "internal/server": 70.0,
-    "internal/store": 50.0,
+    "internal/store": 75.0,
     "internal/updater": 65.0,
 }
 

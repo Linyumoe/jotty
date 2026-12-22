@@ -243,6 +243,7 @@ function init() {
   initRecycle();
   initSettingsTokens();
   initTimeline();
+  initCommentForms();
   registerServiceWorker();
   ['online', 'offline'].forEach((evt) => window.addEventListener(evt, () => {
     $$('[data-editor]').forEach((ed) => draftLabel(ed));
@@ -478,6 +479,7 @@ document.addEventListener('jotty:pjax-after', (e) => {
   initRecycle();
   initSettingsTokens();
   initTimeline();
+  initCommentForms();
   // v3.28 #58: any ⋮ menus introduced by the swapped-in DOM must be re-portaled
   // to <body> so their fixed positioning resolves against the viewport.
   portalNoteMenus();

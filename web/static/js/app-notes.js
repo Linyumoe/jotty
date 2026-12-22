@@ -132,6 +132,32 @@ async function togglePin(card, btn) {
   toast(isRealNote(card) ? (next ? '已置顶' : '已取消置顶') : '演示模式：置顶仅在本页预览，刷新后不会保存', 'info', 2400);
 }
 
+// v3.64: comment composers show a live "N/500" counter (code-point count, same
+// as the server's rune limit). Re-synced after pjax swaps so a restored draft
+// starts with the right number; the reply composer is a hidden form until opened.
+function syncCommentCounter(form) {
+  if (!form) return;
+  const counter = $('[data-comment-counter]', form);
+  if (!counter) return;
+  const input = $('[data-comment-input]', form);
+  const max = Number(input && input.getAttribute('maxlength')) || 500;
+  const n = window.JottyCore ? window.JottyCore.commentCharCount(input ? input.value : '') : 0;
+  counter.textContent = n + '/' + max;
+  counter.classList.toggle('is-over', n > max);
+}
+
+function initCommentForms() {
+  $$('[data-comment-form]').forEach((form) => syncCommentCounter(form));
+}
+
+document.addEventListener('input', (e) => {
+  const target = e.target;
+  if (!(target instanceof Element)) return;
+  const input = target.closest('[data-comment-input]');
+  if (!input) return;
+  syncCommentCounter(input.closest('[data-comment-form]'));
+});
+
 document.addEventListener('click', async (e) => {
   const target = e.target;
   if (!(target instanceof Element)) return;

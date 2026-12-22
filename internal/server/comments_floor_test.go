@@ -62,7 +62,8 @@ func TestForumFloorLayoutStaticGuards(t *testing.T) {
 		"<form class=\"comment-form comment-form--reply\" id=\"reply-{{.ID}}\" method=\"post\" action=\"{{$.CommentAction}}\" data-comment-form hidden>",
 		"class=\"comment-form__send\"",
 		"class=\"btn btn--filled btn--sm\" type=\"submit\">{{icon \"send\" \"icon--sm\"}}发送回复</button>",
-		"class=\"comment__act comment__act--danger\" type=\"submit\">删除</button>",
+		"{{icon \"reply\" \"icon--xs\"}}回复</button>",
+		"class=\"comment__act comment__act--danger\" type=\"submit\">{{icon \"delete\" \"icon--xs\"}}删除</button>",
 	} {
 		if !strings.Contains(tpl, want) {
 			t.Errorf("detail.html missing forum floor markup %q", want)
@@ -120,5 +121,78 @@ func TestForumFloorRenderingAndThreadID(t *testing.T) {
 	}
 	if n := strings.Count(body, "data-comment-id="); n != 3 {
 		t.Errorf("rendered floors = %d, want 3", n)
+	}
+	// v3.64: the signed-in composer carries the viewer avatar, a labeled
+	// textarea and a live counter slot; guest pages never render it.
+	if !strings.Contains(body, `id="comment-content"`) ||
+		!strings.Contains(body, `data-comment-counter aria-hidden="true"`) ||
+		!strings.Contains(body, `data-comment-input`) {
+		t.Errorf("composer is missing its v3.64 counter / input hooks")
+	}
+	if !strings.Contains(body, `class="comment-form__avatar"`) {
+		t.Errorf("signed-in composer is missing the viewer avatar")
+	}
+}
+
+// SPEC v3.64 — tonal M3 comment detail: tinted composer panel with avatar and
+// live counter, tonal floor pills / quote chips, tonal reply sub-cards with
+// :target highlight, icon+text action buttons, and a 200ms reply composer
+// entrance canceled under prefers-reduced-motion.
+func TestCommentTonalDetailsStaticGuards(t *testing.T) {
+	css := readStatic(t, "css/app.css")
+	tpl := readTemplate(t, "detail.html")
+	for _, want := range []string{
+		".comment-form:not(.comment-form--reply) {",
+		".comment-form__counter {",
+		".comment-form__counter.is-over { color: var(--md-error); }",
+		".comment-form__row { display: flex; align-items: flex-start; gap: 10px; min-width: 0; }",
+		".comment--reply {",
+		".comment:target {",
+		".comment--reply:target {",
+		"background-color: var(--md-primary);",
+		".comment__act .icon { width: 16px; height: 16px; }",
+		".comment__act:active { background: color-mix(in srgb, var(--md-primary) 10%, transparent); transform: scale(0.96); }",
+		".comment__act:focus-visible { outline: 2px solid var(--md-primary); outline-offset: 2px; }",
+		"animation: comment-reply-in var(--md-dur-short4) var(--md-ease-standard);",
+		"@keyframes comment-reply-in {",
+		"  .comment__act { transition: none; }",
+		"  .comment__act:active { transform: none; }",
+		"  .comment-form--reply { animation: none; }",
+	} {
+		if !strings.Contains(css, want) {
+			t.Errorf("app.css missing v3.64 comment rule %q", want)
+		}
+	}
+	for _, want := range []string{
+		`id="comment-content"`, `comment-form__hint`, `comment-form__row`,
+		`class="comment-form__avatar"`, `data-comment-input`,
+		`data-comment-counter aria-hidden="true"`,
+		`class="comments__guest-icon"`, `class="comments__guest-title"`,
+		`class="comments__empty-icon"`,
+		`{{icon "reply" "icon--xs"}}回复</button>`,
+		`{{icon "delete" "icon--xs"}}删除</button>`,
+	} {
+		if !strings.Contains(tpl, want) {
+			t.Errorf("detail.html missing v3.64 comment markup %q", want)
+		}
+	}
+	for _, gone := range []string{
+		`class="field"`, `<em>1–500 字符 · 仅登录账号可评论</em>`,
+		`class="comment__actions"`,
+	} {
+		if strings.Contains(tpl, gone) {
+			t.Errorf("detail.html still contains old composer / action markup %q", gone)
+		}
+	}
+	notesJS := readStatic(t, "js/app-notes.js")
+	bootJS := readStatic(t, "js/app-boot.js")
+	if !strings.Contains(notesJS, "function initCommentForms()") ||
+		!strings.Contains(notesJS, "function syncCommentCounter(form)") ||
+		!strings.Contains(notesJS, "data-comment-counter") ||
+		!strings.Contains(notesJS, "commentCharCount") {
+		t.Errorf("app-notes.js is missing the live comment counter wiring")
+	}
+	if !strings.Contains(bootJS, "initCommentForms();") {
+		t.Errorf("app-boot.js never initializes comment counters")
 	}
 }

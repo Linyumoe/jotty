@@ -106,3 +106,14 @@ test('parseTagsAttr: parses space separated data-tags attribute safely', () => {
   assert.deepEqual(core.parseTagsAttr(''), []);
   assert.deepEqual(core.parseTagsAttr(undefined), []);
 });
+
+test('commentCharCount: counts code points (CJK / emoji = 1), null-safe', () => {
+  assert.equal(core.commentCharCount(''), 0);
+  assert.equal(core.commentCharCount(null), 0);
+  assert.equal(core.commentCharCount(undefined), 0);
+  assert.equal(core.commentCharCount('hello'), 5);
+  assert.equal(core.commentCharCount('你好世界'), 4);
+  assert.equal(core.commentCharCount('好🙂a'), 3);
+  assert.equal(core.commentCharCount('𠮷'), 1);
+  assert.equal(core.commentCharCount('x'.repeat(500)), 500);
+});

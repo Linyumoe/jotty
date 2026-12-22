@@ -90,6 +90,13 @@
     return splitTagInput(raw).map(normalizeTag).filter(Boolean);
   }
 
+  // Comment composer live counter (v3.64): count Unicode code points so CJK
+  // and astral emoji each count as one character, matching the server's rune
+  // limit (1–500 chars).
+  function commentCharCount(text) {
+    return Array.from(String(text == null ? '' : text)).length;
+  }
+
   return {
     extractTags: extractTags,
     isRealNoteCard: isRealNoteCard,
@@ -98,5 +105,6 @@
     normalizeTag: normalizeTag,
     mergeTags: mergeTags,
     parseTagsAttr: parseTagsAttr,
+    commentCharCount: commentCharCount,
   };
 });

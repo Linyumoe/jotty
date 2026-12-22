@@ -1,6 +1,6 @@
 # Token 与组件配方
 
-> Jotty 自身 token 以 SPEC §3.13 为准（MD3 体系）。Emil Kowalski 的取值只在 SPEC 未规定时作为补充。**不要另造平行 token**：优先复用代码库已有的 `--ease-*` / `--duration-*`；缺什么就往同一套 token 里加。
+> Jotty 自身 token 以 SPEC §3.13（`docs/spec/motion.md`）为准（MD3 体系）。Emil Kowalski 的取值只在 SPEC 未规定时作为补充。**不要另造平行 token**：优先复用代码库已有的 `--ease-*` / `--duration-*`；缺什么就往同一套 token 里加。
 
 ## 缓动
 
@@ -112,4 +112,4 @@ reduced-motion 意味着**更少更轻**，不是零：保留帮助理解的过�
 | 整块主内容区淡出再淡入 | 节点级 morph，动画只给变化区块 |
 | 先清空容器再渲染再淡入 | 新内容先就位，再叠放交叉过渡 |
 
-来源：SPEC §3.13 / §3.17（v3.9–v3.13 增补）；Emil Kowalski `animate` 与 `review-animations` 技能（MIT）。
+来源：SPEC §3.13（`docs/spec/motion.md`）/ §3.17（`docs/spec/pjax.md`）（v3.9–v3.13 增补）；Emil Kowalski `animate` 与 `review-animations` 技能（MIT）。

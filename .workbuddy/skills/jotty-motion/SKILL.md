@@ -10,7 +10,7 @@ Jotty 的动效以「克制、局部、无空白帧」为基调：只动真正�
 
 ## 权威来源与优先级
 
-1. **`SPEC.md`（唯一需求来源）** — §3.13 视觉与动效、§3.17 无刷新站内导航（含 v3.5 / v3.9 / v3.10 / v3.11 / v3.13 增补）、§9 默认值中动效相关条目。**动手前必须回读这些章节的最新内容**，本技能的摘录可能滞后于 SPEC。
+1. **`SPEC.md`（唯一需求来源）** — §3.13 视觉与动效（`docs/spec/motion.md`）、§3.17 无刷新站内导航（`docs/spec/pjax.md`，经 `SPEC.md` §3 索引定位）、§3.24（`docs/spec/md3.md`）、§9 默认值中动效相关条目。**动手前必须回读这些章节的最新内容**，本技能的摘录可能滞后于 SPEC。
 2. `references/spec-motion-rules.md` — 上述条款的速查摘录。
 3. `references/tokens-and-recipes.md` — Jotty 缓动/时长 token、组件配方要点、Emil 补充取值。
 

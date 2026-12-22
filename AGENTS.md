@@ -14,7 +14,7 @@
    - 不得创建 / 更新 GitHub Release，不得部署上线或通知线上更新；
    - 用户批准发布前，功能完成后停在「已实现、已验证、已提交」状态，向用户汇报并等待验收与发版指令；不得「顺手发版」。
 2. **只批准 Release 不等于批准版本号以外的发布动作**：用户批准发布时，按其确定的版本号与范围执行；用户未指定版本号时先提出建议并确认，再执行发版流程（见 §6）。
-3. **main 直接提交**：本仓库采用单主干，改动可在本地验证通过后直接提交到 `main`；不要求 feature 分支或 PR。**push 到 `main` 允许**，但推送后要主动查看并汇报 CI 结果；**绝不能推送 tag**，除非已获发版批准。
+3. **main 直接提交**：本仓库采用单主干，改动可在本地验证通过后直接提交到 `main`；不要求 feature 分支或 PR。**push 到 `main` 允许**，推送后不轮询 / 不等待 GitHub Actions（见 §6，CI 出问题由用户另行告知再排查）；**绝不能推送 tag**，除非已获发版批准。
 4. **全量验证门槛是完成定义的一部分**（见 §4）：任何一项没过都不算完成；不得声称通过、不得伪造数据、不得跳过或放宽门禁。确实因环境原因无法执行某项（如外网不可用）时，必须如实说明未验证的部分与原因。
 5. **不得删除 `.workbuddy/`**（项目记忆与项目级 `jotty-motion` 技能随仓库保存）；不得提交 `data/`、`*.db*`、`*.zip`、`*.log`、`dist/`、`.tmp*` 等本地运行产物（遵循 `.gitignore`）。
 6. **不扩大范围**：只改与当前需求直接相关的文件，不做无关重构、不全局重排版、不改无关测试文案；发现额外问题写进汇报的「后续改进」，经用户同意再做。
@@ -24,7 +24,7 @@
 - **形态**：Go 单二进制（`cmd/jotty`）+ `chi v5` 路由 + `html/template` SSR（`//go:embed`）+ 原生 JS（无构建步骤）+ MD3 CSS；SQLite 单文件（`modernc.org/sqlite`，WAL，单份最终 DDL，无迁移与兼容层）；选型细节见 `SPEC.md` §5，Go 版本以 `go.mod` 为准。
 - `internal/db/`：打开数据库、设置 PRAGMA 并按单份最终结构 `schemaDDL` 建表（`db.go`）；`schema_test.go` 验证全新库一次建全表、已有库不被改动。不做迁移也不兼容旧库：改表结构直接改 `schemaDDL`，旧库删除 `data/app.db` 重建。
 - `internal/store/`：数据访问与不变量（事务、唯一约束、权限边界、导入合并 `ApplyImport`）；业务规则优先在 store 层强制，HTTP 层再做错误码 / 提示映射。
-- `internal/server/`：handler、视图模型（`view*.go`）、路由（`app.go` / `routes.go`）、中间件（`middleware.go`）、渲染（`render.go`）、限流、审计、闪信 `flashFor`；测试辅助集中在 `m2*` / `m4*` / `m5*` / `test_helpers_test.go` 及 `readTemplate`，行为测试按功能命名（`api_v1_test.go`、`badges_test.go`、`export_import_test.go` 等），不再新增版本号命名的守卫文件。
+- `internal/server/`：handler、视图模型（`view*.go`）、路由（`routes.go` 的 `buildRouter`，`app.go` 的 `New()` 装配）、中间件（`middleware.go`）、渲染（`render.go`）、限流、审计、闪信 `flashFor`；测试辅助集中在 `m2*` / `m4*` / `m5*` / `test_helpers_test.go` 及 `readTemplate`，行为测试按功能命名（`api_v1_test.go`、`badges_test.go`、`export_import_test.go` 等），不再新增版本号命名的守卫文件。
 - `internal/auth`、`internal/config`、`internal/media`、`internal/markdown`、`internal/ops`、`internal/demo`：认证 / 配置 / 媒体与头像变体 / Markdown 清洗 / 安装与更新 / 无库演示模式。
 - `web/templates/`：SSR 模板。共享片段在 `web/templates/partials/`（`icons.html` 是唯一的 `<symbol id="i-*">` sprite、`chips.html` 的 `title_chip` / `badge_chip`、`note_card.html`、`sidebar.html` 等）。
 - `web/static/js/`：无打包、按页面模块拆分的原生 JS（`core.js`、`pjax.js`、`app-theme.js`、`app-shell.js`、`app-editor*.js`、`app-notes.js`、`app-reactions.js`、`app-dialogs.js`、`app-lightbox.js`、`app-pages*.js`、`app-boot.js`），脚本顺序在 `layout.html` 与 `buttons_test.go` 的 `appJSParts` 中同步维护；纯函数单测在 `tests/js/core.test.js`。
@@ -112,7 +112,7 @@ bash -n install.sh
 此外：
 
 - **UI 改动**必须做真实浏览器实拍验证（Playwright，桌面 1440×900 + 手机 390×844），覆盖改动路径并断言：无横向滚动（`scrollWidth ≤ clientWidth`）、无 `pageerror`、关键文案 / 状态 / 持久化 / 权限分支正确，并保留截图作为交付证据；**若用户要求或用真机手测清单验收，需在汇报中提醒用户手测项**。
-- **CI 必须通过**：push 到 `main` 后查看 GitHub Actions（CI 与 Release 仅在已批准发版时才有）结论并写进汇报。
+- **CI 状态**：push 到 `main` 后**不轮询 / 不等待** GitHub Actions（用户 2026-12-22 要求：GitHub API 限流，见 §6）；CI 出问题由用户另行告知，再排查修复并如实汇报。
 - Windows / Git Bash 下若 `go`、`node`、`python` 不在 PATH，使用本机安装路径；命令语义与上表一致即可。
 - 覆盖率门禁下限见 `scripts/check-coverage.py`（当前最低：cmd/jotty 70%、ai 75%、auth 65%、config 70%、db 68%、markdown 85%、media 70%、ops 68%、server 70%、store 75%、updater 65%）；门禁只升不降，禁止通过删测试 / 跳过断言来「过门禁」。
 
@@ -139,7 +139,7 @@ bash -n install.sh
   1. 更新文档版本引用：
      - `README.md`：顶部「当前版本」、特性说明、导出 / 限流 / 后台说明、新增「服务器手测清单（vX.Y.Z）」逐项清单、版本历史顶部条目；
      - `RELEASE_NOTES.md`：顶部新增该版本完整段落（背景 / 新增 / 规则与边界 / 文档与测试 / **真实验证数据** / 获取升级），按时间倒序保留历史；
-     - `SPEC.md`：标题与版本行升 `v3.xx`、受影响条款同步（只写当前有效需求）；`docs/CHANGELOG.md` 顶部新增该版本条目；
+     - `SPEC.md`：标题与版本行升 `v3.xx`、受影响条款同步（§3 条款改 `docs/spec/*.md`、其余改 `SPEC.md`，只写当前有效需求）；`docs/CHANGELOG.md` 顶部新增该版本条目；
      - `docs/API.md`：仅当 API 变化时更新；
   2. 重新执行 §4 全量门槛（含 smoke、Playwright 实拍、交叉编译）；
   3. `git add -A && git commit -m "feat: vX.Y.Z <中文摘要>"`（修复发版用 `fix:`）；
@@ -150,6 +150,8 @@ bash -n install.sh
 - 版本语义（0.x 系列，自动判定、不反问用户）：**小修小补**（bug 修复、样式/文案微调、依赖与文档小改等）patch +0.0.1（如 v0.36.0 → v0.36.1）；**新功能或重大更新**（新能力、新页面、显著交互/结构调整、基础规范大改等）minor +0.1（如 v0.36.0 → v0.37.0）；一次发布含新功能即按 minor 计。只有用户明确指定版本号时才以用户指定为准。
 
 ## 7. 文档同步矩阵
+
+下文的 `SPEC.md` §3.x 均指 `docs/spec/` 下的拆分文件（经 `SPEC.md` §3 索引表定位，编号不变）。
 
 | 改动类型 | 必须同步 |
 |---|---|

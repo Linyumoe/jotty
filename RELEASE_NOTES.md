@@ -1,3 +1,55 @@
+# Jotty v0.38.0（评论区 tonal M3 重做 + 文档结构重构）
+
+本版是一次界面体验更新：评论区在保留圆角卡片与论坛楼层结构的前提下，按 Material Design 3 的 tonal 层次重做——主发表面板带登录者头像与实时字数，楼层号 / 回复引用改成胶囊与带图标 chip，回复楼层成为独立 tonal 子卡片并带锚点高亮，操作按钮改为图标 + 文字，「回复」展开的输入框带 200ms 顶部滑入动效。同时包含一次纯文档重构（`SPEC.md` §3 拆分为 `docs/spec/` 24 个功能域文件、`AGENTS.md` 新增功能 → 文件速查表）。**无数据结构变更、无新增接口、无权限 / 限流 / 配额变化**，可从 v0.37.0 数据直接升级，无需删库。
+
+## 背景
+v0.37.0 发布后用户要求「优化一下评论区，去网上看一下别人是怎么使用 MD3 做出精美的评论区的」。调研确认 Material Design 3 / M3 Expressive 官方组件集中没有 Comment 组件，社区案例通常用 `surface-container` 系列色调区分容器层次、`primary-container` 做强调、pill 与 tonal chip 承载辅助信息。据此在不改动数据结构与帖子层级规则（单层回复、全帖连续编号）的前提下做了一轮视觉与微交互优化（v3.64）；同一发版周期内还包含 docs-only 的 SPEC §3 拆分与 AGENTS 速查表（v3.63，只改文档，不改代码）。
+
+## 新增 / 优化
+
+### 评论区 tonal M3 重做（v3.64）
+- **主发表面板**：`.comment-form` 改为 tonal 卡片（`--comment-card` 底 + 边框 + 16px 圆角 + 12px / 手机 10px 内边距）；头行「留下评论」+ 提示文案；表单行加入登录者圆形头像（34px / 手机 32px）；底部左侧实时字数 `N/500`（`label-small` 500、`tabular-nums`，超限 `error` 色），右侧内容宽度填充「发表评论」按钮（手机高 ≥40px）。
+- **实时字数**：`core.js` 新增纯函数 `commentCharCount(text)`（按 Unicode 码点计数，与服务端 rune 上限一致；CJK / emoji 均计 1）；`app-notes.js` 新增 `syncCommentCounter(form)` / `initCommentForms()` 与文档级 `input` 委托，`app-boot.js` 在首次加载与 `jotty:pjax-after` 后同步（草稿回填与 pjax 换页后计数正确）。
+- **楼层视觉**：标题图标收进主色圆形底座（30px / 手机 28px）并用 1px hairline 与计数胶囊隔开；`#N` 楼层号改右对齐 tonal 胶囊（`label-small` 500、`surface-container-high` 70% 底）；回复楼层的引用改 tonal chip（8px 圆角、`surface-container` 78% 底、左侧 14px 主色 reply 图标 mask），文案仍为「回复 @某某」。
+- **回复楼层**：`.comment--reply` 为独立 tonal 子卡片（桌面左缩进 46px 对齐正文列、手机不缩进）；`.comment:target` / `.comment--reply:target` 锚点目标加 6% 主色底 + 1px 主色 22% 环高亮。
+- **操作区**：`回复 / 删除` 改为 16px 图标 + 文字 pill 按钮（`label-medium` 500、高 40px、图标与正文左边对齐；悬停 8% / 按下 10% + `scale(0.96)`；删除悬停 / 按下转 `error`；`focus-visible` 2px 主色轮廓 + 2px offset），两按钮同行且顺序不变。
+- **回复框动效**：展开时 200ms 顶部滑入并淡入（`comment-reply-in`，`--md-dur-short4` + `--md-ease-standard`，只用 `transform` / `opacity`）；`prefers-reduced-motion` 取消按钮过渡、按压位移与入场动画。
+- **访客 / 空态**：访客提示条与空态均改为 tonal 卡片 + 圆形图标 + 标题 / 说明两行；访客仍不输出评论表单与操作区。
+
+### 文档结构重构（v3.63，只改文档）
+- `SPEC.md` §3「功能规格」按功能域 1:1 拆到 `docs/spec/` 共 24 个文件（编号 §3.1–§3.24 与条款原文原样搬移，未改一字）；`SPEC.md` §3 改为索引表。
+- `AGENTS.md` §2 末尾新增「### 2.1 功能 → 文件速查表」（功能域 → 路由 / handler / store / 模板 / JS / app.css 区块）；并把 CI 监控表述统一为推送后不轮询、专节复用 `routes.go` 的 `buildRouter` 说明。
+
+## 规则与边界
+- 无数据结构变更、无新增接口、无权限 / 限流 / 配额 / 导出导入格式变化；评论仍只限登录账号、1–500 字符（rune 计）、最多 1 层回复、全帖连续编号；`docs/API.md` 无需更新。
+- 评论区仍全部使用 `--md-*` token，无豁免通过 `TestMD3TokensStaticGuard`；操作按钮图标复用既有 `reply` / `delete` / `reaction` / `send` 图标，未新增图标。
+- 动效遵守 `jotty-motion`：只动 `transform` / `opacity`，默认克制（200ms），`prefers-reduced-motion` 随动效交付。
+- 从 v0.37.0 直接升级无需删库；从 v0.31.x 或更早版本升级仍需先删 `data/app.db`（v0.32.0 删除了 `comments.sticker` 列）。
+- 版本号只在发版构建通过 `-X main.Version=v0.38.0` 注入，开发构建仍为 `dev`。
+
+## 文档与测试
+- `web/templates/detail.html`：主发表表单改为 tonal 面板结构（`id="comment-content"`、`data-comment-input`、`data-comment-counter`、登录者头像），操作按钮改为图标 + 文字，回复表单补计数槽，访客条 / 空态补图标与标题 / 说明。
+- `web/static/css/app.css`：评论区整块重写（tonal 面板 / 楼层胶囊 / 引用 chip / 回复子卡片 / `:target` / 图标按钮 / 200ms 入场 / reduced-motion / ≤599px 适配）。
+- `web/static/js/core.js`、`app-notes.js`、`app-boot.js`：码点计数纯函数、实时计数委托与 pjax 后刷新；`tests/js/core.test.js` 新增 `commentCharCount` 用例（14 → 15）。
+- `internal/server/comments_floor_test.go`：更新按钮断言，新增 `TestCommentTonalDetailsStaticGuards`（tonal 结构 / 计数 / `:target` / 动效 / reduced-motion / JS 计数器接线），渲染测试补计数槽与头像校验；既有 `TestForumFloorLayoutStaticGuards`、`TestForumFloorRenderingAndThreadID`、`TestMD3TokensStaticGuard`、`TestRoundInputsAndToolbarStaticGuard` 保持通过。
+- Playwright 新增 `verify_v0364_ui.py`（工作区）：桌面 1440 + 手机 360 / 390 / 412 + 深色 + 访客 + 空态 + reduced-motion，覆盖计数、动效、布局、无溢出与 `pageerror`；截图见工作区 `shots_v0364_ui/`。
+- 文档同步：`docs/spec/comments.md` §3.21 视觉条款、`docs/spec/md3.md` 评论区组件形状说明、`README.md` 功能特性评论区描述 / 当前版本 / 服务器手测清单（v0.38.0）/ 版本历史；`SPEC.md` 标题与版本行升至 v3.65；`docs/CHANGELOG.md` 新增 v3.65 归档条目并把 v3.63 / v3.64 标记随 v0.38.0 发布；`AGENTS.md` 已在 v3.63 同步，本次无需改动；`docs/API.md` 无接口变化未改。
+
+## 验证
+- `golangci-lint fmt --diff` 无输出；`go vet ./...` 通过；`golangci-lint run ./...` 0 issues；`go mod tidy` 无 diff；`govulncheck ./...` 代码受影响 0 个漏洞（模块层 9 个未被调用）。
+- `go test ./... -count=1 -cover` 全过；覆盖率门禁 11 包通过：cmd/jotty 76.8%、internal/ai 78.9%、auth 67.0%、config 72.6%、db 71.4%、markdown 87.6%、media 73.3%、ops 70.2%、server 75.8%、store 80.8%、updater 68.4%。
+- `go test -race ./... -count=1` 本地 MinGW 全包通过（server 84.7s、media 11.7s 等）。
+- `node --check` 遍历 `web/static/js/*.js` 通过；`node --test tests/js/core.test.js` 15/15；`TestPjaxGzipBudget`：pjax.js gzip 8141 B（预算 8192 B，余 51 B）。
+- `scripts/e2e/smoke.py` 46/46；Playwright `verify_v0364_ui.py` **101/101**、回归 `verify_v0361_ui.py` **213/213**；截图见工作区 `shots_v0364_ui/`（`desktop_comments_open.png`、`mobile_390_comments_open.png`、`mobile_390_dark_comments.png` 等实拍文件）。
+- `CGO_ENABLED=0` linux amd64 / arm64 交叉编译（注入 `v0.38.0`）通过：amd64 22,073,607 B、arm64 20,447,495 B，二进制内均含版本号 `v0.38.0`；`bash -n install.sh` 通过。
+
+## 获取升级
+- 新装：`curl -fsSL https://raw.githubusercontent.com/Linyumoe/jotty/main/install.sh | sudo bash`
+- 已装：`sudo jotty` 选 2 更新（自动备份 / 替换 / 重启 / 健康检查 / 失败回滚），或后台「更新」页一键更新。
+- 本版无数据结构变更，升级无需删库；从 v0.31.x 或更早版本升级需先删 `data/app.db` 重建。
+
+---
+
 # Jotty v0.37.0（输入框圆角统一 16px + 移动端编辑器工具栏固定 7 格且「更多」就地展开）
 
 本版是一次界面体验更新：全站文本输入框圆角从 4px 统一放宽到 16px（更圆润）；编辑器工具栏取消横向滚动，手机固定 7 列等宽网格一行排满，桌面 / 平板空间不足时换行；「更多」面板与手机「标题」菜单改为在工具栏正下方就地展开，并修复手机点「更多」时整条工具栏往左跳一下再复原的问题。**无数据结构变更、无新增接口、无权限 / 限流 / 配额变化**，可从 v0.36.0 数据直接升级，无需删库。
